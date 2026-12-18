@@ -1,0 +1,395 @@
+package com.guildgain.app.ui.guilds
+
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.GroupAdd
+import androidx.compose.material.icons.rounded.PersonAdd
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.guildgain.app.ui.components.EmptyStateCard
+import com.guildgain.app.ui.components.GuildAvatar
+import com.guildgain.app.ui.components.XpPill
+
+@Composable
+fun GuildsScreen(
+    viewModel: GuildsViewModel,
+    onOpenGuild: (String) -> Unit,
+) {
+    val guilds by viewModel.guilds.collectAsState()
+    val friends by viewModel.friends.collectAsState()
+    val searchResults by viewModel.searchResults.collectAsState()
+    val message by viewModel.message.collectAsState()
+
+    var selectedTab by remember { mutableIntStateOf(0) }
+    var showCreateDialog by remember { mutableStateOf(false) }
+    var showJoinDialog by remember { mutableStateOf(false) }
+    var friendSearch by remember { mutableStateOf("") }
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    LaunchedEffect(message) {
+        message?.let {
+            snackbarHostState.showSnackbar(it)
+            viewModel.clearMessage()
+        }
+    }
+
+    Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+        floatingActionButton = {
+            if (selectedTab == 0) {
+                FloatingActionButton(
+                    onClick = { showCreateDialog = true },
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                ) {
+                    Icon(Icons.Rounded.Add, contentDescription = "Create guild")
+                }
+            }
+        },
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Guilds", style = MaterialTheme.typography.headlineMedium)
+                FilledTonalButton(onClick = { showJoinDialog = true }) {
+                    Icon(Icons.Rounded.GroupAdd, contentDescription = null)
+                    Text(" Join Code")
+                }
+            }
+
+            TabRow(selectedTabIndex = selectedTab) {
+                Tab(
+                    selected = selectedTab == 0,
+                    onClick = { selectedTab = 0 },
+                    text = { Text("My Guilds (${guilds.size})") },
+                )
+                Tab(
+                    selected = selectedTab == 1,
+                    onClick = { selectedTab = 1 },
+                    text = { Text("Friends (${friends.accepted.size})") },
+                )
+            }
+
+            if (selectedTab == 0) {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    if (guilds.isEmpty()) {
+                        item {
+                            EmptyStateCard(
+                                title = "No guilds yet",
+                                subtitle = "Create your own squad or paste an invite code to compete with friends.",
+                                actionLabel = "Create Guild",
+                                onAction = { showCreateDialog = true },
+                            )
+                        }
+                    } else {
+                        items(guilds, key = { it.id }) { g ->
+                            Card(
+                                shape = RoundedCornerShape(20.dp),
+                                colors = CardDefaults.cardColors(
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onOpenGuild(g.id) },
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(16.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                ) {
+                                    GuildAvatar(name = g.name, avatarUrl = g.avatarUrl, size = 50.dp)
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = g.name,
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                        )
+                                        Text(
+                                            text = "${g.memberCount} members • ${g.activeCompetitionsCount} active • ${g.myRole}",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    Text(
+                                        text = g.inviteCode,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    item {
+                        OutlinedTextField(
+                            value = friendSearch,
+                            onValueChange = {
+                                friendSearch = it
+                                viewModel.searchUsers(it)
+                            },
+                            label = { Text("Find friend by username") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+
+                    if (searchResults.isNotEmpty()) {
+                        item { Text("Search Results", style = MaterialTheme.typography.titleSmall) }
+                        items(searchResults, key = { it.id }) { u ->
+                            Card(
+                                shape = RoundedCornerShape(16.dp),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    GuildAvatar(name = u.displayName, avatarUrl = u.avatarUrl, size = 38.dp)
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(u.displayName, style = MaterialTheme.typography.titleSmall)
+                                        Text("@${u.username}", style = MaterialTheme.typography.bodySmall)
+                                    }
+                                    IconButton(onClick = { viewModel.sendFriendRequest(u.username) }) {
+                                        Icon(Icons.Rounded.PersonAdd, contentDescription = "Add friend")
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (friends.incoming.isNotEmpty()) {
+                        item { Text("Pending Requests", style = MaterialTheme.typography.titleSmall) }
+                        items(friends.incoming, key = { it.id }) { f ->
+                            Card(
+                                shape = RoundedCornerShape(16.dp),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    GuildAvatar(name = f.displayName, avatarUrl = f.avatarUrl, size = 38.dp)
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(f.displayName, style = MaterialTheme.typography.titleSmall)
+                                        Text("@${f.username}", style = MaterialTheme.typography.bodySmall)
+                                    }
+                                    Button(onClick = { viewModel.acceptFriend(f.id) }) { Text("Accept") }
+                                    OutlinedButton(onClick = { viewModel.declineFriend(f.id) }) { Text("No") }
+                                }
+                            }
+                        }
+                    }
+
+                    item { Text("Friends", style = MaterialTheme.typography.titleSmall) }
+                    if (friends.accepted.isEmpty()) {
+                        item {
+                            EmptyStateCard(
+                                title = "No friends added yet",
+                                subtitle = "Search usernames above to invite friends to challenges.",
+                            )
+                        }
+                    } else {
+                        items(friends.accepted, key = { it.id }) { f ->
+                            Card(
+                                shape = RoundedCornerShape(16.dp),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    GuildAvatar(name = f.displayName, avatarUrl = f.avatarUrl, size = 40.dp)
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(f.displayName, style = MaterialTheme.typography.titleSmall)
+                                        Text(
+                                            "Level ${f.level} • ${f.currentStreak}d streak",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    XpPill(f.totalXp)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showCreateDialog) {
+        CreateGuildDialog(
+            onDismiss = { showCreateDialog = false },
+            onCreate = { name, desc, uri ->
+                viewModel.createGuild(name, desc, uri)
+                showCreateDialog = false
+            },
+        )
+    }
+
+    if (showJoinDialog) {
+        JoinGuildDialog(
+            onDismiss = { showJoinDialog = false },
+            onJoin = { code ->
+                viewModel.joinGuild(code)
+                showJoinDialog = false
+            },
+        )
+    }
+}
+
+@Composable
+private fun CreateGuildDialog(
+    onDismiss: () -> Unit,
+    onCreate: (String, String?, Uri?) -> Unit,
+) {
+    var name by remember { mutableStateOf("") }
+    var description by remember { mutableStateOf("") }
+    var selectedImage by remember { mutableStateOf<Uri?>(null) }
+
+    val picker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia(),
+    ) { uri -> selectedImage = uri }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Create Guild") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("Guild name") },
+                    singleLine = true,
+                )
+                OutlinedTextField(
+                    value = description,
+                    onValueChange = { description = it },
+                    label = { Text("Description") },
+                )
+                OutlinedButton(
+                    onClick = {
+                        picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                    },
+                ) {
+                    Text(if (selectedImage != null) "Avatar selected ✓" else "Pick Avatar Photo")
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onCreate(name, description, selectedImage) },
+                enabled = name.trim().length >= 2,
+            ) {
+                Text("Create")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        },
+    )
+}
+
+@Composable
+private fun JoinGuildDialog(
+    onDismiss: () -> Unit,
+    onJoin: (String) -> Unit,
+) {
+    var code by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Join Guild") },
+        text = {
+            OutlinedTextField(
+                value = code,
+                onValueChange = { code = it.uppercase() },
+                label = { Text("Invite code") },
+                singleLine = true,
+            )
+        },
+        confirmButton = {
+            Button(
+                onClick = { onJoin(code) },
+                enabled = code.trim().length >= 4,
+            ) {
+                Text("Join")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        },
+    )
+}

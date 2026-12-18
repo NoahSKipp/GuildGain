@@ -1,0 +1,67 @@
+package com.guildgain.app
+
+import android.content.Intent
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.guildgain.app.core.auth.TokenStorage
+import com.guildgain.app.core.theme.GuildGainTheme
+import com.guildgain.app.ui.navigation.GuildGainNavHost
+import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
+
+@AndroidEntryPoint
+class MainActivity : ComponentActivity() {
+
+    @Inject
+    lateinit var tokenStorage: TokenStorage
+
+    private var pendingInviteCode by mutableStateOf<String?>(null)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        pendingInviteCode = extractInviteCode(intent)
+
+        setContent {
+            val preferredDark = tokenStorage.isDarkThemePreferred()
+            var darkMode by mutableStateOf(preferredDark ?: true)
+
+            GuildGainTheme(darkTheme = darkMode) {
+                GuildGainNavHost(
+                    pendingInviteCode = pendingInviteCode,
+                    onInviteConsumed = { pendingInviteCode = null },
+                    isDarkMode = darkMode,
+                    onToggleDarkMode = { next ->
+                        darkMode = next
+                        tokenStorage.setDarkThemePreferred(next)
+                    },
+                )
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        extractInviteCode(intent)?.let { pendingInviteCode = it }
+    }
+
+    private fun extractInviteCode(intent: Intent?): String? {
+        val uri = intent?.data ?: return null
+        val segments = uri.pathSegments
+        return if (segments.size >= 2 && segments[0] == "join") {
+            segments[1]
+        } else if (uri.host == "guild" && segments.size >= 2 && segments[0] == "join") {
+            segments[1]
+        } else if (uri.path?.startsWith("/join/") == true) {
+            uri.lastPathSegment
+        } else {
+            null
+        }
+    }
+}

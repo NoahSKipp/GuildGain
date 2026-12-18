@@ -1,0 +1,502 @@
+import {
+  CompetitionStatus,
+  MetricType,
+  SportCategory,
+  WinCondition,
+  type PrismaClient,
+} from '@prisma/client';
+import type { FastifyPluginAsync } from 'fastify';
+import { z } from 'zod';
+import {
+  previewCompetitionXp,
+  type CompetitionSchedulerHooks,
+} from '../services/competition-service.js';
+import { calculateXpPool } from '../services/xp-engine.js';
+
+export interface CompetitionRoutesOptions {
+  prisma: PrismaClient;
+  schedulerHooks?: CompetitionSchedulerHooks;
+}
+
+const listCompetitionsQuerySchema = z.object({
+  status: z.nativeEnum(CompetitionStatus).optional(),
+  guildId: z.string().uuid().optional(),
+});
+
+const createCompetitionSchema = z.object({
+  templateId: z.string().uuid().nullable().optional(),
+  guildId: z.string().uuid().nullable().optional(),
+  name: z.string().trim().min(2).max(80),
+  description: z.string().trim().max(300).nullable().optional(),
+  sportCategory: z.nativeEnum(SportCategory),
+  metricType: z.nativeEnum(MetricType),
+  winCondition: z.nativeEnum(WinCondition),
+  targetValue: z.number().positive().nullable().optional(),
+  startTime: z.string().datetime().optional(),
+  endTime: z.string().datetime().optional(),
+  durationHours: z.number().int().min(1).max(24 * 365).optional(),
+  invitedUserIds: z.array(z.string().uuid()).max(50).optional(),
+  saveAsTemplate: z.boolean().default(false),
+});
+
+const previewXpSchema = z.object({
+  sportCategory: z.nativeEnum(SportCategory),
+  metricType: z.nativeEnum(MetricType),
+  winCondition: z.nativeEnum(WinCondition),
+  targetValue: z.number().positive().nullable().optional(),
+  durationHours: z.number().min(0),
+  activeParticipants: z.number().int().min(1),
+  averageWinningOutput: z.number().min(0).nullable().optional(),
+});
+
+const competitionParamSchema = z.object({ competitionId: z.string().uuid() });
+
+export const competitionRoutes: FastifyPluginAsync<CompetitionRoutesOptions> = async (
+  fastify,
+  opts,
+) => {
+  fastify.addHook('preHandler', fastify.authenticate);
+
+  fastify.post('/api/v1/competitions/preview-xp', async (request, reply) => {
+    const parsed = previewXpSchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.code(400).send({ error: 'Validation Error', details: parsed.error.flatten() });
+    }
+    return previewCompetitionXp(parsed.data);
+  });
+
+  fastify.get('/api/v1/competitions', async (request, reply) => {
+    const parsed = listCompetitionsQuerySchema.safeParse(request.query);
+    if (!parsed.success) {
+      return reply.code(400).send({ error: 'Validation Error', details: parsed.error.flatten() });
+    }
+
+    const userGuilds = await opts.prisma.guildMember.findMany({
+      where: { userId: request.user.id },
+      select: { guildId: true },
+    });
+    const guildIds = userGuilds.map((g) => g.guildId);
+
+    const competitions = await opts.prisma.competition.findMany({
+      where: {
+        ...(parsed.data.status ? { status: parsed.data.status } : {}),
+        ...(parsed.data.guildId ? { guildId: parsed.data.guildId } : {}),
+        OR: [
+          { creatorId: request.user.id },
+          { participants: { some: { userId: request.user.id } } },
+          ...(guildIds.length > 0 ? [{ guildId: { in: guildIds } }] : []),
+        ],
+      },
+      include: {
+        guild: { select: { id: true, name: true } },
+        participants: {
+          include: {
+            user: {
+              select: { id: true, displayName: true, username: true, avatarUrl: true },
+            },
+          },
+          orderBy: [{ finalRank: 'asc' }, { currentValue: 'desc' }],
+        },
+      },
+      orderBy: [{ startTime: 'desc' }],
+    });
+
+    return {
+      competitions: competitions.map((c) => {
+        const myEntry = c.participants.find((p) => p.userId === request.user.id);
+        const sortedLive = [...c.participants].sort((a, b) => b.currentValue - a.currentValue);
+        const liveRank = myEntry
+          ? myEntry.finalRank ?? sortedLive.findIndex((p) => p.userId === request.user.id) + 1
+          : null;
+        const leaderValue = sortedLive[0]?.currentValue ?? 0;
+
+        return {
+          id: c.id,
+          templateId: c.templateId,
+          guildId: c.guildId,
+          guildName: c.guild?.name ?? null,
+          creatorId: c.creatorId,
+          name: c.name,
+          description: c.description,
+          sportCategory: c.sportCategory,
+          metricType: c.metricType,
+          winCondition: c.winCondition,
+          targetValue: c.targetValue,
+          startTime: c.startTime.toISOString(),
+          endTime: c.endTime.toISOString(),
+          status: c.status,
+          calculatedXpPool: c.calculatedXpPool,
+          winnerUserId: c.winnerUserId,
+          participantCount: c.participants.length,
+          joined: Boolean(myEntry),
+          myCurrentValue: myEntry?.currentValue ?? 0,
+          myRank: liveRank,
+          myXpAwarded: myEntry?.xpAwarded ?? 0,
+          leaderValue,
+          createdAt: c.createdAt.toISOString(),
+        };
+      }),
+    };
+  });
+
+  fastify.post('/api/v1/competitions', async (request, reply) => {
+    const parsed = createCompetitionSchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.code(400).send({ error: 'Validation Error', details: parsed.error.flatten() });
+    }
+
+    const data = parsed.data;
+    if (
+      (data.winCondition === 'FIRST_TO_GOAL' || data.winCondition === 'GOAL_COMPLETION') &&
+      (!data.targetValue || data.targetValue <= 0)
+    ) {
+      return reply.code(400).send({
+        error: 'Validation Error',
+        message: 'targetValue is required for FIRST_TO_GOAL and GOAL_COMPLETION competitions',
+      });
+    }
+
+    if (data.guildId) {
+      const membership = await opts.prisma.guildMember.findUnique({
+        where: { guildId_userId: { guildId: data.guildId, userId: request.user.id } },
+      });
+      if (!membership) {
+        return reply.code(403).send({ error: 'Forbidden', message: 'Not a member of specified guild' });
+      }
+    }
+
+    const now = new Date();
+    const startTime = data.startTime ? new Date(data.startTime) : now;
+    const durationHours = data.durationHours ?? 168;
+    const endTime = data.endTime
+      ? new Date(data.endTime)
+      : new Date(startTime.getTime() + durationHours * 3_600_000);
+
+    if (endTime <= startTime) {
+      return reply.code(400).send({ error: 'Validation Error', message: 'endTime must be after startTime' });
+    }
+
+    const initialStatus: CompetitionStatus =
+      startTime.getTime() <= now.getTime() ? 'ACTIVE' : 'UPCOMING';
+
+    const participantIds = new Set<string>([request.user.id]);
+    for (const id of data.invitedUserIds ?? []) {
+      participantIds.add(id);
+    }
+
+    const computedDurationHours = (endTime.getTime() - startTime.getTime()) / 3_600_000;
+    const estPool = calculateXpPool({
+      sportCategory: data.sportCategory,
+      metricType: data.metricType,
+      winCondition: data.winCondition,
+      targetValue: data.targetValue ?? null,
+      durationHours: computedDurationHours,
+      activeParticipants: Math.max(2, participantIds.size),
+    });
+
+    const created = await opts.prisma.$transaction(async (tx) => {
+      let templateId = data.templateId ?? null;
+      if (data.saveAsTemplate) {
+        const savedTemplate = await tx.competitionTemplate.create({
+          data: {
+            creatorId: request.user.id,
+            guildId: data.guildId ?? null,
+            isSystemPreset: false,
+            name: data.name,
+            description: data.description ?? null,
+            sportCategory: data.sportCategory,
+            metricType: data.metricType,
+            winCondition: data.winCondition,
+            defaultTargetValue: data.targetValue ?? null,
+            defaultDurationHours: Math.max(1, Math.round(computedDurationHours)),
+          },
+        });
+        templateId = savedTemplate.id;
+      }
+
+      const competition = await tx.competition.create({
+        data: {
+          templateId,
+          guildId: data.guildId ?? null,
+          creatorId: request.user.id,
+          name: data.name,
+          description: data.description ?? null,
+          sportCategory: data.sportCategory,
+          metricType: data.metricType,
+          winCondition: data.winCondition,
+          targetValue: data.targetValue ?? null,
+          startTime,
+          endTime,
+          status: initialStatus,
+          calculatedXpPool: estPool.poolXp,
+        },
+      });
+
+      const validUsers = await tx.user.findMany({
+        where: { id: { in: [...participantIds] } },
+        select: { id: true },
+      });
+
+      for (const u of validUsers) {
+        await tx.competitionParticipant.create({
+          data: {
+            competitionId: competition.id,
+            userId: u.id,
+          },
+        });
+      }
+
+      if (data.guildId) {
+        await tx.guildEvent.create({
+          data: {
+            guildId: data.guildId,
+            actorUserId: request.user.id,
+            eventType: 'COMPETITION_CREATED',
+            summary: `${request.user.displayName} started "${competition.name}".`,
+            metadata: { competitionId: competition.id },
+          },
+        });
+      }
+
+      return { competition, participantCount: validUsers.length };
+    });
+
+    if (opts.schedulerHooks?.scheduleLifecycle) {
+      await opts.schedulerHooks.scheduleLifecycle(
+        created.competition.id,
+        created.competition.startTime,
+        created.competition.endTime,
+      );
+    }
+
+    return reply.code(201).send({
+      id: created.competition.id,
+      templateId: created.competition.templateId,
+      guildId: created.competition.guildId,
+      creatorId: created.competition.creatorId,
+      name: created.competition.name,
+      description: created.competition.description,
+      sportCategory: created.competition.sportCategory,
+      metricType: created.competition.metricType,
+      winCondition: created.competition.winCondition,
+      targetValue: created.competition.targetValue,
+      startTime: created.competition.startTime.toISOString(),
+      endTime: created.competition.endTime.toISOString(),
+      status: created.competition.status,
+      calculatedXpPool: created.competition.calculatedXpPool,
+      participantCount: created.participantCount,
+      joined: true,
+    });
+  });
+
+  fastify.get('/api/v1/competitions/:competitionId', async (request, reply) => {
+    const parsed = competitionParamSchema.safeParse(request.params);
+    if (!parsed.success) return reply.code(400).send({ error: 'Invalid competitionId' });
+
+    const competition = await opts.prisma.competition.findUnique({
+      where: { id: parsed.data.competitionId },
+      include: {
+        guild: { select: { id: true, name: true } },
+        participants: {
+          include: {
+            user: {
+              select: {
+                id: true,
+                username: true,
+                displayName: true,
+                avatarUrl: true,
+                level: true,
+              },
+            },
+          },
+        },
+      },
+    });
+
+    if (!competition) return reply.code(404).send({ error: 'Not Found' });
+
+    const isParticipant = competition.participants.some((p) => p.userId === request.user.id);
+    if (!isParticipant && competition.guildId) {
+      const member = await opts.prisma.guildMember.findUnique({
+        where: { guildId_userId: { guildId: competition.guildId, userId: request.user.id } },
+      });
+      if (!member) {
+        return reply.code(403).send({ error: 'Forbidden' });
+      }
+    }
+
+    const sorted = [...competition.participants].sort((a, b) => {
+      if (a.finalRank != null && b.finalRank != null) return a.finalRank - b.finalRank;
+      if (competition.winCondition === 'FIRST_TO_GOAL') {
+        if (a.goalCompletedAt && b.goalCompletedAt) {
+          return a.goalCompletedAt.getTime() - b.goalCompletedAt.getTime();
+        }
+        if (a.goalCompletedAt) return -1;
+        if (b.goalCompletedAt) return 1;
+      }
+      return b.currentValue - a.currentValue;
+    });
+
+    const participantCount = sorted.length;
+    const payoutRule = participantCount >= 4 ? 'TOP_HEAVY_75_25' : 'WINNER_TAKES_ALL_100';
+    const firstPlaceXp =
+      competition.calculatedXpPool <= 0
+        ? 0
+        : participantCount >= 4
+          ? Math.round(competition.calculatedXpPool * 0.75)
+          : competition.calculatedXpPool;
+    const secondPlaceXp =
+      competition.calculatedXpPool <= 0 || participantCount < 4
+        ? 0
+        : competition.calculatedXpPool - firstPlaceXp;
+
+    return {
+      id: competition.id,
+      templateId: competition.templateId,
+      guildId: competition.guildId,
+      guildName: competition.guild?.name ?? null,
+      creatorId: competition.creatorId,
+      name: competition.name,
+      description: competition.description,
+      sportCategory: competition.sportCategory,
+      metricType: competition.metricType,
+      winCondition: competition.winCondition,
+      targetValue: competition.targetValue,
+      startTime: competition.startTime.toISOString(),
+      endTime: competition.endTime.toISOString(),
+      status: competition.status,
+      calculatedXpPool: competition.calculatedXpPool,
+      winnerUserId: competition.winnerUserId,
+      settledAt: competition.settledAt?.toISOString() ?? null,
+      joined: isParticipant,
+      payoutBreakdown: {
+        rule: payoutRule,
+        firstPlaceXp,
+        secondPlaceXp,
+        thirdPlaceXp: 0,
+      },
+      participants: sorted.map((p, index) => ({
+        userId: p.userId,
+        username: p.user.username,
+        displayName: p.user.displayName,
+        avatarUrl: p.user.avatarUrl,
+        level: p.user.level,
+        currentValue: p.currentValue,
+        rank: p.finalRank ?? index + 1,
+        xpAwarded: p.xpAwarded,
+        goalCompletedAt: p.goalCompletedAt?.toISOString() ?? null,
+        joinedAt: p.joinedAt.toISOString(),
+      })),
+    };
+  });
+
+  fastify.post('/api/v1/competitions/:competitionId/join', async (request, reply) => {
+    const parsed = competitionParamSchema.safeParse(request.params);
+    if (!parsed.success) return reply.code(400).send({ error: 'Invalid competitionId' });
+
+    const competition = await opts.prisma.competition.findUnique({
+      where: { id: parsed.data.competitionId },
+    });
+    if (!competition) return reply.code(404).send({ error: 'Not Found' });
+    if (competition.status === 'COMPLETED' || competition.status === 'CANCELLED') {
+      return reply.code(400).send({ error: 'Bad Request', message: 'Competition is no longer open' });
+    }
+    if (competition.guildId) {
+      const member = await opts.prisma.guildMember.findUnique({
+        where: { guildId_userId: { guildId: competition.guildId, userId: request.user.id } },
+      });
+      if (!member) {
+        return reply.code(403).send({ error: 'Forbidden', message: 'Join the guild first' });
+      }
+    }
+
+    await opts.prisma.competitionParticipant.upsert({
+      where: {
+        competitionId_userId: {
+          competitionId: competition.id,
+          userId: request.user.id,
+        },
+      },
+      create: {
+        competitionId: competition.id,
+        userId: request.user.id,
+      },
+      update: {},
+    });
+
+    const participantCount = await opts.prisma.competitionParticipant.count({
+      where: { competitionId: competition.id },
+    });
+    const durationHours = Math.max(
+      0,
+      (competition.endTime.getTime() - competition.startTime.getTime()) / 3_600_000,
+    );
+    const estPool = calculateXpPool({
+      sportCategory: competition.sportCategory,
+      metricType: competition.metricType,
+      winCondition: competition.winCondition,
+      targetValue: competition.targetValue,
+      durationHours,
+      activeParticipants: Math.max(2, participantCount),
+    });
+
+    await opts.prisma.competition.update({
+      where: { id: competition.id },
+      data: { calculatedXpPool: estPool.poolXp },
+    });
+
+    return { joined: true, participantCount, calculatedXpPool: estPool.poolXp };
+  });
+
+  fastify.post('/api/v1/competitions/:competitionId/leave', async (request, reply) => {
+    const parsed = competitionParamSchema.safeParse(request.params);
+    if (!parsed.success) return reply.code(400).send({ error: 'Invalid competitionId' });
+
+    const competition = await opts.prisma.competition.findUnique({
+      where: { id: parsed.data.competitionId },
+    });
+    if (!competition) return reply.code(404).send({ error: 'Not Found' });
+    if (competition.status === 'COMPLETED') {
+      return reply.code(400).send({ error: 'Bad Request', message: 'Cannot leave a completed competition' });
+    }
+
+    await opts.prisma.competitionParticipant.deleteMany({
+      where: {
+        competitionId: competition.id,
+        userId: request.user.id,
+      },
+    });
+    return { left: true };
+  });
+
+  fastify.post('/api/v1/competitions/:competitionId/cancel', async (request, reply) => {
+    const parsed = competitionParamSchema.safeParse(request.params);
+    if (!parsed.success) return reply.code(400).send({ error: 'Invalid competitionId' });
+
+    const competition = await opts.prisma.competition.findUnique({
+      where: { id: parsed.data.competitionId },
+    });
+    if (!competition) return reply.code(404).send({ error: 'Not Found' });
+    if (competition.status === 'COMPLETED') {
+      return reply.code(400).send({ error: 'Bad Request', message: 'Cannot cancel a completed competition' });
+    }
+
+    let allowed = competition.creatorId === request.user.id;
+    if (!allowed && competition.guildId) {
+      const member = await opts.prisma.guildMember.findUnique({
+        where: { guildId_userId: { guildId: competition.guildId, userId: request.user.id } },
+      });
+      allowed = member?.role === 'OWNER' || member?.role === 'ADMIN';
+    }
+    if (!allowed) {
+      return reply.code(403).send({ error: 'Forbidden' });
+    }
+
+    await opts.prisma.competition.update({
+      where: { id: competition.id },
+      data: { status: 'CANCELLED' },
+    });
+
+    return { status: 'CANCELLED' };
+  });
+};

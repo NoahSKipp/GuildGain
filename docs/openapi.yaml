@@ -1,0 +1,589 @@
+openapi: 3.1.0
+info:
+  title: GuildGain API
+  version: 1.0.0
+  description: Self-hosted, gamified social fitness competition REST API backed by Authentik OIDC, PostgreSQL 16, and Redis 7.
+servers:
+  - url: https://guildgain.yourdomain.com
+    description: Self-hosted homelab instance
+  - url: http://127.0.0.1:8080
+    description: Local Docker Compose port
+security:
+  - BearerAuth: []
+
+paths:
+  /health:
+    get:
+      summary: Health & readiness check
+      security: []
+      responses:
+        "200":
+          description: Service healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, example: ok }
+                  db: { type: string, example: ok }
+                  redis: { type: string, example: ok }
+                  timestamp: { type: string, format: date-time }
+        "503":
+          description: Dependency unhealthy
+
+  /api/v1/me:
+    get:
+      summary: Get current authenticated user profile, level progress, and badges
+      responses:
+        "200":
+          description: User profile response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MeResponse"
+    patch:
+      summary: Update current user display name or username
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                displayName: { type: string, minLength: 1, maxLength: 64 }
+                username: { type: string, minLength: 3, maxLength: 32 }
+      responses:
+        "200":
+          description: Updated user
+
+  /api/v1/me/avatar:
+    post:
+      summary: Upload current user avatar image (PNG/JPEG/WebP)
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        "200":
+          description: Avatar updated
+
+  /api/v1/me/xp-history:
+    get:
+      summary: Get paginated XP ledger history for current user
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, default: 30, maximum: 100 }
+      responses:
+        "200":
+          description: XP ledger entries
+
+  /api/v1/users/search:
+    get:
+      summary: Search users by username or display name
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema: { type: string, minLength: 2 }
+      responses:
+        "200":
+          description: Matching users
+
+  /api/v1/friends:
+    get:
+      summary: List accepted friends and pending requests
+      responses:
+        "200":
+          description: Friend lists
+
+  /api/v1/friends/request:
+    post:
+      summary: Send friend request by userId or username
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                userId: { type: string, format: uuid }
+                username: { type: string }
+      responses:
+        "201":
+          description: Friend request sent
+
+  /api/v1/friends/{requesterId}/accept:
+    post:
+      summary: Accept a pending friend request
+      parameters:
+        - $ref: "#/components/parameters/RequesterId"
+      responses:
+        "200":
+          description: Accepted
+
+  /api/v1/friends/{requesterId}/decline:
+    post:
+      summary: Decline a pending friend request
+      parameters:
+        - $ref: "#/components/parameters/RequesterId"
+      responses:
+        "200":
+          description: Declined
+
+  /api/v1/friends/{friendId}:
+    delete:
+      summary: Remove a friend
+      parameters:
+        - name: friendId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Removed
+
+  /api/v1/guilds:
+    get:
+      summary: List guilds the current user belongs to
+      responses:
+        "200":
+          description: List of guilds
+    post:
+      summary: Create a new guild
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, minLength: 2, maxLength: 64 }
+                description: { type: string, maxLength: 280 }
+      responses:
+        "201":
+          description: Created guild
+
+  /api/v1/guilds/join:
+    post:
+      summary: Join a guild using an invite code
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [inviteCode]
+              properties:
+                inviteCode: { type: string, minLength: 4 }
+      responses:
+        "200":
+          description: Joined guild
+
+  /api/v1/guilds/{guildId}:
+    get:
+      summary: Get guild detail and members
+      parameters:
+        - $ref: "#/components/parameters/GuildId"
+      responses:
+        "200":
+          description: Guild details
+    patch:
+      summary: Update guild name or description (OWNER/ADMIN)
+      parameters:
+        - $ref: "#/components/parameters/GuildId"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string }
+                description: { type: string }
+      responses:
+        "200":
+          description: Updated guild
+
+  /api/v1/guilds/{guildId}/avatar:
+    post:
+      summary: Upload guild avatar image (OWNER/ADMIN)
+      parameters:
+        - $ref: "#/components/parameters/GuildId"
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        "200":
+          description: Updated guild avatar
+
+  /api/v1/guilds/{guildId}/invite-code/rotate:
+    post:
+      summary: Rotate guild invite code (OWNER/ADMIN)
+      parameters:
+        - $ref: "#/components/parameters/GuildId"
+      responses:
+        "200":
+          description: Rotated invite code
+
+  /api/v1/guilds/{guildId}/members/{userId}:
+    patch:
+      summary: Update guild member role (OWNER)
+      parameters:
+        - $ref: "#/components/parameters/GuildId"
+        - name: userId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [role]
+              properties:
+                role: { type: string, enum: [ADMIN, MEMBER] }
+      responses:
+        "200":
+          description: Role updated
+    delete:
+      summary: Leave guild or remove a member
+      parameters:
+        - $ref: "#/components/parameters/GuildId"
+        - name: userId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Member removed
+
+  /api/v1/guilds/{guildId}/leaderboard:
+    get:
+      summary: Guild leaderboard (Redis cached 30s)
+      parameters:
+        - $ref: "#/components/parameters/GuildId"
+        - name: scope
+          in: query
+          schema: { type: string, enum: [all_time, monthly, streaks], default: all_time }
+      responses:
+        "200":
+          description: Ranked leaderboard
+
+  /api/v1/guilds/{guildId}/feed:
+    get:
+      summary: Guild activity and competition feed
+      parameters:
+        - $ref: "#/components/parameters/GuildId"
+        - name: limit
+          in: query
+          schema: { type: integer, default: 30, maximum: 100 }
+      responses:
+        "200":
+          description: Feed events
+
+  /api/v1/templates:
+    get:
+      summary: List system presets and accessible custom templates
+      parameters:
+        - name: guildId
+          in: query
+          schema: { type: string, format: uuid }
+        - name: sportCategory
+          in: query
+          schema: { $ref: "#/components/schemas/SportCategory" }
+      responses:
+        "200":
+          description: Templates list
+    post:
+      summary: Save a custom competition template
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateTemplateRequest"
+      responses:
+        "201":
+          description: Created template
+
+  /api/v1/templates/{templateId}:
+    delete:
+      summary: Delete a custom template
+      parameters:
+        - name: templateId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Deleted
+
+  /api/v1/competitions:
+    get:
+      summary: List competitions visible to the current user
+      parameters:
+        - name: status
+          in: query
+          schema: { type: string, enum: [UPCOMING, ACTIVE, COMPLETED, CANCELLED] }
+        - name: guildId
+          in: query
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Competitions list
+    post:
+      summary: Create a competition (optionally from template and/or save as template)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateCompetitionRequest"
+      responses:
+        "201":
+          description: Created competition
+
+  /api/v1/competitions/preview-xp:
+    post:
+      summary: Calculate estimated XP pool and payout tiers
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [sportCategory, metricType, winCondition, durationHours, activeParticipants]
+              properties:
+                sportCategory: { $ref: "#/components/schemas/SportCategory" }
+                metricType: { $ref: "#/components/schemas/MetricType" }
+                winCondition: { $ref: "#/components/schemas/WinCondition" }
+                targetValue: { type: number, nullable: true }
+                durationHours: { type: number }
+                activeParticipants: { type: integer, minimum: 1 }
+                averageWinningOutput: { type: number, nullable: true }
+      responses:
+        "200":
+          description: XP pool breakdown
+
+  /api/v1/competitions/{competitionId}:
+    get:
+      summary: Get competition detail with ranked participant leaderboard
+      parameters:
+        - $ref: "#/components/parameters/CompetitionId"
+      responses:
+        "200":
+          description: Competition details
+
+  /api/v1/competitions/{competitionId}/join:
+    post:
+      summary: Join a competition
+      parameters:
+        - $ref: "#/components/parameters/CompetitionId"
+      responses:
+        "200":
+          description: Joined
+
+  /api/v1/competitions/{competitionId}/leave:
+    post:
+      summary: Leave a competition
+      parameters:
+        - $ref: "#/components/parameters/CompetitionId"
+      responses:
+        "200":
+          description: Left
+
+  /api/v1/competitions/{competitionId}/cancel:
+    post:
+      summary: Cancel a competition (creator or guild OWNER/ADMIN)
+      parameters:
+        - $ref: "#/components/parameters/CompetitionId"
+      responses:
+        "200":
+          description: Cancelled
+
+  /api/v1/activities/sync:
+    post:
+      summary: Batch-sync Health Connect records with deduplication by externalRecordId
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [records]
+              properties:
+                records:
+                  type: array
+                  maxItems: 500
+                  items:
+                    $ref: "#/components/schemas/ActivitySyncItem"
+      responses:
+        "200":
+          description: Sync summary
+
+  /api/v1/activities/manual:
+    post:
+      summary: Log a manual fitness activity or strength set*reps*weight volume entry
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ManualActivityRequest"
+      responses:
+        "201":
+          description: Logged activity
+
+  /api/v1/activities/me:
+    get:
+      summary: List recent activities for current user
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, default: 50, maximum: 200 }
+      responses:
+        "200":
+          description: Activity log list
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  parameters:
+    GuildId:
+      name: guildId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    CompetitionId:
+      name: competitionId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    RequesterId:
+      name: requesterId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+
+  schemas:
+    SportCategory:
+      type: string
+      enum: [RUNNING, WALKING, STRENGTH, CYCLING, SWIMMING, GENERAL_FITNESS]
+    MetricType:
+      type: string
+      enum: [DISTANCE_KM, STEPS, VOLUME_KG, ACTIVE_MINUTES, CALORIES_KCAL, WORKOUT_COUNT]
+    WinCondition:
+      type: string
+      enum: [MOST_IN_TIMEFRAME, FIRST_TO_GOAL, GOAL_COMPLETION]
+    LevelProgress:
+      type: object
+      properties:
+        level: { type: integer }
+        totalXp: { type: integer }
+        xpIntoCurrentLevel: { type: integer }
+        xpForNextLevel: { type: integer }
+        progress: { type: number }
+    Badge:
+      type: object
+      properties:
+        id: { type: string }
+        title: { type: string }
+        description: { type: string }
+        unlocked: { type: boolean }
+    MeResponse:
+      type: object
+      properties:
+        user:
+          type: object
+          properties:
+            id: { type: string, format: uuid }
+            username: { type: string }
+            displayName: { type: string }
+            email: { type: string, nullable: true }
+            avatarUrl: { type: string, nullable: true }
+            totalXp: { type: integer }
+            level: { type: integer }
+            currentStreak: { type: integer }
+            longestStreak: { type: integer }
+        levelProgress:
+          $ref: "#/components/schemas/LevelProgress"
+        badges:
+          type: array
+          items: { $ref: "#/components/schemas/Badge" }
+        stats:
+          type: object
+          properties:
+            activeCompetitions: { type: integer }
+            competitionsWon: { type: integer }
+            guildsCount: { type: integer }
+    CreateTemplateRequest:
+      type: object
+      required: [name, sportCategory, metricType, winCondition, defaultDurationHours]
+      properties:
+        guildId: { type: string, format: uuid, nullable: true }
+        name: { type: string }
+        description: { type: string, nullable: true }
+        sportCategory: { $ref: "#/components/schemas/SportCategory" }
+        metricType: { $ref: "#/components/schemas/MetricType" }
+        winCondition: { $ref: "#/components/schemas/WinCondition" }
+        defaultTargetValue: { type: number, nullable: true }
+        defaultDurationHours: { type: integer, minimum: 1 }
+    CreateCompetitionRequest:
+      type: object
+      required: [name, sportCategory, metricType, winCondition]
+      properties:
+        templateId: { type: string, format: uuid, nullable: true }
+        guildId: { type: string, format: uuid, nullable: true }
+        name: { type: string }
+        description: { type: string, nullable: true }
+        sportCategory: { $ref: "#/components/schemas/SportCategory" }
+        metricType: { $ref: "#/components/schemas/MetricType" }
+        winCondition: { $ref: "#/components/schemas/WinCondition" }
+        targetValue: { type: number, nullable: true }
+        startTime: { type: string, format: date-time }
+        endTime: { type: string, format: date-time }
+        durationHours: { type: integer, minimum: 1 }
+        invitedUserIds:
+          type: array
+          items: { type: string, format: uuid }
+        saveAsTemplate: { type: boolean, default: false }
+    ActivitySyncItem:
+      type: object
+      required: [externalRecordId, metricType, value, recordedAt]
+      properties:
+        externalRecordId: { type: string }
+        metricType: { $ref: "#/components/schemas/MetricType" }
+        value: { type: number, minimum: 0 }
+        recordedAt: { type: string, format: date-time }
+        metadata: { type: object, additionalProperties: true }
+    ManualActivityRequest:
+      type: object
+      required: [metricType]
+      properties:
+        competitionId: { type: string, format: uuid, nullable: true }
+        metricType: { $ref: "#/components/schemas/MetricType" }
+        value: { type: number, minimum: 0 }
+        exerciseName: { type: string }
+        sets: { type: integer, minimum: 1 }
+        reps: { type: integer, minimum: 1 }
+        weightKg: { type: number, minimum: 0 }
+        recordedAt: { type: string, format: date-time }

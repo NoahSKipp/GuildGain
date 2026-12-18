@@ -1,0 +1,169 @@
+package com.guildgain.app.core.network
+
+import com.guildgain.app.core.network.dto.ActivitiesListResponseDto
+import com.guildgain.app.core.network.dto.ActivitySyncRequestDto
+import com.guildgain.app.core.network.dto.ActivitySyncResponseDto
+import com.guildgain.app.core.network.dto.AvatarUploadResponseDto
+import com.guildgain.app.core.network.dto.CompetitionDetailDto
+import com.guildgain.app.core.network.dto.CompetitionSummaryDto
+import com.guildgain.app.core.network.dto.CompetitionsResponseDto
+import com.guildgain.app.core.network.dto.CreateCompetitionRequestDto
+import com.guildgain.app.core.network.dto.CreateGuildRequestDto
+import com.guildgain.app.core.network.dto.FriendRequestDto
+import com.guildgain.app.core.network.dto.FriendsListResponseDto
+import com.guildgain.app.core.network.dto.GuildDetailDto
+import com.guildgain.app.core.network.dto.GuildFeedResponseDto
+import com.guildgain.app.core.network.dto.GuildLeaderboardResponseDto
+import com.guildgain.app.core.network.dto.GuildSummaryDto
+import com.guildgain.app.core.network.dto.GuildsResponseDto
+import com.guildgain.app.core.network.dto.JoinCompetitionResponseDto
+import com.guildgain.app.core.network.dto.JoinGuildRequestDto
+import com.guildgain.app.core.network.dto.JoinGuildResponseDto
+import com.guildgain.app.core.network.dto.ManualActivityRequestDto
+import com.guildgain.app.core.network.dto.MeResponseDto
+import com.guildgain.app.core.network.dto.PreviewXpRequestDto
+import com.guildgain.app.core.network.dto.PreviewXpResponseDto
+import com.guildgain.app.core.network.dto.RotateInviteResponseDto
+import com.guildgain.app.core.network.dto.TemplatesResponseDto
+import com.guildgain.app.core.network.dto.UpdateMeRequestDto
+import com.guildgain.app.core.network.dto.UpdateMeResponseDto
+import com.guildgain.app.core.network.dto.UpdateMemberRoleRequestDto
+import com.guildgain.app.core.network.dto.UsersSearchResponseDto
+import com.guildgain.app.core.network.dto.XpHistoryResponseDto
+import okhttp3.MultipartBody
+import retrofit2.http.Body
+import retrofit2.http.DELETE
+import retrofit2.http.GET
+import retrofit2.http.Multipart
+import retrofit2.http.PATCH
+import retrofit2.http.POST
+import retrofit2.http.Part
+import retrofit2.http.Path
+import retrofit2.http.Query
+
+interface GuildGainApi {
+    // Users
+    @GET("api/v1/me")
+    suspend fun getMe(): MeResponseDto
+
+    @PATCH("api/v1/me")
+    suspend fun updateMe(@Body request: UpdateMeRequestDto): UpdateMeResponseDto
+
+    @Multipart
+    @POST("api/v1/me/avatar")
+    suspend fun uploadMyAvatar(@Part file: MultipartBody.Part): AvatarUploadResponseDto
+
+    @GET("api/v1/me/xp-history")
+    suspend fun getXpHistory(@Query("limit") limit: Int = 30): XpHistoryResponseDto
+
+    @GET("api/v1/users/search")
+    suspend fun searchUsers(@Query("q") query: String): UsersSearchResponseDto
+
+    // Friends
+    @GET("api/v1/friends")
+    suspend fun getFriends(): FriendsListResponseDto
+
+    @POST("api/v1/friends/request")
+    suspend fun sendFriendRequest(@Body request: FriendRequestDto)
+
+    @POST("api/v1/friends/{requesterId}/accept")
+    suspend fun acceptFriendRequest(@Path("requesterId") requesterId: String)
+
+    @POST("api/v1/friends/{requesterId}/decline")
+    suspend fun declineFriendRequest(@Path("requesterId") requesterId: String)
+
+    @DELETE("api/v1/friends/{friendId}")
+    suspend fun removeFriend(@Path("friendId") friendId: String)
+
+    // Guilds
+    @GET("api/v1/guilds")
+    suspend fun getGuilds(): GuildsResponseDto
+
+    @POST("api/v1/guilds")
+    suspend fun createGuild(@Body request: CreateGuildRequestDto): GuildSummaryDto
+
+    @POST("api/v1/guilds/join")
+    suspend fun joinGuild(@Body request: JoinGuildRequestDto): JoinGuildResponseDto
+
+    @GET("api/v1/guilds/{guildId}")
+    suspend fun getGuildDetail(@Path("guildId") guildId: String): GuildDetailDto
+
+    @Multipart
+    @POST("api/v1/guilds/{guildId}/avatar")
+    suspend fun uploadGuildAvatar(
+        @Path("guildId") guildId: String,
+        @Part file: MultipartBody.Part,
+    ): AvatarUploadResponseDto
+
+    @POST("api/v1/guilds/{guildId}/invite-code/rotate")
+    suspend fun rotateInviteCode(@Path("guildId") guildId: String): RotateInviteResponseDto
+
+    @PATCH("api/v1/guilds/{guildId}/members/{userId}")
+    suspend fun updateMemberRole(
+        @Path("guildId") guildId: String,
+        @Path("userId") userId: String,
+        @Body request: UpdateMemberRoleRequestDto,
+    )
+
+    @DELETE("api/v1/guilds/{guildId}/members/{userId}")
+    suspend fun removeGuildMember(
+        @Path("guildId") guildId: String,
+        @Path("userId") userId: String,
+    )
+
+    @GET("api/v1/guilds/{guildId}/leaderboard")
+    suspend fun getGuildLeaderboard(
+        @Path("guildId") guildId: String,
+        @Query("scope") scope: String = "all_time",
+    ): GuildLeaderboardResponseDto
+
+    @GET("api/v1/guilds/{guildId}/feed")
+    suspend fun getGuildFeed(
+        @Path("guildId") guildId: String,
+        @Query("limit") limit: Int = 30,
+    ): GuildFeedResponseDto
+
+    // Templates & Competitions
+    @GET("api/v1/templates")
+    suspend fun getTemplates(
+        @Query("guildId") guildId: String? = null,
+        @Query("sportCategory") sportCategory: String? = null,
+    ): TemplatesResponseDto
+
+    @DELETE("api/v1/templates/{templateId}")
+    suspend fun deleteTemplate(@Path("templateId") templateId: String)
+
+    @GET("api/v1/competitions")
+    suspend fun getCompetitions(
+        @Query("status") status: String? = null,
+        @Query("guildId") guildId: String? = null,
+    ): CompetitionsResponseDto
+
+    @POST("api/v1/competitions")
+    suspend fun createCompetition(@Body request: CreateCompetitionRequestDto): CompetitionSummaryDto
+
+    @POST("api/v1/competitions/preview-xp")
+    suspend fun previewXp(@Body request: PreviewXpRequestDto): PreviewXpResponseDto
+
+    @GET("api/v1/competitions/{competitionId}")
+    suspend fun getCompetitionDetail(@Path("competitionId") competitionId: String): CompetitionDetailDto
+
+    @POST("api/v1/competitions/{competitionId}/join")
+    suspend fun joinCompetition(@Path("competitionId") competitionId: String): JoinCompetitionResponseDto
+
+    @POST("api/v1/competitions/{competitionId}/leave")
+    suspend fun leaveCompetition(@Path("competitionId") competitionId: String)
+
+    @POST("api/v1/competitions/{competitionId}/cancel")
+    suspend fun cancelCompetition(@Path("competitionId") competitionId: String)
+
+    // Activities
+    @POST("api/v1/activities/sync")
+    suspend fun syncActivities(@Body request: ActivitySyncRequestDto): ActivitySyncResponseDto
+
+    @POST("api/v1/activities/manual")
+    suspend fun logManualActivity(@Body request: ManualActivityRequestDto)
+
+    @GET("api/v1/activities/me")
+    suspend fun getMyActivities(@Query("limit") limit: Int = 50): ActivitiesListResponseDto
+}

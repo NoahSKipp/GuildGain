@@ -1,0 +1,379 @@
+import http from 'node:http';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { PrismaClient } from '@prisma/client';
+import type { FastifyInstance } from 'fastify';
+import { exportJWK, generateKeyPair, SignJWT, type KeyLike } from 'jose';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { seedPresets } from '../prisma/seed.js';
+import { buildApp } from '../src/app.js';
+import { loadEnv } from '../src/config/env.js';
+import { settleCompetition } from '../src/services/competition-service.js';
+
+const ISSUER = 'https://auth.local.test/application/o/guildgain/';
+const AUDIENCE = 'guildgain-android';
+const DATABASE_URL =
+  process.env.DATABASE_URL ?? 'postgresql://guildgain:guildgain@127.0.0.1:5432/guildgain?schema=public';
+const REDIS_URL = process.env.REDIS_URL ?? 'redis://127.0.0.1:6379';
+
+// Minimal valid 1x1 PNG binary
+const TINY_PNG = Buffer.from(
+  '89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000a49444154789c63000100000500010d0a2db40000000049454e44ae426082',
+  'hex',
+);
+
+describe('GuildGain Backend E2E Integration', () => {
+  let jwksServer: http.Server;
+  let jwksUri: string;
+  let privateKey: KeyLike;
+  let uploadDir: string;
+  let prisma: PrismaClient;
+  let app: FastifyInstance;
+
+  async function mintToken(sub: string, username: string, displayName: string): Promise<string> {
+    return new SignJWT({
+      preferred_username: username,
+      name: displayName,
+      email: `${username}@example.test`,
+    })
+      .setProtectedHeader({ alg: 'RS256', kid: 'test-key-1' })
+      .setIssuer(ISSUER)
+      .setAudience(AUDIENCE)
+      .setSubject(sub)
+      .setIssuedAt()
+      .setExpirationTime('1h')
+      .sign(privateKey);
+  }
+
+  beforeAll(async () => {
+    const pair = await generateKeyPair('RS256');
+    privateKey = pair.privateKey;
+    const publicJwk = await exportJWK(pair.publicKey);
+    publicJwk.kid = 'test-key-1';
+    publicJwk.alg = 'RS256';
+    publicJwk.use = 'sig';
+
+    jwksServer = http.createServer((_req, res) => {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ keys: [publicJwk] }));
+    });
+    await new Promise<void>((resolve) => jwksServer.listen(0, '127.0.0.1', resolve));
+    const addr = jwksServer.address();
+    if (!addr || typeof addr === 'string') throw new Error('Failed to bind JWKS server');
+    jwksUri = `http://127.0.0.1:${addr.port}/jwks/`;
+
+    uploadDir = await fs.mkdtemp(path.join(os.tmpdir(), 'guildgain-uploads-'));
+    prisma = new PrismaClient({ datasources: { db: { url: DATABASE_URL } } });
+
+    // Clean dynamic tables while preserving/re-seeding system presets
+    await prisma.guildEvent.deleteMany();
+    await prisma.xpLedger.deleteMany();
+    await prisma.activityLog.deleteMany();
+    await prisma.competitionParticipant.deleteMany();
+    await prisma.competition.deleteMany();
+    await prisma.competitionTemplate.deleteMany({ where: { isSystemPreset: false } });
+    await prisma.friendship.deleteMany();
+    await prisma.guildMember.deleteMany();
+    await prisma.guild.deleteMany();
+    await prisma.user.deleteMany();
+    await seedPresets(prisma);
+
+    const env = loadEnv({
+      NODE_ENV: 'test',
+      DATABASE_URL,
+      REDIS_URL,
+      AUTHENTIK_ISSUER_URL: ISSUER,
+      AUTHENTIK_JWKS_URI: jwksUri,
+      AUTHENTIK_CLIENT_ID: AUDIENCE,
+      AUTHENTIK_AUDIENCE: AUDIENCE,
+      UPLOAD_DIR: uploadDir,
+      LOG_LEVEL: 'silent',
+    });
+
+    app = await buildApp({ env, prisma, enableScheduler: false, enableRateLimit: false });
+  });
+
+  afterAll(async () => {
+    if (app) await app.close();
+    if (prisma) await prisma.$disconnect();
+    if (jwksServer) await new Promise<void>((resolve) => jwksServer.close(() => resolve()));
+    if (uploadDir) await fs.rm(uploadDir, { recursive: true, force: true });
+  });
+
+  it('rejects missing/invalid tokens and auto-provisions Authentik users', async () => {
+    const unauth = await app.inject({ method: 'GET', url: '/api/v1/me' });
+    expect(unauth.statusCode).toBe(401);
+
+    const aliceToken = await mintToken('sub-alice', 'alice', 'Alice Runner');
+    const meRes = await app.inject({
+      method: 'GET',
+      url: '/api/v1/me',
+      headers: { authorization: `Bearer ${aliceToken}` },
+    });
+    expect(meRes.statusCode).toBe(200);
+    const body = meRes.json();
+    expect(body.user.username).toBe('alice');
+    expect(body.levelProgress.level).toBe(1);
+    expect(body.badges.length).toBeGreaterThan(0);
+  });
+
+  it('supports health check, 8 seeded presets, guild creation, avatar upload, invites, friends, dedup sync, strength manual logs, and 3-player vs 4-player XP settlement', async () => {
+    const health = await app.inject({ method: 'GET', url: '/health' });
+    expect(health.statusCode).toBe(200);
+    expect(health.json()).toMatchObject({ status: 'ok', db: 'ok', redis: 'ok' });
+
+    const aliceToken = await mintToken('sub-alice', 'alice', 'Alice Runner');
+    const bobToken = await mintToken('sub-bob', 'bob', 'Bob Lifter');
+    const carolToken = await mintToken('sub-carol', 'carol', 'Carol Cyclist');
+    const daveToken = await mintToken('sub-dave', 'dave', 'Dave Walker');
+
+    // Provision all 4 users
+    const bobId = (
+      await app.inject({ method: 'GET', url: '/api/v1/me', headers: { authorization: `Bearer ${bobToken}` } })
+    ).json().user.id;
+    const carolId = (
+      await app.inject({ method: 'GET', url: '/api/v1/me', headers: { authorization: `Bearer ${carolToken}` } })
+    ).json().user.id;
+    const daveId = (
+      await app.inject({ method: 'GET', url: '/api/v1/me', headers: { authorization: `Bearer ${daveToken}` } })
+    ).json().user.id;
+
+    // Seeded presets check
+    const templatesRes = await app.inject({
+      method: 'GET',
+      url: '/api/v1/templates',
+      headers: { authorization: `Bearer ${aliceToken}` },
+    });
+    expect(templatesRes.statusCode).toBe(200);
+    expect(templatesRes.json().templates.filter((t: { isSystemPreset: boolean }) => t.isSystemPreset)).toHaveLength(8);
+
+    // Create Guild as Alice
+    const guildRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/guilds',
+      headers: { authorization: `Bearer ${aliceToken}` },
+      payload: { name: 'Iron Striders', description: 'Self-hosted fitness crew' },
+    });
+    expect(guildRes.statusCode).toBe(201);
+    const guild = guildRes.json();
+    expect(guild.myRole).toBe('OWNER');
+
+    // Upload Guild avatar (multipart PNG)
+    const boundary = '----GuildGainBoundary';
+    const multipartBody = Buffer.concat([
+      Buffer.from(
+        `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="guild.png"\r\nContent-Type: image/png\r\n\r\n`,
+      ),
+      TINY_PNG,
+      Buffer.from(`\r\n--${boundary}--\r\n`),
+    ]);
+    const avatarRes = await app.inject({
+      method: 'POST',
+      url: `/api/v1/guilds/${guild.id}/avatar`,
+      headers: {
+        authorization: `Bearer ${aliceToken}`,
+        'content-type': `multipart/form-data; boundary=${boundary}`,
+      },
+      payload: multipartBody,
+    });
+    expect(avatarRes.statusCode).toBe(200);
+    expect(avatarRes.json().avatarUrl).toMatch(/^\/uploads\/avatars\/.+\.png$/);
+
+    // Bob, Carol, Dave join via invite code
+    for (const token of [bobToken, carolToken, daveToken]) {
+      const joinRes = await app.inject({
+        method: 'POST',
+        url: '/api/v1/guilds/join',
+        headers: { authorization: `Bearer ${token}` },
+        payload: { inviteCode: guild.inviteCode },
+      });
+      expect(joinRes.statusCode).toBe(200);
+    }
+
+    // Friend request & accept
+    const frRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/friends/request',
+      headers: { authorization: `Bearer ${aliceToken}` },
+      payload: { username: 'bob' },
+    });
+    expect(frRes.statusCode).toBe(201);
+    const aliceId = (
+      await app.inject({ method: 'GET', url: '/api/v1/me', headers: { authorization: `Bearer ${aliceToken}` } })
+    ).json().user.id;
+    const accRes = await app.inject({
+      method: 'POST',
+      url: `/api/v1/friends/${aliceId}/accept`,
+      headers: { authorization: `Bearer ${bobToken}` },
+    });
+    expect(accRes.statusCode).toBe(200);
+
+    // Create 3-player competition (with saveAsTemplate: true)
+    const now = new Date();
+    const startTime = new Date(now.getTime() - 2 * 3_600_000).toISOString();
+    const endTime = new Date(now.getTime() + 46 * 3_600_000).toISOString();
+
+    const comp3Res = await app.inject({
+      method: 'POST',
+      url: '/api/v1/competitions',
+      headers: { authorization: `Bearer ${aliceToken}` },
+      payload: {
+        guildId: guild.id,
+        name: 'Trio Step Battle',
+        sportCategory: 'WALKING',
+        metricType: 'STEPS',
+        winCondition: 'MOST_IN_TIMEFRAME',
+        targetValue: 15000,
+        startTime,
+        endTime,
+        invitedUserIds: [bobId, carolId],
+        saveAsTemplate: true,
+      },
+    });
+    expect(comp3Res.statusCode).toBe(201);
+    const comp3 = comp3Res.json();
+    expect(comp3.templateId).toBeTruthy();
+
+    // Sync Health Connect steps for Alice, Bob, Carol + verify duplicate resync is ignored
+    const stepTime = new Date(now.getTime() - 3_600_000).toISOString();
+    const aliceSync1 = await app.inject({
+      method: 'POST',
+      url: '/api/v1/activities/sync',
+      headers: { authorization: `Bearer ${aliceToken}` },
+      payload: {
+        records: [{ externalRecordId: 'hc:alice-step-1', metricType: 'STEPS', value: 12000, recordedAt: stepTime }],
+      },
+    });
+    expect(aliceSync1.json()).toMatchObject({ inserted: 1, skippedDuplicates: 0 });
+
+    const aliceSyncDup = await app.inject({
+      method: 'POST',
+      url: '/api/v1/activities/sync',
+      headers: { authorization: `Bearer ${aliceToken}` },
+      payload: {
+        records: [{ externalRecordId: 'hc:alice-step-1', metricType: 'STEPS', value: 12000, recordedAt: stepTime }],
+      },
+    });
+    expect(aliceSyncDup.json()).toMatchObject({ inserted: 0, skippedDuplicates: 1 });
+
+    await app.inject({
+      method: 'POST',
+      url: '/api/v1/activities/sync',
+      headers: { authorization: `Bearer ${bobToken}` },
+      payload: { records: [{ externalRecordId: 'hc:bob-step-1', metricType: 'STEPS', value: 9000, recordedAt: stepTime }] },
+    });
+    await app.inject({
+      method: 'POST',
+      url: '/api/v1/activities/sync',
+      headers: { authorization: `Bearer ${carolToken}` },
+      payload: { records: [{ externalRecordId: 'hc:carol-step-1', metricType: 'STEPS', value: 6000, recordedAt: stepTime }] },
+    });
+
+    // Settle 3-player competition -> Alice gets 100%, Bob & Carol get 0
+    const settled3 = await settleCompetition(prisma, null, comp3.id);
+    expect(settled3.settled).toBe(true);
+    expect(settled3.poolXp).toBeGreaterThan(0);
+
+    // Double-settlement guard check
+    const doubleSettle = await settleCompetition(prisma, null, comp3.id);
+    expect(doubleSettle.settled).toBe(false);
+
+    const comp3Detail = (
+      await app.inject({
+        method: 'GET',
+        url: `/api/v1/competitions/${comp3.id}`,
+        headers: { authorization: `Bearer ${aliceToken}` },
+      })
+    ).json();
+    expect(comp3Detail.participants.find((p: { userId: string }) => p.userId === aliceId).xpAwarded).toBe(settled3.poolXp);
+    expect(comp3Detail.participants.find((p: { userId: string }) => p.userId === bobId).xpAwarded).toBe(0);
+    expect(comp3Detail.participants.find((p: { userId: string }) => p.userId === carolId).xpAwarded).toBe(0);
+
+    // Create 4-player strength competition + manual sets*reps*weightKg logging
+    const comp4Res = await app.inject({
+      method: 'POST',
+      url: '/api/v1/competitions',
+      headers: { authorization: `Bearer ${aliceToken}` },
+      payload: {
+        guildId: guild.id,
+        name: 'Iron Four Showdown',
+        sportCategory: 'STRENGTH',
+        metricType: 'VOLUME_KG',
+        winCondition: 'MOST_IN_TIMEFRAME',
+        targetValue: 10000,
+        startTime,
+        endTime,
+        invitedUserIds: [bobId, carolId, daveId],
+      },
+    });
+    expect(comp4Res.statusCode).toBe(201);
+    const comp4 = comp4Res.json();
+
+    const logLift = (token: string, sets: number, reps: number, weightKg: number) =>
+      app.inject({
+        method: 'POST',
+        url: '/api/v1/activities/manual',
+        headers: { authorization: `Bearer ${token}` },
+        payload: {
+          competitionId: comp4.id,
+          metricType: 'VOLUME_KG',
+          exerciseName: 'Barbell Squat',
+          sets,
+          reps,
+          weightKg,
+          recordedAt: stepTime,
+        },
+      });
+
+    // Bob 1st (8000kg), Carol 2nd (6000kg), Alice 3rd (4000kg), Dave 4th (2000kg)
+    await logLift(bobToken, 8, 10, 100);
+    await logLift(carolToken, 6, 10, 100);
+    await logLift(aliceToken, 4, 10, 100);
+    await logLift(daveToken, 2, 10, 100);
+
+    const settled4 = await settleCompetition(prisma, null, comp4.id);
+    expect(settled4.settled).toBe(true);
+    const expectedFirst = Math.round(settled4.poolXp * 0.75);
+    const expectedSecond = settled4.poolXp - expectedFirst;
+
+    const comp4Detail = (
+      await app.inject({
+        method: 'GET',
+        url: `/api/v1/competitions/${comp4.id}`,
+        headers: { authorization: `Bearer ${aliceToken}` },
+      })
+    ).json();
+    expect(comp4Detail.participants.find((p: { userId: string }) => p.userId === bobId).xpAwarded).toBe(expectedFirst);
+    expect(comp4Detail.participants.find((p: { userId: string }) => p.userId === carolId).xpAwarded).toBe(expectedSecond);
+    expect(comp4Detail.participants.find((p: { userId: string }) => p.userId === aliceId).xpAwarded).toBe(0);
+    expect(comp4Detail.participants.find((p: { userId: string }) => p.userId === daveId).xpAwarded).toBe(0);
+
+    // Guild leaderboard check
+    const lbRes = await app.inject({
+      method: 'GET',
+      url: `/api/v1/guilds/${guild.id}/leaderboard?scope=all_time`,
+      headers: { authorization: `Bearer ${aliceToken}` },
+    });
+    expect(lbRes.statusCode).toBe(200);
+    expect(lbRes.json().entries).toHaveLength(4);
+    expect(lbRes.json().entries[0].totalXp).toBeGreaterThan(0);
+
+    // Verify XP ledger & guild feed
+    const xpHistory = await app.inject({
+      method: 'GET',
+      url: '/api/v1/me/xp-history',
+      headers: { authorization: `Bearer ${aliceToken}` },
+    });
+    expect(xpHistory.statusCode).toBe(200);
+    expect(xpHistory.json().entries.length).toBeGreaterThanOrEqual(1);
+
+    const feed = await app.inject({
+      method: 'GET',
+      url: `/api/v1/guilds/${guild.id}/feed`,
+      headers: { authorization: `Bearer ${aliceToken}` },
+    });
+    expect(feed.statusCode).toBe(200);
+    expect(feed.json().events.length).toBeGreaterThanOrEqual(3);
+  });
+});

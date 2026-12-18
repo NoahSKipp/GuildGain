@@ -1,0 +1,76 @@
+package com.guildgain.app.ui.profile
+
+import android.net.Uri
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.guildgain.app.core.auth.AuthManager
+import com.guildgain.app.core.auth.AuthSessionState
+import com.guildgain.app.core.network.dto.MeResponseDto
+import com.guildgain.app.core.network.dto.XpLedgerEntryDto
+import com.guildgain.app.data.repository.GuildGainRepository
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+@HiltViewModel
+class ProfileViewModel @Inject constructor(
+    private val repository: GuildGainRepository,
+    private val authManager: AuthManager,
+) : ViewModel() {
+
+    val sessionState: StateFlow<AuthSessionState> = authManager.sessionState
+    val requiredHealthPermissions: Set<String> = repository.requiredHealthPermissions()
+
+    private val _me = MutableStateFlow<MeResponseDto?>(null)
+    val me: StateFlow<MeResponseDto?> = _me.asStateFlow()
+
+    private val _xpHistory = MutableStateFlow<List<XpLedgerEntryDto>>(emptyList())
+    val xpHistory: StateFlow<List<XpLedgerEntryDto>> = _xpHistory.asStateFlow()
+
+    private val _hasHealthPermissions = MutableStateFlow(false)
+    val hasHealthPermissions: StateFlow<Boolean> = _hasHealthPermissions.asStateFlow()
+
+    private val _message = MutableStateFlow<String?>(null)
+    val message: StateFlow<String?> = _message.asStateFlow()
+
+    init {
+        refresh()
+    }
+
+    fun refresh() {
+        viewModelScope.launch {
+            repository.getMe().onSuccess { _me.value = it }
+            repository.getXpHistory().onSuccess { _xpHistory.value = it }
+            _hasHealthPermissions.value = repository.hasAllHealthPermissions()
+        }
+    }
+
+    fun uploadAvatar(uri: Uri) {
+        viewModelScope.launch {
+            repository.uploadUserAvatar(uri)
+                .onSuccess {
+                    _message.value = "Avatar updated!"
+                    refresh()
+                }
+                .onFailure { _message.value = it.message ?: "Avatar upload failed" }
+        }
+    }
+
+    fun syncHealthNow() {
+        viewModelScope.launch {
+            repository.syncHealthConnect()
+                .onSuccess {
+                    _message.value = "Synced ${it.inserted} records"
+                    refresh()
+                }
+                .onFailure { _message.value = it.message ?: "Sync failed" }
+        }
+    }
+
+    fun clearMessage() {
+        _message.value = null
+    }
+}

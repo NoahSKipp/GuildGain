@@ -1,0 +1,181 @@
+package com.guildgain.app.ui.navigation
+
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.navigation.NavDestination.Companion.hierarchy
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import com.guildgain.app.core.auth.AuthSessionState
+import com.guildgain.app.ui.auth.AuthViewModel
+import com.guildgain.app.ui.auth.LoginScreen
+import com.guildgain.app.ui.competitions.CompetitionDetailScreen
+import com.guildgain.app.ui.competitions.CompetitionsScreen
+import com.guildgain.app.ui.competitions.CompetitionsViewModel
+import com.guildgain.app.ui.competitions.CreateCompetitionScreen
+import com.guildgain.app.ui.guilds.GuildDetailScreen
+import com.guildgain.app.ui.guilds.GuildsScreen
+import com.guildgain.app.ui.guilds.GuildsViewModel
+import com.guildgain.app.ui.home.HomeScreen
+import com.guildgain.app.ui.home.HomeViewModel
+import com.guildgain.app.ui.profile.ProfileScreen
+import com.guildgain.app.ui.profile.ProfileViewModel
+
+private sealed class TabRoute(val route: String, val label: String, val icon: ImageVector) {
+    data object Home : TabRoute("home", "Home", Icons.Rounded.Home)
+    data object Competitions : TabRoute("competitions", "Compete", Icons.Rounded.EmojiEvents)
+    data object Guilds : TabRoute("guilds", "Guilds", Icons.Rounded.Groups)
+    data object Profile : TabRoute("profile", "Profile", Icons.Rounded.Person)
+}
+
+@Composable
+fun GuildGainNavHost(
+    pendingInviteCode: String?,
+    onInviteConsumed: () -> Unit,
+    isDarkMode: Boolean,
+    onToggleDarkMode: (Boolean) -> Unit,
+) {
+    val authViewModel: AuthViewModel = hiltViewModel()
+    val session by authViewModel.sessionState.collectAsState()
+
+    if (session is AuthSessionState.Unauthenticated) {
+        LoginScreen(viewModel = authViewModel)
+        return
+    }
+
+    val navController = rememberNavController()
+    val competitionsViewModel: CompetitionsViewModel = hiltViewModel()
+    val guildsViewModel: GuildsViewModel = hiltViewModel()
+    val bottomTabs = listOf(TabRoute.Home, TabRoute.Competitions, TabRoute.Guilds, TabRoute.Profile)
+
+    val navBackStackEntry by navController.currentBackStackEntryAsState()
+    val currentDestination = navBackStackEntry?.destination
+    val showBottomBar = bottomTabs.any { tab ->
+        currentDestination?.hierarchy?.any { it.route == tab.route } == true
+    }
+
+    LaunchedEffect(pendingInviteCode) {
+        if (!pendingInviteCode.isNullOrBlank()) {
+            guildsViewModel.joinGuild(pendingInviteCode) { guildId ->
+                navController.navigate("guild/$guildId")
+            }
+            onInviteConsumed()
+        }
+    }
+
+    Scaffold(
+        bottomBar = {
+            if (showBottomBar) {
+                NavigationBar {
+                    bottomTabs.forEach { tab ->
+                        val selected = currentDestination?.hierarchy?.any { it.route == tab.route } == true
+                        NavigationBarItem(
+                            selected = selected,
+                            onClick = {
+                                navController.navigate(tab.route) {
+                                    popUpTo(navController.graph.findStartDestination().id) {
+                                        saveState = true
+                                    }
+                                    launchSingleTop = true
+                                    restoreState = true
+                                }
+                            },
+                            icon = { Icon(tab.icon, contentDescription = tab.label) },
+                            label = { Text(tab.label) },
+                        )
+                    }
+                }
+            }
+        },
+    ) { innerPadding ->
+        NavHost(
+            navController = navController,
+            startDestination = TabRoute.Home.route,
+            modifier = Modifier.padding(innerPadding),
+        ) {
+            composable(TabRoute.Home.route) {
+                val homeViewModel: HomeViewModel = hiltViewModel()
+                HomeScreen(
+                    viewModel = homeViewModel,
+                    onCreateCompetition = {
+                        competitionsViewModel.selectTemplateForCreate(null)
+                        navController.navigate("competition/create")
+                    },
+                    onOpenCompetition = { id -> navController.navigate("competition/$id") },
+                )
+            }
+
+            composable(TabRoute.Competitions.route) {
+                CompetitionsScreen(
+                    viewModel = competitionsViewModel,
+                    onOpenCompetition = { id -> navController.navigate("competition/$id") },
+                    onCreateCompetition = { navController.navigate("competition/create") },
+                )
+            }
+
+            composable("competition/create") {
+                CreateCompetitionScreen(
+                    viewModel = competitionsViewModel,
+                    onBack = { navController.popBackStack() },
+                    onCreated = { id ->
+                        navController.popBackStack()
+                        navController.navigate("competition/$id")
+                    },
+                )
+            }
+
+            composable("competition/{competitionId}") { entry ->
+                val competitionId = entry.arguments?.getString("competitionId") ?: return@composable
+                CompetitionDetailScreen(
+                    competitionId = competitionId,
+                    viewModel = competitionsViewModel,
+                    onBack = { navController.popBackStack() },
+                )
+            }
+
+            composable(TabRoute.Guilds.route) {
+                GuildsScreen(
+                    viewModel = guildsViewModel,
+                    onOpenGuild = { id -> navController.navigate("guild/$id") },
+                )
+            }
+
+            composable("guild/{guildId}") { entry ->
+                val guildId = entry.arguments?.getString("guildId") ?: return@composable
+                GuildDetailScreen(
+                    guildId = guildId,
+                    viewModel = guildsViewModel,
+                    onBack = { navController.popBackStack() },
+                )
+            }
+
+            composable(TabRoute.Profile.route) {
+                val profileViewModel: ProfileViewModel = hiltViewModel()
+                ProfileScreen(
+                    viewModel = profileViewModel,
+                    isDarkMode = isDarkMode,
+                    onToggleDarkMode = onToggleDarkMode,
+                    onSignOut = { authViewModel.signOut() },
+                )
+            }
+        }
+    }
+}

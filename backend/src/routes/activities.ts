@@ -1,0 +1,209 @@
+import crypto from 'node:crypto';
+import { MetricType, Prisma, type PrismaClient } from '@prisma/client';
+import type { FastifyPluginAsync } from 'fastify';
+import type { Redis } from 'ioredis';
+import { z } from 'zod';
+import { recalculateParticipantProgress } from '../services/competition-service.js';
+import { recordActivityStreak } from '../services/streak-service.js';
+import { calculateStrengthVolumeKg } from '../services/xp-engine.js';
+
+export interface ActivityRoutesOptions {
+  prisma: PrismaClient;
+  redis: Redis | null;
+}
+
+const syncItemSchema = z.object({
+  externalRecordId: z.string().trim().min(1).max(200),
+  metricType: z.nativeEnum(MetricType),
+  value: z.number().min(0).max(10_000_000),
+  recordedAt: z.string().datetime(),
+  metadata: z.record(z.unknown()).optional(),
+});
+
+const syncBatchSchema = z.object({
+  records: z.array(syncItemSchema).max(500),
+});
+
+const manualActivitySchema = z.object({
+  competitionId: z.string().uuid().nullable().optional(),
+  metricType: z.nativeEnum(MetricType),
+  value: z.number().min(0).max(10_000_000).optional(),
+  exerciseName: z.string().trim().min(1).max(80).optional(),
+  sets: z.number().int().min(1).max(100).optional(),
+  reps: z.number().int().min(1).max(500).optional(),
+  weightKg: z.number().min(0).max(2000).optional(),
+  recordedAt: z.string().datetime().optional(),
+});
+
+const meActivitiesQuerySchema = z.object({
+  limit: z.coerce.number().int().min(1).max(200).default(50),
+});
+
+export const activityRoutes: FastifyPluginAsync<ActivityRoutesOptions> = async (fastify, opts) => {
+  fastify.addHook('preHandler', fastify.authenticate);
+
+  fastify.post('/api/v1/activities/sync', async (request, reply) => {
+    const parsed = syncBatchSchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.code(400).send({ error: 'Validation Error', details: parsed.error.flatten() });
+    }
+
+    const userId = request.user.id;
+    let inserted = 0;
+    let skippedDuplicates = 0;
+    const touchedMetrics = new Set<MetricType>();
+    let latestTimestamp: Date | null = null;
+
+    for (const item of parsed.data.records) {
+      const recordedAt = new Date(item.recordedAt);
+      const existing = await opts.prisma.activityLog.findUnique({
+        where: {
+          userId_externalRecordId: {
+            userId,
+            externalRecordId: item.externalRecordId,
+          },
+        },
+        select: { id: true },
+      });
+
+      if (existing) {
+        skippedDuplicates++;
+        continue;
+      }
+
+      try {
+        await opts.prisma.activityLog.create({
+          data: {
+            userId,
+            competitionId: null,
+            source: 'HEALTH_CONNECT',
+            externalRecordId: item.externalRecordId,
+            metricType: item.metricType,
+            value: item.value,
+            metadata: (item.metadata ?? undefined) as Prisma.InputJsonValue | undefined,
+            recordedAt,
+          },
+        });
+        inserted++;
+        touchedMetrics.add(item.metricType);
+        if (!latestTimestamp || recordedAt > latestTimestamp) {
+          latestTimestamp = recordedAt;
+        }
+      } catch (err) {
+        if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+          skippedDuplicates++;
+        } else {
+          throw err;
+        }
+      }
+    }
+
+    if (latestTimestamp) {
+      await recordActivityStreak(opts.prisma, userId, latestTimestamp);
+    }
+
+    const updatedCompetitions = await recalculateParticipantProgress(
+      opts.prisma,
+      opts.redis,
+      userId,
+      [...touchedMetrics],
+    );
+
+    return {
+      inserted,
+      skippedDuplicates,
+      updatedCompetitions,
+      syncedAt: new Date().toISOString(),
+    };
+  });
+
+  fastify.post('/api/v1/activities/manual', async (request, reply) => {
+    const parsed = manualActivitySchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.code(400).send({ error: 'Validation Error', details: parsed.error.flatten() });
+    }
+
+    const data = parsed.data;
+    let resolvedValue = data.value ?? 0;
+
+    if (
+      data.metricType === 'VOLUME_KG' &&
+      data.sets !== undefined &&
+      data.reps !== undefined &&
+      data.weightKg !== undefined
+    ) {
+      resolvedValue = calculateStrengthVolumeKg(data.sets, data.reps, data.weightKg);
+    }
+
+    if (resolvedValue <= 0) {
+      return reply.code(400).send({
+        error: 'Validation Error',
+        message: 'Provide a positive value, or sets, reps, and weightKg for VOLUME_KG',
+      });
+    }
+
+    const recordedAt = data.recordedAt ? new Date(data.recordedAt) : new Date();
+    const externalRecordId = `manual:${crypto.randomUUID()}`;
+
+    const created = await opts.prisma.activityLog.create({
+      data: {
+        userId: request.user.id,
+        competitionId: data.competitionId ?? null,
+        source: 'MANUAL',
+        externalRecordId,
+        metricType: data.metricType,
+        value: resolvedValue,
+        metadata: {
+          ...(data.exerciseName ? { exerciseName: data.exerciseName } : {}),
+          ...(data.sets !== undefined ? { sets: data.sets } : {}),
+          ...(data.reps !== undefined ? { reps: data.reps } : {}),
+          ...(data.weightKg !== undefined ? { weightKg: data.weightKg } : {}),
+        },
+        recordedAt,
+      },
+    });
+
+    await recordActivityStreak(opts.prisma, request.user.id, recordedAt);
+    const updatedCompetitions = await recalculateParticipantProgress(
+      opts.prisma,
+      opts.redis,
+      request.user.id,
+      [data.metricType],
+    );
+
+    return reply.code(201).send({
+      id: created.id,
+      source: created.source,
+      externalRecordId: created.externalRecordId,
+      metricType: created.metricType,
+      value: created.value,
+      metadata: created.metadata,
+      recordedAt: created.recordedAt.toISOString(),
+      updatedCompetitions,
+    });
+  });
+
+  fastify.get('/api/v1/activities/me', async (request, reply) => {
+    const parsed = meActivitiesQuerySchema.safeParse(request.query);
+    if (!parsed.success) return reply.code(400).send({ error: 'Invalid query' });
+
+    const logs = await opts.prisma.activityLog.findMany({
+      where: { userId: request.user.id },
+      orderBy: { recordedAt: 'desc' },
+      take: parsed.data.limit,
+    });
+
+    return {
+      activities: logs.map((l) => ({
+        id: l.id,
+        competitionId: l.competitionId,
+        source: l.source,
+        externalRecordId: l.externalRecordId,
+        metricType: l.metricType,
+        value: l.value,
+        metadata: l.metadata,
+        recordedAt: l.recordedAt.toISOString(),
+      })),
+    };
+  });
+};

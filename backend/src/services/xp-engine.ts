@@ -1,0 +1,326 @@
+import type { MetricType, SportCategory, WinCondition } from '@prisma/client';
+
+export const BASE_XP = 100;
+export const MAX_POOL_XP = 10_000;
+export const MIN_DURATION_HOURS = 1;
+export const MIN_ACTIVE_PARTICIPANTS = 2;
+export const MAX_PARTICIPATION_MULTIPLIER = 2.5;
+export const MIN_EFFORT_SCORE = 0.25;
+export const MAX_EFFORT_SCORE = 10.0;
+const TIE_EPSILON = 1e-6;
+
+export const METRIC_REFERENCE_UNITS: Record<MetricType, number> = {
+  DISTANCE_KM: 5,
+  STEPS: 10_000,
+  VOLUME_KG: 10_000,
+  ACTIVE_MINUTES: 60,
+  CALORIES_KCAL: 500,
+  WORKOUT_COUNT: 3,
+};
+
+export const METRIC_MIN_THRESHOLDS: Record<MetricType, number> = {
+  DISTANCE_KM: 1,
+  STEPS: 1_000,
+  VOLUME_KG: 500,
+  ACTIVE_MINUTES: 15,
+  CALORIES_KCAL: 100,
+  WORKOUT_COUNT: 1,
+};
+
+export const SPORT_INTENSITY_MULTIPLIERS: Record<SportCategory, number> = {
+  RUNNING: 1.25,
+  STRENGTH: 1.2,
+  SWIMMING: 1.25,
+  CYCLING: 1.15,
+  GENERAL_FITNESS: 1.05,
+  WALKING: 1.0,
+};
+
+export interface XpPoolInput {
+  sportCategory: SportCategory;
+  metricType: MetricType;
+  winCondition: WinCondition;
+  targetValue?: number | null;
+  durationHours: number;
+  activeParticipants: number;
+  averageWinningOutput?: number | null;
+}
+
+export interface XpPoolResult {
+  poolXp: number;
+  effortScore: number;
+  durationFactor: number;
+  participationMultiplier: number;
+  effectiveValue: number;
+  ineligibleReason: string | null;
+}
+
+export interface ParticipantScore {
+  userId: string;
+  currentValue: number;
+  goalCompletedAt?: Date | null;
+}
+
+export interface RankedParticipantPayout {
+  userId: string;
+  currentValue: number;
+  goalCompletedAt: Date | null;
+  isActive: boolean;
+  finalRank: number;
+  xpAwarded: number;
+}
+
+export interface LevelProgress {
+  level: number;
+  totalXp: number;
+  xpIntoCurrentLevel: number;
+  xpForNextLevel: number;
+  progress: number;
+}
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value));
+}
+
+export function calculateXpPool(input: XpPoolInput): XpPoolResult {
+  const minThreshold = METRIC_MIN_THRESHOLDS[input.metricType];
+  const referenceUnit = METRIC_REFERENCE_UNITS[input.metricType];
+  const sportMultiplier = SPORT_INTENSITY_MULTIPLIERS[input.sportCategory];
+
+  const durationDays = Math.max(0, input.durationHours) / 24;
+  const durationFactor = Number((1 + 0.35 * Math.log(durationDays + 1)).toFixed(4));
+  const participationMultiplier = Number(
+    Math.min(
+      MAX_PARTICIPATION_MULTIPLIER,
+      1 + 0.15 * Math.max(0, input.activeParticipants - 1),
+    ).toFixed(4),
+  );
+
+  // Determine effective task difficulty value
+  let effectiveValue = 0;
+  if (input.winCondition === 'MOST_IN_TIMEFRAME') {
+    effectiveValue =
+      input.averageWinningOutput && input.averageWinningOutput > 0
+        ? input.averageWinningOutput
+        : input.targetValue && input.targetValue > 0
+          ? input.targetValue
+          : referenceUnit;
+  } else {
+    effectiveValue =
+      input.targetValue && input.targetValue > 0
+        ? input.targetValue
+        : input.averageWinningOutput && input.averageWinningOutput > 0
+          ? input.averageWinningOutput
+          : 0;
+  }
+
+  if (input.durationHours < MIN_DURATION_HOURS) {
+    return {
+      poolXp: 0,
+      effortScore: 0,
+      durationFactor,
+      participationMultiplier,
+      effectiveValue,
+      ineligibleReason: `Minimum competition duration is ${MIN_DURATION_HOURS} hour(s).`,
+    };
+  }
+
+  if (input.activeParticipants < MIN_ACTIVE_PARTICIPANTS) {
+    return {
+      poolXp: 0,
+      effortScore: 0,
+      durationFactor,
+      participationMultiplier,
+      effectiveValue,
+      ineligibleReason: `Minimum ${MIN_ACTIVE_PARTICIPANTS} active participants required for competitive XP.`,
+    };
+  }
+
+  if (effectiveValue < minThreshold) {
+    return {
+      poolXp: 0,
+      effortScore: 0,
+      durationFactor,
+      participationMultiplier,
+      effectiveValue,
+      ineligibleReason: `Target/output (${effectiveValue}) is below minimum threshold (${minThreshold}) for ${input.metricType}.`,
+    };
+  }
+
+  const normalizedUnits = effectiveValue / referenceUnit;
+  const effortScore = Number(
+    clamp(Math.pow(normalizedUnits, 0.75) * sportMultiplier, MIN_EFFORT_SCORE, MAX_EFFORT_SCORE).toFixed(4),
+  );
+
+  const rawPool = Math.round(BASE_XP * effortScore * durationFactor * participationMultiplier);
+  const poolXp = Math.min(MAX_POOL_XP, rawPool);
+
+  return {
+    poolXp,
+    effortScore,
+    durationFactor,
+    participationMultiplier,
+    effectiveValue,
+    ineligibleReason: null,
+  };
+}
+
+function areParticipantsTied(
+  a: ParticipantScore,
+  b: ParticipantScore,
+  winCondition: WinCondition,
+): boolean {
+  if (winCondition === 'FIRST_TO_GOAL') {
+    const aFinished = a.goalCompletedAt != null;
+    const bFinished = b.goalCompletedAt != null;
+    if (aFinished && bFinished) {
+      return a.goalCompletedAt!.getTime() === b.goalCompletedAt!.getTime();
+    }
+    if (aFinished !== bFinished) return false;
+  }
+  return Math.abs(a.currentValue - b.currentValue) < TIE_EPSILON;
+}
+
+export function rankAndDistributeXp(params: {
+  poolXp: number;
+  winCondition: WinCondition;
+  targetValue?: number | null;
+  metricType: MetricType;
+  participants: ParticipantScore[];
+}): RankedParticipantPayout[] {
+  const { poolXp, winCondition, targetValue, metricType, participants } = params;
+  const minThreshold = METRIC_MIN_THRESHOLDS[metricType];
+
+  const enriched = participants.map((p) => {
+    const meetsThreshold = p.currentValue + TIE_EPSILON >= minThreshold;
+    const isActive =
+      winCondition === 'GOAL_COMPLETION' && targetValue != null && targetValue > 0
+        ? meetsThreshold && p.currentValue + TIE_EPSILON >= targetValue
+        : meetsThreshold;
+    return {
+      userId: p.userId,
+      currentValue: p.currentValue,
+      goalCompletedAt: p.goalCompletedAt ?? null,
+      isActive,
+    };
+  });
+
+  // Sort leaderboard order
+  const sorted = [...enriched].sort((a, b) => {
+    if (winCondition === 'FIRST_TO_GOAL') {
+      const aDone = a.goalCompletedAt != null;
+      const bDone = b.goalCompletedAt != null;
+      if (aDone && bDone) {
+        const diff = a.goalCompletedAt!.getTime() - b.goalCompletedAt!.getTime();
+        if (diff !== 0) return diff;
+        return a.userId.localeCompare(b.userId);
+      }
+      if (aDone !== bDone) return aDone ? -1 : 1;
+    }
+    if (Math.abs(b.currentValue - a.currentValue) >= TIE_EPSILON) {
+      return b.currentValue - a.currentValue;
+    }
+    return a.userId.localeCompare(b.userId);
+  });
+
+  // Assign standard competition ranks (1, 1, 3...)
+  const results: RankedParticipantPayout[] = [];
+  for (let i = 0; i < sorted.length; i++) {
+    const current = sorted[i]!;
+    const prev = i > 0 ? sorted[i - 1]! : null;
+    const finalRank =
+      prev && areParticipantsTied(prev, current, winCondition)
+        ? results[i - 1]!.finalRank
+        : i + 1;
+    results.push({
+      ...current,
+      finalRank,
+      xpAwarded: 0,
+    });
+  }
+
+  const activeIndices = results
+    .map((r, idx) => (r.isActive ? idx : -1))
+    .filter((idx) => idx >= 0);
+
+  const activeCount = activeIndices.length;
+  if (poolXp <= 0 || activeCount < MIN_ACTIVE_PARTICIPANTS) {
+    return results;
+  }
+
+  // Payout slot weights: 2-3 active => [1.0]; 4+ active => [0.75, 0.25]
+  const slotWeights = activeCount >= 4 ? [0.75, 0.25] : [1.0];
+  const exactFirstSlot = activeCount >= 4 ? Math.round(poolXp * 0.75) : poolXp;
+  const exactSecondSlot = activeCount >= 4 ? poolXp - exactFirstSlot : 0;
+  const exactSlots = activeCount >= 4 ? [exactFirstSlot, exactSecondSlot] : [poolXp];
+
+  // Distribute XP across active participants grouped by tie rank
+  let pos = 0;
+  while (pos < activeIndices.length) {
+    const groupStartIdx = activeIndices[pos]!;
+    const groupRank = results[groupStartIdx]!.finalRank;
+    let groupEnd = pos;
+    while (
+      groupEnd + 1 < activeIndices.length &&
+      results[activeIndices[groupEnd + 1]!]!.finalRank === groupRank
+    ) {
+      groupEnd++;
+    }
+
+    const tieCount = groupEnd - pos + 1;
+
+    if (tieCount === 1) {
+      if (pos < exactSlots.length) {
+        results[groupStartIdx]!.xpAwarded = exactSlots[pos]!;
+      }
+    } else {
+      let combinedWeight = 0;
+      for (let slot = pos; slot <= groupEnd; slot++) {
+        if (slot < slotWeights.length) {
+          combinedWeight += slotWeights[slot]!;
+        }
+      }
+      const perPlayerXp = combinedWeight > 0 ? Math.floor((poolXp * combinedWeight) / tieCount) : 0;
+      for (let slot = pos; slot <= groupEnd; slot++) {
+        results[activeIndices[slot]!]!.xpAwarded = perPlayerXp;
+      }
+    }
+
+    pos = groupEnd + 1;
+  }
+
+  return results;
+}
+
+export function xpRequiredForNextLevel(level: number): number {
+  const safeLevel = Math.max(1, Math.floor(level));
+  return Math.round(100 * Math.pow(safeLevel, 1.5));
+}
+
+export function getLevelProgress(totalXp: number): LevelProgress {
+  const safeXp = Math.max(0, Math.floor(totalXp));
+  let level = 1;
+  let remaining = safeXp;
+
+  while (true) {
+    const required = xpRequiredForNextLevel(level);
+    if (remaining < required) {
+      return {
+        level,
+        totalXp: safeXp,
+        xpIntoCurrentLevel: remaining,
+        xpForNextLevel: required,
+        progress: Number((remaining / required).toFixed(4)),
+      };
+    }
+    remaining -= required;
+    level++;
+  }
+}
+
+export function calculateStrengthVolumeKg(sets: number, reps: number, weightKg: number): number {
+  if (sets < 1 || reps < 1 || weightKg < 0) {
+    throw new Error('sets and reps must be >= 1, and weightKg must be >= 0');
+  }
+  return Number((sets * reps * weightKg).toFixed(2));
+}

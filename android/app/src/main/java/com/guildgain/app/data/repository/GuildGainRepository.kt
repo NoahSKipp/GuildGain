@@ -1,0 +1,269 @@
+package com.guildgain.app.data.repository
+
+import android.content.Context
+import android.net.Uri
+import com.guildgain.app.core.auth.TokenStorage
+import com.guildgain.app.core.database.CachedActivityEntity
+import com.guildgain.app.core.database.CachedCompetitionEntity
+import com.guildgain.app.core.database.CachedGuildEntity
+import com.guildgain.app.core.database.CachedUserEntity
+import com.guildgain.app.core.database.GuildGainDao
+import com.guildgain.app.core.health.HealthConnectAvailability
+import com.guildgain.app.core.health.HealthConnectManager
+import com.guildgain.app.core.network.GuildGainApi
+import com.guildgain.app.core.network.dto.ActivitySyncRequestDto
+import com.guildgain.app.core.network.dto.ActivitySyncResponseDto
+import com.guildgain.app.core.network.dto.CompetitionDetailDto
+import com.guildgain.app.core.network.dto.CompetitionSummaryDto
+import com.guildgain.app.core.network.dto.CompetitionTemplateDto
+import com.guildgain.app.core.network.dto.CreateCompetitionRequestDto
+import com.guildgain.app.core.network.dto.CreateGuildRequestDto
+import com.guildgain.app.core.network.dto.FriendRequestDto
+import com.guildgain.app.core.network.dto.FriendsListResponseDto
+import com.guildgain.app.core.network.dto.GuildDetailDto
+import com.guildgain.app.core.network.dto.GuildEventDto
+import com.guildgain.app.core.network.dto.GuildLeaderboardEntryDto
+import com.guildgain.app.core.network.dto.GuildSummaryDto
+import com.guildgain.app.core.network.dto.JoinGuildRequestDto
+import com.guildgain.app.core.network.dto.ManualActivityRequestDto
+import com.guildgain.app.core.network.dto.MeResponseDto
+import com.guildgain.app.core.network.dto.PreviewXpRequestDto
+import com.guildgain.app.core.network.dto.PreviewXpResponseDto
+import com.guildgain.app.core.network.dto.UpdateMemberRoleRequestDto
+import com.guildgain.app.core.network.dto.UserDto
+import com.guildgain.app.core.network.dto.XpLedgerEntryDto
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.flow.Flow
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
+import okhttp3.MultipartBody
+import okhttp3.RequestBody.Companion.toRequestBody
+import java.time.Instant
+import java.time.temporal.ChronoUnit
+import javax.inject.Inject
+import javax.inject.Singleton
+
+@Singleton
+class GuildGainRepository @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val api: GuildGainApi,
+    private val dao: GuildGainDao,
+    private val healthConnectManager: HealthConnectManager,
+    private val tokenStorage: TokenStorage,
+) {
+    val cachedUser: Flow<CachedUserEntity?> = dao.observeUser()
+    val cachedGuilds: Flow<List<CachedGuildEntity>> = dao.observeGuilds()
+    val cachedCompetitions: Flow<List<CachedCompetitionEntity>> = dao.observeCompetitions()
+    val cachedActivities: Flow<List<CachedActivityEntity>> = dao.observeActivities()
+
+    fun getLastHealthSync(): Instant? = tokenStorage.getLastHealthSync()
+    fun checkHealthConnectAvailability(): HealthConnectAvailability = healthConnectManager.checkAvailability()
+    fun requiredHealthPermissions(): Set<String> = healthConnectManager.requiredPermissions
+    suspend fun hasAllHealthPermissions(): Boolean = healthConnectManager.hasAllPermissions()
+
+    suspend fun refreshDashboard(): Result<MeResponseDto> = runCatching {
+        val me = api.getMe()
+        dao.upsertUser(
+            CachedUserEntity(
+                id = me.user.id,
+                username = me.user.username,
+                displayName = me.user.displayName,
+                email = me.user.email,
+                avatarUrl = me.user.avatarUrl,
+                totalXp = me.user.totalXp,
+                level = me.user.level,
+                currentStreak = me.user.currentStreak,
+                longestStreak = me.user.longestStreak,
+                xpIntoCurrentLevel = me.levelProgress.xpIntoCurrentLevel,
+                xpForNextLevel = me.levelProgress.xpForNextLevel,
+                activeCompetitions = me.stats.activeCompetitions,
+                competitionsWon = me.stats.competitionsWon,
+                guildsCount = me.stats.guildsCount,
+            ),
+        )
+        refreshCompetitions()
+        refreshActivities()
+        me
+    }
+
+    suspend fun getMe(): Result<MeResponseDto> = runCatching { api.getMe() }
+    suspend fun getXpHistory(): Result<List<XpLedgerEntryDto>> = runCatching { api.getXpHistory().entries }
+
+    suspend fun uploadUserAvatar(uri: Uri): Result<String> = runCatching {
+        val part = uriToMultipart(uri) ?: error("Unable to read selected image")
+        api.uploadMyAvatar(part).avatarUrl
+    }
+
+    suspend fun refreshActivities(): Result<Unit> = runCatching {
+        val list = api.getMyActivities().activities
+        dao.clearActivities()
+        dao.upsertActivities(
+            list.map {
+                CachedActivityEntity(
+                    id = it.id,
+                    source = it.source,
+                    metricType = it.metricType,
+                    value = it.value,
+                    recordedAt = it.recordedAt,
+                )
+            },
+        )
+    }
+
+    suspend fun syncHealthConnect(): Result<ActivitySyncResponseDto> = runCatching {
+        val since = tokenStorage.getLastHealthSync() ?: Instant.now().minus(14, ChronoUnit.DAYS)
+        val records = healthConnectManager.readRecordsSince(since)
+        if (records.isEmpty()) {
+            val now = Instant.now()
+            tokenStorage.setLastHealthSync(now)
+            return@runCatching ActivitySyncResponseDto(0, 0, emptyList(), now.toString())
+        }
+        val response = api.syncActivities(ActivitySyncRequestDto(records))
+        tokenStorage.setLastHealthSync(Instant.parse(response.syncedAt))
+        refreshCompetitions()
+        refreshActivities()
+        response
+    }
+
+    suspend fun logManualStrengthVolume(
+        competitionId: String?,
+        exerciseName: String,
+        sets: Int,
+        reps: Int,
+        weightKg: Double,
+    ): Result<Unit> = runCatching {
+        api.logManualActivity(
+            ManualActivityRequestDto(
+                competitionId = competitionId,
+                metricType = "VOLUME_KG",
+                exerciseName = exerciseName,
+                sets = sets,
+                reps = reps,
+                weightKg = weightKg,
+                recordedAt = Instant.now().toString(),
+            ),
+        )
+        refreshCompetitions()
+        refreshActivities()
+    }
+
+    // Competitions & Templates
+    suspend fun refreshCompetitions(status: String? = null): Result<List<CompetitionSummaryDto>> = runCatching {
+        val list = api.getCompetitions(status = status).competitions
+        if (status == null) {
+            dao.clearCompetitions()
+        }
+        dao.upsertCompetitions(
+            list.map {
+                CachedCompetitionEntity(
+                    id = it.id,
+                    guildId = it.guildId,
+                    guildName = it.guildName,
+                    name = it.name,
+                    sportCategory = it.sportCategory,
+                    metricType = it.metricType,
+                    winCondition = it.winCondition,
+                    targetValue = it.targetValue,
+                    startTime = it.startTime,
+                    endTime = it.endTime,
+                    status = it.status,
+                    calculatedXpPool = it.calculatedXpPool,
+                    participantCount = it.participantCount,
+                    joined = it.joined,
+                    myCurrentValue = it.myCurrentValue,
+                    myRank = it.myRank,
+                    myXpAwarded = it.myXpAwarded,
+                    leaderValue = it.leaderValue,
+                )
+            },
+        )
+        list
+    }
+
+    suspend fun getTemplates(): Result<List<CompetitionTemplateDto>> = runCatching { api.getTemplates().templates }
+    suspend fun getCompetitionDetail(id: String): Result<CompetitionDetailDto> = runCatching { api.getCompetitionDetail(id) }
+    suspend fun createCompetition(req: CreateCompetitionRequestDto): Result<CompetitionSummaryDto> = runCatching {
+        api.createCompetition(req).also { refreshCompetitions() }
+    }
+    suspend fun previewXp(req: PreviewXpRequestDto): Result<PreviewXpResponseDto> = runCatching { api.previewXp(req) }
+    suspend fun joinCompetition(id: String): Result<Unit> = runCatching {
+        api.joinCompetition(id)
+        refreshCompetitions()
+    }
+    suspend fun leaveCompetition(id: String): Result<Unit> = runCatching {
+        api.leaveCompetition(id)
+        refreshCompetitions()
+    }
+
+    // Guilds & Friends
+    suspend fun refreshGuilds(): Result<List<GuildSummaryDto>> = runCatching {
+        val list = api.getGuilds().guilds
+        dao.clearGuilds()
+        dao.upsertGuilds(
+            list.map {
+                CachedGuildEntity(
+                    id = it.id,
+                    name = it.name,
+                    description = it.description,
+                    avatarUrl = it.avatarUrl,
+                    inviteCode = it.inviteCode,
+                    inviteLink = it.inviteLink,
+                    myRole = it.myRole,
+                    memberCount = it.memberCount,
+                    activeCompetitionsCount = it.activeCompetitionsCount,
+                )
+            },
+        )
+        list
+    }
+
+    suspend fun createGuild(name: String, description: String?, avatarUri: Uri?): Result<GuildSummaryDto> = runCatching {
+        val created = api.createGuild(CreateGuildRequestDto(name, description))
+        if (avatarUri != null) {
+            uriToMultipart(avatarUri)?.let { api.uploadGuildAvatar(created.id, it) }
+        }
+        refreshGuilds()
+        created
+    }
+
+    suspend fun joinGuild(inviteCode: String): Result<String> = runCatching {
+        val res = api.joinGuild(JoinGuildRequestDto(inviteCode.trim()))
+        refreshGuilds()
+        res.guildId
+    }
+
+    suspend fun getGuildDetail(guildId: String): Result<GuildDetailDto> = runCatching { api.getGuildDetail(guildId) }
+    suspend fun getGuildLeaderboard(guildId: String, scope: String): Result<List<GuildLeaderboardEntryDto>> =
+        runCatching { api.getGuildLeaderboard(guildId, scope).entries }
+    suspend fun getGuildFeed(guildId: String): Result<List<GuildEventDto>> = runCatching { api.getGuildFeed(guildId).events }
+    suspend fun rotateInviteCode(guildId: String): Result<String> = runCatching { api.rotateInviteCode(guildId).inviteCode }
+    suspend fun updateMemberRole(guildId: String, userId: String, role: String): Result<Unit> =
+        runCatching { api.updateMemberRole(guildId, userId, UpdateMemberRoleRequestDto(role)) }
+    suspend fun removeGuildMember(guildId: String, userId: String): Result<Unit> =
+        runCatching { api.removeGuildMember(guildId, userId) }
+
+    suspend fun getFriends(): Result<FriendsListResponseDto> = runCatching { api.getFriends() }
+    suspend fun searchUsers(query: String): Result<List<UserDto>> = runCatching { api.searchUsers(query).users }
+    suspend fun sendFriendRequest(username: String): Result<Unit> =
+        runCatching { api.sendFriendRequest(FriendRequestDto(username = username)) }
+    suspend fun acceptFriend(requesterId: String): Result<Unit> = runCatching { api.acceptFriendRequest(requesterId) }
+    suspend fun declineFriend(requesterId: String): Result<Unit> = runCatching { api.declineFriendRequest(requesterId) }
+
+    suspend fun clearLocalCache() {
+        dao.clearUser()
+        dao.clearGuilds()
+        dao.clearCompetitions()
+        dao.clearActivities()
+    }
+
+    private fun uriToMultipart(uri: Uri): MultipartBody.Part? {
+        val mime = context.contentResolver.getType(uri) ?: "image/jpeg"
+        val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return null
+        val ext = when {
+            mime.contains("png") -> "png"
+            mime.contains("webp") -> "webp"
+            else -> "jpg"
+        }
+        val body = bytes.toRequestBody(mime.toMediaTypeOrNull())
+        return MultipartBody.Part.createFormData("file", "avatar.$ext", body)
+    }
+}

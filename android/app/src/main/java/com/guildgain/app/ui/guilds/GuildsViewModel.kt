@@ -1,0 +1,160 @@
+package com.guildgain.app.ui.guilds
+
+import android.net.Uri
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.guildgain.app.core.network.dto.FriendsListResponseDto
+import com.guildgain.app.core.network.dto.GuildDetailDto
+import com.guildgain.app.core.network.dto.GuildEventDto
+import com.guildgain.app.core.network.dto.GuildLeaderboardEntryDto
+import com.guildgain.app.core.network.dto.GuildSummaryDto
+import com.guildgain.app.core.network.dto.UserDto
+import com.guildgain.app.data.repository.GuildGainRepository
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+@HiltViewModel
+class GuildsViewModel @Inject constructor(
+    private val repository: GuildGainRepository,
+) : ViewModel() {
+
+    private val _guilds = MutableStateFlow<List<GuildSummaryDto>>(emptyList())
+    val guilds: StateFlow<List<GuildSummaryDto>> = _guilds.asStateFlow()
+
+    private val _friends = MutableStateFlow(FriendsListResponseDto())
+    val friends: StateFlow<FriendsListResponseDto> = _friends.asStateFlow()
+
+    private val _searchResults = MutableStateFlow<List<UserDto>>(emptyList())
+    val searchResults: StateFlow<List<UserDto>> = _searchResults.asStateFlow()
+
+    private val _guildDetail = MutableStateFlow<GuildDetailDto?>(null)
+    val guildDetail: StateFlow<GuildDetailDto?> = _guildDetail.asStateFlow()
+
+    private val _leaderboard = MutableStateFlow<List<GuildLeaderboardEntryDto>>(emptyList())
+    val leaderboard: StateFlow<List<GuildLeaderboardEntryDto>> = _leaderboard.asStateFlow()
+
+    private val _feed = MutableStateFlow<List<GuildEventDto>>(emptyList())
+    val feed: StateFlow<List<GuildEventDto>> = _feed.asStateFlow()
+
+    private val _message = MutableStateFlow<String?>(null)
+    val message: StateFlow<String?> = _message.asStateFlow()
+
+    init {
+        refreshAll()
+    }
+
+    fun refreshAll() {
+        viewModelScope.launch {
+            repository.refreshGuilds().onSuccess { _guilds.value = it }
+            repository.getFriends().onSuccess { _friends.value = it }
+        }
+    }
+
+    fun createGuild(name: String, description: String?, avatarUri: Uri?) {
+        viewModelScope.launch {
+            repository.createGuild(name.trim(), description?.trim()?.ifBlank { null }, avatarUri)
+                .onSuccess {
+                    _message.value = "Created ${it.name}!"
+                    refreshAll()
+                }
+                .onFailure { _message.value = it.message ?: "Failed to create guild" }
+        }
+    }
+
+    fun joinGuild(inviteCode: String, onJoined: ((String) -> Unit)? = null) {
+        viewModelScope.launch {
+            repository.joinGuild(inviteCode)
+                .onSuccess { guildId ->
+                    _message.value = "Joined guild!"
+                    refreshAll()
+                    onJoined?.invoke(guildId)
+                }
+                .onFailure { _message.value = it.message ?: "Invalid invite code" }
+        }
+    }
+
+    fun searchUsers(query: String) {
+        if (query.trim().length < 2) {
+            _searchResults.value = emptyList()
+            return
+        }
+        viewModelScope.launch {
+            repository.searchUsers(query.trim()).onSuccess { _searchResults.value = it }
+        }
+    }
+
+    fun sendFriendRequest(username: String) {
+        viewModelScope.launch {
+            repository.sendFriendRequest(username)
+                .onSuccess {
+                    _message.value = "Friend request sent to @$username"
+                    refreshAll()
+                }
+                .onFailure { _message.value = it.message ?: "Failed to send request" }
+        }
+    }
+
+    fun acceptFriend(requesterId: String) {
+        viewModelScope.launch {
+            repository.acceptFriend(requesterId).onSuccess { refreshAll() }
+        }
+    }
+
+    fun declineFriend(requesterId: String) {
+        viewModelScope.launch {
+            repository.declineFriend(requesterId).onSuccess { refreshAll() }
+        }
+    }
+
+    fun loadGuildDetail(guildId: String, scope: String = "all_time") {
+        viewModelScope.launch {
+            repository.getGuildDetail(guildId).onSuccess { _guildDetail.value = it }
+            repository.getGuildLeaderboard(guildId, scope).onSuccess { _leaderboard.value = it }
+            repository.getGuildFeed(guildId).onSuccess { _feed.value = it }
+        }
+    }
+
+    fun loadLeaderboard(guildId: String, scope: String) {
+        viewModelScope.launch {
+            repository.getGuildLeaderboard(guildId, scope).onSuccess { _leaderboard.value = it }
+        }
+    }
+
+    fun rotateInviteCode(guildId: String) {
+        viewModelScope.launch {
+            repository.rotateInviteCode(guildId)
+                .onSuccess {
+                    _message.value = "New invite code: $it"
+                    loadGuildDetail(guildId)
+                }
+                .onFailure { _message.value = it.message ?: "Unable to rotate code" }
+        }
+    }
+
+    fun updateMemberRole(guildId: String, userId: String, role: String) {
+        viewModelScope.launch {
+            repository.updateMemberRole(guildId, userId, role)
+                .onSuccess { loadGuildDetail(guildId) }
+                .onFailure { _message.value = it.message ?: "Failed to update role" }
+        }
+    }
+
+    fun removeMember(guildId: String, userId: String) {
+        viewModelScope.launch {
+            repository.removeGuildMember(guildId, userId)
+                .onSuccess {
+                    refreshAll()
+                    loadGuildDetail(guildId)
+                }
+                .onFailure { _message.value = it.message ?: "Failed to remove member" }
+        }
+    }
+
+    fun clearMessage() {
+        _message.value = null
+    }
+}

@@ -1,0 +1,262 @@
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "linux-musl-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum GuildRole {
+  OWNER
+  ADMIN
+  MEMBER
+}
+
+enum FriendshipStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+  BLOCKED
+}
+
+enum SportCategory {
+  RUNNING
+  WALKING
+  STRENGTH
+  CYCLING
+  SWIMMING
+  GENERAL_FITNESS
+}
+
+enum MetricType {
+  DISTANCE_KM
+  STEPS
+  VOLUME_KG
+  ACTIVE_MINUTES
+  CALORIES_KCAL
+  WORKOUT_COUNT
+}
+
+enum WinCondition {
+  MOST_IN_TIMEFRAME
+  FIRST_TO_GOAL
+  GOAL_COMPLETION
+}
+
+enum CompetitionStatus {
+  UPCOMING
+  ACTIVE
+  COMPLETED
+  CANCELLED
+}
+
+enum ActivitySource {
+  HEALTH_CONNECT
+  MANUAL
+}
+
+model User {
+  id                 String    @id @default(uuid()) @db.Uuid
+  authentikSub       String    @unique @map("authentik_sub")
+  username           String    @unique
+  displayName        String    @map("display_name")
+  email              String?
+  avatarUrl          String?   @map("avatar_url")
+  totalXp            Int       @default(0) @map("total_xp")
+  level              Int       @default(1)
+  currentStreak      Int       @default(0) @map("current_streak")
+  longestStreak      Int       @default(0) @map("longest_streak")
+  lastActivityDate   DateTime? @map("last_activity_date")
+  createdAt          DateTime  @default(now()) @map("created_at")
+  updatedAt          DateTime  @updatedAt @map("updated_at")
+
+  ownedGuilds        Guild[]                  @relation("GuildOwner")
+  guildMemberships   GuildMember[]
+  sentFriendships    Friendship[]             @relation("FriendshipRequester")
+  receivedFriendships Friendship[]            @relation("FriendshipAddressee")
+  createdTemplates   CompetitionTemplate[]    @relation("TemplateCreator")
+  createdCompetitions Competition[]           @relation("CompetitionCreator")
+  wonCompetitions    Competition[]            @relation("CompetitionWinner")
+  participations     CompetitionParticipant[]
+  activityLogs       ActivityLog[]
+  xpLedger           XpLedger[]
+  guildEvents        GuildEvent[]             @relation("GuildEventActor")
+
+  @@map("users")
+}
+
+model Guild {
+  id          String   @id @default(uuid()) @db.Uuid
+  name        String
+  description String?
+  avatarUrl   String?  @map("avatar_url")
+  inviteCode  String   @unique @map("invite_code")
+  ownerId     String   @map("owner_id") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  owner        User                  @relation("GuildOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+  members      GuildMember[]
+  templates    CompetitionTemplate[]
+  competitions Competition[]
+  events       GuildEvent[]
+
+  @@map("guilds")
+}
+
+model GuildMember {
+  guildId  String    @map("guild_id") @db.Uuid
+  userId   String    @map("user_id") @db.Uuid
+  role     GuildRole @default(MEMBER)
+  joinedAt DateTime  @default(now()) @map("joined_at")
+
+  guild Guild @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([guildId, userId])
+  @@index([userId])
+  @@map("guild_members")
+}
+
+model Friendship {
+  requesterId String           @map("requester_id") @db.Uuid
+  addresseeId String           @map("addressee_id") @db.Uuid
+  status      FriendshipStatus @default(PENDING)
+  createdAt   DateTime         @default(now()) @map("created_at")
+  updatedAt   DateTime         @updatedAt @map("updated_at")
+
+  requester User @relation("FriendshipRequester", fields: [requesterId], references: [id], onDelete: Cascade)
+  addressee User @relation("FriendshipAddressee", fields: [addresseeId], references: [id], onDelete: Cascade)
+
+  @@id([requesterId, addresseeId])
+  @@index([addresseeId, status])
+  @@map("friendships")
+}
+
+model CompetitionTemplate {
+  id                   String        @id @default(uuid()) @db.Uuid
+  creatorId            String?       @map("creator_id") @db.Uuid
+  guildId              String?       @map("guild_id") @db.Uuid
+  isSystemPreset       Boolean       @default(false) @map("is_system_preset")
+  name                 String
+  description          String?
+  sportCategory        SportCategory @map("sport_category")
+  metricType           MetricType    @map("metric_type")
+  winCondition         WinCondition  @map("win_condition")
+  defaultTargetValue   Float?        @map("default_target_value")
+  defaultDurationHours Int           @map("default_duration_hours")
+  createdAt            DateTime      @default(now()) @map("created_at")
+
+  creator      User?         @relation("TemplateCreator", fields: [creatorId], references: [id], onDelete: SetNull)
+  guild        Guild?        @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  competitions Competition[]
+
+  @@index([isSystemPreset, sportCategory])
+  @@index([guildId])
+  @@map("competition_templates")
+}
+
+model Competition {
+  id               String            @id @default(uuid()) @db.Uuid
+  templateId       String?           @map("template_id") @db.Uuid
+  guildId          String?           @map("guild_id") @db.Uuid
+  creatorId        String            @map("creator_id") @db.Uuid
+  name             String
+  description      String?
+  sportCategory    SportCategory     @map("sport_category")
+  metricType       MetricType        @map("metric_type")
+  winCondition     WinCondition      @map("win_condition")
+  targetValue      Float?            @map("target_value")
+  startTime        DateTime          @map("start_time")
+  endTime          DateTime          @map("end_time")
+  status           CompetitionStatus @default(UPCOMING)
+  calculatedXpPool Int               @default(0) @map("calculated_xp_pool")
+  winnerUserId     String?           @map("winner_user_id") @db.Uuid
+  settledAt        DateTime?         @map("settled_at")
+  createdAt        DateTime          @default(now()) @map("created_at")
+
+  template     CompetitionTemplate?     @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  guild        Guild?                   @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  creator      User                     @relation("CompetitionCreator", fields: [creatorId], references: [id], onDelete: Restrict)
+  winner       User?                    @relation("CompetitionWinner", fields: [winnerUserId], references: [id], onDelete: SetNull)
+  participants CompetitionParticipant[]
+  activityLogs ActivityLog[]
+  xpLedger     XpLedger[]
+
+  @@index([status, endTime])
+  @@index([status, startTime])
+  @@index([guildId, status])
+  @@map("competitions")
+}
+
+model CompetitionParticipant {
+  competitionId   String    @map("competition_id") @db.Uuid
+  userId          String    @map("user_id") @db.Uuid
+  currentValue    Float     @default(0) @map("current_value")
+  finalRank       Int?      @map("final_rank")
+  xpAwarded       Int       @default(0) @map("xp_awarded")
+  goalCompletedAt DateTime? @map("goal_completed_at")
+  joinedAt        DateTime  @default(now()) @map("joined_at")
+
+  competition Competition @relation(fields: [competitionId], references: [id], onDelete: Cascade)
+  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([competitionId, userId])
+  @@index([userId])
+  @@map("competition_participants")
+}
+
+model ActivityLog {
+  id               String         @id @default(uuid()) @db.Uuid
+  userId           String         @map("user_id") @db.Uuid
+  competitionId    String?        @map("competition_id") @db.Uuid
+  source           ActivitySource
+  externalRecordId String         @map("external_record_id")
+  metricType       MetricType     @map("metric_type")
+  value            Float
+  metadata         Json?
+  recordedAt       DateTime       @map("recorded_at")
+  createdAt        DateTime       @default(now()) @map("created_at")
+
+  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  competition Competition? @relation(fields: [competitionId], references: [id], onDelete: SetNull)
+
+  @@unique([userId, externalRecordId])
+  @@index([userId, metricType, recordedAt])
+  @@index([competitionId])
+  @@map("activity_logs")
+}
+
+model XpLedger {
+  id            String   @id @default(uuid()) @db.Uuid
+  userId        String   @map("user_id") @db.Uuid
+  competitionId String?  @map("competition_id") @db.Uuid
+  amount        Int
+  reason        String
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  competition Competition? @relation(fields: [competitionId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+  @@index([competitionId])
+  @@map("xp_ledger")
+}
+
+model GuildEvent {
+  id          String   @id @default(uuid()) @db.Uuid
+  guildId     String   @map("guild_id") @db.Uuid
+  actorUserId String?  @map("actor_user_id") @db.Uuid
+  eventType   String   @map("event_type")
+  summary     String
+  metadata    Json?
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  guild Guild @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  actor User? @relation("GuildEventActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([guildId, createdAt])
+  @@map("guild_events")
+}

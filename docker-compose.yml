@@ -1,0 +1,85 @@
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-guildgain}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}
+      POSTGRES_DB: ${POSTGRES_DB:-guildgain}
+      TZ: ${TZ:-Europe/Berlin}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-guildgain} -d ${POSTGRES_DB:-guildgain}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - guildgain_internal
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    environment:
+      TZ: ${TZ:-Europe/Berlin}
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+    networks:
+      - guildgain_internal
+
+  api:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${API_PORT:-8080}:8080"
+    environment:
+      NODE_ENV: ${NODE_ENV:-production}
+      PORT: "8080"
+      HOST: "0.0.0.0"
+      APP_URL: ${APP_URL:-http://127.0.0.1:8080}
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://127.0.0.1:8080}
+      DATABASE_URL: ${DATABASE_URL:-postgresql://${POSTGRES_USER:-guildgain}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-guildgain}?schema=public}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379}
+      AUTHENTIK_ISSUER_URL: ${AUTHENTIK_ISSUER_URL:?AUTHENTIK_ISSUER_URL must be set}
+      AUTHENTIK_JWKS_URI: ${AUTHENTIK_JWKS_URI:?AUTHENTIK_JWKS_URI must be set}
+      AUTHENTIK_CLIENT_ID: ${AUTHENTIK_CLIENT_ID:?AUTHENTIK_CLIENT_ID must be set}
+      AUTHENTIK_AUDIENCE: ${AUTHENTIK_AUDIENCE:-${AUTHENTIK_CLIENT_ID}}
+      UPLOAD_DIR: ${UPLOAD_DIR:-/app/uploads}
+      UPLOAD_MAX_SIZE_MB: ${UPLOAD_MAX_SIZE_MB:-5}
+      CORS_ORIGINS: ${CORS_ORIGINS:-*}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      TZ: ${TZ:-Europe/Berlin}
+    volumes:
+      - uploads_data:/app/uploads
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 25s
+    networks:
+      - guildgain_internal
+
+volumes:
+  postgres_data:
+  redis_data:
+  uploads_data:
+
+networks:
+  guildgain_internal:
+    driver: bridge

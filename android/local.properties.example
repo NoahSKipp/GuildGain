@@ -1,0 +1,9 @@
+# Copy this file to android/local.properties and adjust values for your homelab.
+sdk.dir=/opt/android-sdk
+
+# Trailing slash required for Retrofit baseUrl
+API_BASE_URL=https://guildgain.yourdomain.com/
+AUTHENTIK_ISSUER_URL=https://auth.yourdomain.com/application/o/guildgain/
+AUTHENTIK_CLIENT_ID=guildgain-android
+AUTHENTIK_REDIRECT_URI=com.guildgain.auth://callback
+DEEP_LINK_HOST=guildgain.yourdomain.com

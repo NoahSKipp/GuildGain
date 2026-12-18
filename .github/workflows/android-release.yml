@@ -34,17 +34,45 @@ jobs:
         working-directory: android
         run: ./gradlew assembleDebug testDebugUnitTest --no-daemon
 
-      - name: Rename APK asset
-        run: cp android/app/build/outputs/apk/debug/app-debug.apk "GuildGain-${{ inputs.tag }}.apk"
+      - name: Prepare APK asset and release notes
+        run: |
+          APK_NAME="GuildGain-${{ inputs.tag }}.apk"
+          cp android/app/build/outputs/apk/debug/app-debug.apk "$APK_NAME"
+          APK_BYTES=$(stat -c%s "$APK_NAME")
+          APK_SHA256=$(sha256sum "$APK_NAME" | awk '{print $1}')
+          cat <<EOF > release_notes.md
+          ## GuildGain ${{ inputs.tag }} — Self-Hosted Companion APK
+
+          Download **\`${APK_NAME}\`** below to install GuildGain on Android 8.0+ (API 26+) without compiling from source.
+
+          ### Checksum
+          - **File:** \`${APK_NAME}\` (${APK_BYTES} bytes)
+          - **SHA-256:** \`${APK_SHA256}\`
+
+          ### Install & Connect to Your Homelab
+          1. Download and open **\`${APK_NAME}\`** (allow *Install unknown apps* if prompted).
+          2. On the Sign-In screen, tap **Edit Server** inside **Server & Authentik (PKCE)**.
+          3. Enter your self-hosted endpoints and tap **Save Server**:
+             - **API Server URL:** e.g. \`https://guildgain.yourdomain.com/\` (or \`http://192.168.1.50:8080/\`)
+             - **Authentik Issuer URL:** e.g. \`https://auth.yourdomain.com/application/o/guildgain/\` (include trailing slash)
+             - **Authentik Client ID:** e.g. \`guildgain-android\`
+          4. Make sure your Authentik Public OAuth2/OpenID provider allows the redirect URI:
+             - \`com.guildgain.auth://callback\`
+          5. Tap **Sign in with Authentik** and connect Google Health Connect when prompted.
+
+          > **Note:** Built with GitHub Actions from \`main\` and signed with the standard Android debug key (APK Signature Scheme v2) for sideloading on personal/homelab devices.
+          EOF
 
       - name: Upload APK to GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          APK_NAME="GuildGain-${{ inputs.tag }}.apk"
           if gh release view "${{ inputs.tag }}" >/dev/null 2>&1; then
-            gh release upload "${{ inputs.tag }}" "GuildGain-${{ inputs.tag }}.apk" --clobber
+            gh release upload "${{ inputs.tag }}" "$APK_NAME" --clobber
           else
-            gh release create "${{ inputs.tag }}" "GuildGain-${{ inputs.tag }}.apk" \
+            gh release create "${{ inputs.tag }}" "$APK_NAME" \
+              --target main \
               --title "GuildGain ${{ inputs.tag }}" \
-              --notes "Automated companion APK release for GuildGain ${{ inputs.tag }}."
+              --notes-file release_notes.md
           fi

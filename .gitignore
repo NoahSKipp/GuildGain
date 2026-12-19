@@ -9,6 +9,7 @@ web/dist/
 android/.gradle/
 android/.kotlin/
 android/build/
+.vite/
 android/app/build/
 android/.cxx/
 android/captures/

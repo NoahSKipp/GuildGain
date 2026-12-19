@@ -45,7 +45,7 @@ export function sportAccent(sport: string): string {
     case 'WALKING':
       return 'var(--teal)';
     case 'STRENGTH':
-      return 'var(--purple)';
+      return 'var(--sage)';
     case 'CYCLING':
       return 'var(--coral)';
     case 'SWIMMING':
@@ -63,7 +63,7 @@ export function sportPillClass(sport: string): string {
     case 'SWIMMING':
       return 'pill-teal';
     case 'STRENGTH':
-      return 'pill-purple';
+      return 'pill-sage';
     case 'CYCLING':
       return 'pill-coral';
     default:
@@ -81,6 +81,26 @@ export function formatRelativeTime(iso: string): string {
   const days = Math.floor(hrs / 24);
   if (days < 30) return `${days}d ago`;
   return new Date(iso).toLocaleDateString();
+}
+
+export function formatTodayDate(): string {
+  return new Date().toLocaleDateString('en-US', {
+    weekday: 'long',
+    month: 'short',
+    day: 'numeric',
+  });
+}
+
+export function getLastSevenDayLabels(): string[] {
+  const letters = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+  const labels: string[] = [];
+  const today = new Date();
+  for (let i = 6; i >= 0; i--) {
+    const d = new Date(today);
+    d.setDate(today.getDate() - i);
+    labels.push(letters[d.getDay()] ?? '·');
+  }
+  return labels;
 }
 
 export function resolveAvatarUrl(raw: string | null | undefined): string | null {

@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
-import { Copy, Check, Download, Dumbbell, Lock, Moon, Sun } from 'lucide-react';
+import { Check, ChevronDown, ChevronUp, Copy, Download, Moon, Sun } from 'lucide-react';
 import { useAuth } from '../lib/auth';
+import { GuildGainMark } from '../components/Layout';
+import { ProgressRing } from '../components/ProgressRing';
 
 interface LoginPageProps {
   theme: 'dark' | 'light';
@@ -13,6 +15,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ theme, onToggleTheme, retu
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [showDetails, setShowDetails] = useState(false);
 
   const callbackUrl = `${window.location.origin}/auth/callback`;
   const apkUrl = config?.apkDownloadUrl || 'https://github.com/NoahSKipp/GuildGain/releases/latest';
@@ -36,98 +39,144 @@ export const LoginPage: React.FC<LoginPageProps> = ({ theme, onToggleTheme, retu
 
   return (
     <div className="login-shell">
-      <div className="login-card stack" style={{ gap: 18 }}>
-        <div className="row-between">
-          <div className="row" style={{ gap: 12 }}>
-            <div
-              className="brand-mark"
-              style={{ width: 46, height: 46, borderRadius: 14 }}
-            >
-              <Dumbbell size={24} />
-            </div>
-            <div>
-              <h1 style={{ margin: 0, fontSize: 26, fontWeight: 800, letterSpacing: '-0.03em' }}>
-                GuildGain
-              </h1>
-              <div className="small muted">Self-Hosted Social Fitness</div>
-            </div>
+      <header className="login-topbar">
+        <div className="brand" style={{ padding: 0 }}>
+          <div className="brand-mark">
+            <GuildGainMark size={20} />
           </div>
-          <button
-            className="btn btn-ghost btn-sm"
-            onClick={onToggleTheme}
-            aria-label="Toggle theme"
-          >
-            {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
-          </button>
+          <span>GuildGain</span>
         </div>
-
-        <p style={{ margin: 0, fontSize: 14, lineHeight: 1.55 }} className="muted">
-          Compete with your guild in running, walking, strength volume, and cardio challenges.
-          Sync automatically with Google Health Connect on Android, or log workouts right here in your browser.
-        </p>
-
-        <div
-          className="card card-compact stack"
-          style={{ background: 'var(--surface)', boxShadow: 'none', gap: 10 }}
+        <button
+          id="theme-toggle-btn"
+          className="btn btn-ghost btn-sm"
+          onClick={onToggleTheme}
+          aria-label="Toggle theme"
         >
-          <div className="row" style={{ gap: 8 }}>
-            <Lock size={15} style={{ color: 'var(--amber)' }} />
-            <span style={{ fontSize: 13, fontWeight: 700 }}>Authentik OIDC (PKCE)</span>
-          </div>
-          <div className="small muted">
-            Issuer:{' '}
-            <span style={{ color: 'var(--text-primary)' }}>
-              {config?.authentikIssuerUrl || 'Loading server configuration…'}
-            </span>
-          </div>
-          <div className="small muted">
-            Client ID:{' '}
-            <span style={{ color: 'var(--text-primary)' }}>
-              {config?.authentikClientId || '—'}
-            </span>
-          </div>
-          <div className="stack" style={{ gap: 6 }}>
-            <span className="small muted">Web Redirect URI (add to Authentik provider):</span>
-            <div className="row" style={{ gap: 6 }}>
-              <span className="code-pill" style={{ flex: 1 }}>
-                {callbackUrl}
-              </span>
-              <button className="btn btn-ghost btn-sm" onClick={handleCopy} title="Copy Redirect URI">
-                {copied ? <Check size={14} /> : <Copy size={14} />}
-              </button>
-            </div>
-          </div>
-        </div>
-
-        {error && <div className="error-banner">{error}</div>}
-
-        <button className="btn btn-primary btn-full" onClick={handleLogin} disabled={loading}>
-          {loading ? 'Redirecting to Authentik…' : 'Sign in with Authentik'}
+          {theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
+          <span>{theme === 'dark' ? 'Light' : 'Dark'}</span>
         </button>
+      </header>
 
-        <div
-          style={{
-            borderTop: '1px solid var(--border)',
-            paddingTop: 14,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 10,
-            flexWrap: 'wrap',
-          }}
-        >
-          <span className="small muted">Sync Health Connect on Android</span>
-          <a
-            href={apkUrl}
-            target="_blank"
-            rel="noreferrer"
-            className="btn btn-tonal btn-sm"
-          >
-            <Download size={14} />
-            Download Companion APK
-          </a>
-        </div>
-      </div>
+      <main className="login-main">
+        {/* Left Calm Visual Preview */}
+        <section className="login-preview-card" aria-label="GuildGain overview">
+          <div style={{ textAlign: 'center' }}>
+            <span className="eyebrow">Today&apos;s Focus</span>
+          </div>
+
+          <ProgressRing
+            progress={0.78}
+            valueText="78%"
+            labelText="Weekly Goal"
+            size={184}
+            strokeWidth={14}
+            color="var(--primary)"
+          />
+
+          <div className="login-preview-metrics">
+            <div className="login-preview-tile">
+              <div className="eyebrow" style={{ fontSize: 10 }}>Active</div>
+              <div className="tnum" style={{ fontSize: 20, fontWeight: 700, marginTop: 4, color: 'var(--primary)' }}>
+                10K
+              </div>
+              <div className="small muted" style={{ fontSize: 11 }}>Race</div>
+            </div>
+            <div className="login-preview-tile">
+              <div className="eyebrow" style={{ fontSize: 10 }}>Guild Rank</div>
+              <div className="tnum" style={{ fontSize: 20, fontWeight: 700, marginTop: 4, color: 'var(--amber)' }}>
+                #1
+              </div>
+              <div className="small muted" style={{ fontSize: 11 }}>+480 XP</div>
+            </div>
+            <div className="login-preview-tile">
+              <div className="eyebrow" style={{ fontSize: 10 }}>Streak</div>
+              <div className="tnum" style={{ fontSize: 20, fontWeight: 700, marginTop: 4, color: 'var(--coral)' }}>
+                7d
+              </div>
+              <div className="small muted" style={{ fontSize: 11 }}>Momentum</div>
+            </div>
+          </div>
+        </section>
+
+        {/* Right Sign-In Column */}
+        <section className="login-form-col">
+          <span className="eyebrow">Self-Hosted Social Fitness</span>
+          <h1 className="login-headline">Move together. Earn every level.</h1>
+          <p className="login-lead">
+            Private fitness competitions for your guild — synced with Google Health Connect on Android and hosted on your own homelab.
+          </p>
+
+          {error && <div className="error-banner">{error}</div>}
+
+          <div className="stack" style={{ gap: 10, marginTop: 4 }}>
+            <button
+              id="authentik-signin-btn"
+              className="btn btn-primary btn-full"
+              onClick={handleLogin}
+              disabled={loading}
+            >
+              {loading ? 'Redirecting to Authentik…' : 'Continue with Authentik'}
+            </button>
+            <a
+              id="download-apk-link"
+              href={apkUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="btn btn-outline btn-full"
+            >
+              <Download size={16} />
+              Download Android Companion APK
+            </a>
+          </div>
+
+          <div className="login-disclosure">
+            <button
+              id="server-details-toggle"
+              type="button"
+              className="login-disclosure-btn"
+              onClick={() => setShowDetails((prev) => !prev)}
+              aria-expanded={showDetails}
+            >
+              {showDetails ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+              Server &amp; Authentik details
+            </button>
+
+            {showDetails && (
+              <div className="login-disclosure-panel">
+                <div className="small muted">
+                  Issuer:{' '}
+                  <span style={{ color: 'var(--text-primary)', wordBreak: 'break-all' }}>
+                    {config?.authentikIssuerUrl || 'Loading…'}
+                  </span>
+                </div>
+                <div className="small muted">
+                  Client ID:{' '}
+                  <span style={{ color: 'var(--text-primary)' }}>
+                    {config?.authentikClientId || '—'}
+                  </span>
+                </div>
+                <div className="stack" style={{ gap: 6 }}>
+                  <span className="small muted">Web Redirect URI:</span>
+                  <div className="row" style={{ gap: 6 }}>
+                    <span className="code-pill" style={{ flex: 1 }}>
+                      {callbackUrl}
+                    </span>
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      onClick={handleCopy}
+                      title="Copy redirect URI"
+                      aria-label="Copy redirect URI"
+                    >
+                      {copied ? <Check size={14} /> : <Copy size={14} />}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        </section>
+      </main>
     </div>
   );
 };

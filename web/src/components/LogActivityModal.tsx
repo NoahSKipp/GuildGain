@@ -147,13 +147,18 @@ export const LogActivityModal: React.FC<LogActivityModalProps> = ({
                 </div>
               </div>
               <div
-                className="card card-compact row-between"
-                style={{ background: 'var(--purple-soft)', borderColor: 'transparent' }}
+                className="tonal-tile"
+                style={{
+                  background: 'var(--sage-soft)',
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  padding: '14px 18px',
+                }}
               >
                 <span className="small" style={{ fontWeight: 600 }}>
-                  Calculated Volume
+                  Calculated volume
                 </span>
-                <span className="tnum" style={{ color: 'var(--purple)', fontWeight: 800 }}>
+                <span className="tnum" style={{ color: 'var(--sage)', fontWeight: 700, fontSize: 16 }}>
                   {formatMetricValue(totalVolume, 'VOLUME_KG')}
                 </span>
               </div>

@@ -1,78 +1,82 @@
 package com.guildgain.app.ui.components
 
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import java.time.LocalDate
 
 @Composable
 fun SparklineChart(
     points: List<Float>,
     modifier: Modifier = Modifier,
-    height: Dp = 64.dp,
+    height: Dp = 104.dp,
     lineColor: Color = MaterialTheme.colorScheme.primary,
 ) {
-    val safePoints = if (points.size >= 2) points else listOf(0f, 0f, 0f, 0f, 0f, 0f, 0f)
+    val safePoints = if (points.size == 7) points else List(7) { 0f }
+    val maxVal = (safePoints.maxOrNull() ?: 1f).coerceAtLeast(1f)
+    val today = LocalDate.now()
+    val trackColor = MaterialTheme.colorScheme.surfaceContainerHigh
+    val labels = (6 downTo 0).map { daysAgo ->
+        today.minusDays(daysAgo.toLong()).dayOfWeek.name.first().toString()
+    }
 
-    Canvas(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(height),
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.Bottom,
     ) {
-        val maxVal = safePoints.maxOrNull()?.coerceAtLeast(1f) ?: 1f
-        val stepX = size.width / (safePoints.size - 1).coerceAtLeast(1)
-        val verticalPadding = 8.dp.toPx()
-        val usableHeight = (size.height - verticalPadding * 2).coerceAtLeast(1f)
+        safePoints.forEachIndexed { idx, value ->
+            val isToday = idx == 6
+            val fraction = if (value > 0f) (value / maxVal).coerceIn(0.12f, 1f) else 0f
 
-        val coords = safePoints.mapIndexed { index, value ->
-            val x = index * stepX
-            val y = verticalPadding + usableHeight * (1f - (value / maxVal).coerceIn(0f, 1f))
-            Offset(x, y)
-        }
-
-        val linePath = Path().apply {
-            moveTo(coords.first().x, coords.first().y)
-            for (i in 1 until coords.size) {
-                val prev = coords[i - 1]
-                val curr = coords[i]
-                val midX = (prev.x + curr.x) / 2f
-                cubicTo(midX, prev.y, midX, curr.y, curr.x, curr.y)
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(22.dp)
+                        .height(height)
+                        .clip(RoundedCornerShape(50))
+                        .background(trackColor),
+                    contentAlignment = Alignment.BottomCenter,
+                ) {
+                    if (fraction > 0f) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .fillMaxHeight(fraction)
+                                .clip(RoundedCornerShape(50))
+                                .background(
+                                    if (isToday) lineColor else lineColor.copy(alpha = 0.42f),
+                                ),
+                        )
+                    }
+                }
+                Text(
+                    text = labels[idx],
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = if (isToday) FontWeight.Bold else FontWeight.Medium,
+                    color = if (isToday) lineColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
-        }
-
-        val fillPath = Path().apply {
-            addPath(linePath)
-            lineTo(coords.last().x, size.height)
-            lineTo(coords.first().x, size.height)
-            close()
-        }
-
-        drawPath(
-            path = fillPath,
-            brush = Brush.verticalGradient(
-                colors = listOf(lineColor.copy(alpha = 0.28f), lineColor.copy(alpha = 0.0f)),
-            ),
-        )
-
-        drawPath(
-            path = linePath,
-            color = lineColor,
-            style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
-        )
-
-        coords.lastOrNull()?.let { last ->
-            drawCircle(color = lineColor, radius = 4.dp.toPx(), center = last)
         }
     }
 }

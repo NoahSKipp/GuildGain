@@ -82,18 +82,18 @@ export const GuildsPage: React.FC<GuildsPageProps> = ({ guilds, friends, onRefre
   }
 
   return (
-    <div className="stack" style={{ gap: 18 }}>
-      <div className="page-header" style={{ marginBottom: 0 }}>
+    <div className="stack" style={{ gap: 20 }}>
+      <div className="page-header">
         <div>
-          <h1 className="page-title">Guilds & Social</h1>
-          <p className="page-subtitle">Manage your squads, leaderboards, invites, and friends.</p>
+          <span className="eyebrow">Community</span>
+          <h1 className="page-title">Guilds &amp; friends</h1>
         </div>
         <div className="row">
           <button className="btn btn-tonal" onClick={() => setShowJoin(true)}>
-            <Users size={16} /> Join Code
+            <Users size={16} /> Join code
           </button>
           <button className="btn btn-primary" onClick={() => setShowCreate(true)}>
-            <Plus size={16} /> Create Guild
+            <Plus size={16} /> Create guild
           </button>
         </div>
       </div>
@@ -103,7 +103,7 @@ export const GuildsPage: React.FC<GuildsPageProps> = ({ guilds, friends, onRefre
 
       <div className="tabs">
         <button className={`tab-btn ${tab === 'guilds' ? 'active' : ''}`} onClick={() => setTab('guilds')}>
-          My Guilds ({guilds.length})
+          My guilds ({guilds.length})
         </button>
         <button className={`tab-btn ${tab === 'friends' ? 'active' : ''}`} onClick={() => setTab('friends')}>
           Friends ({friends.accepted.length})
@@ -112,12 +112,14 @@ export const GuildsPage: React.FC<GuildsPageProps> = ({ guilds, friends, onRefre
 
       {tab === 'guilds' ? (
         guilds.length === 0 ? (
-          <div className="card stack" style={{ alignItems: 'center', textAlign: 'center', padding: 32 }}>
-            <h3 style={{ margin: 0 }}>No guilds yet</h3>
-            <p className="small muted" style={{ margin: 0 }}>
-              Create a squad or join with an invite code to unlock guild leaderboards.
-            </p>
-            <button className="btn btn-primary" onClick={() => setShowCreate(true)}>Create Guild</button>
+          <div className="card row-between" style={{ padding: '26px 28px' }}>
+            <div className="stack" style={{ gap: 4 }}>
+              <h3 style={{ margin: 0, fontSize: 17 }}>No guilds yet</h3>
+              <p className="small muted" style={{ margin: 0 }}>
+                Create a squad or join with an invite code to unlock guild leaderboards.
+              </p>
+            </div>
+            <button className="btn btn-primary" onClick={() => setShowCreate(true)}>Create guild</button>
           </div>
         ) : (
           <div className="grid-2">
@@ -125,14 +127,14 @@ export const GuildsPage: React.FC<GuildsPageProps> = ({ guilds, friends, onRefre
               <div
                 key={g.id}
                 className="card card-clickable row"
-                style={{ gap: 14 }}
+                style={{ gap: 16 }}
                 onClick={() => navigate(`/guilds/${g.id}`)}
               >
                 <Avatar name={g.name} avatarUrl={g.avatarUrl} size={52} />
                 <div className="stack" style={{ flex: 1, gap: 4 }}>
                   <div style={{ fontWeight: 700, fontSize: 16 }}>{g.name}</div>
                   <div className="small muted">
-                    {g.memberCount} members • {g.activeCompetitionsCount} active • {g.myRole}
+                    {g.memberCount} members · {g.activeCompetitionsCount} active · {g.myRole}
                   </div>
                 </div>
                 <span className="code-pill">{g.inviteCode}</span>
@@ -141,7 +143,7 @@ export const GuildsPage: React.FC<GuildsPageProps> = ({ guilds, friends, onRefre
           </div>
         )
       ) : (
-        <div className="stack" style={{ gap: 16 }}>
+        <div className="stack" style={{ gap: 18 }}>
           <input
             className="input"
             placeholder="Search users by username or display name…"
@@ -149,81 +151,87 @@ export const GuildsPage: React.FC<GuildsPageProps> = ({ guilds, friends, onRefre
             onChange={(e) => setSearchQ(e.target.value)}
           />
           {searchResults.length > 0 && (
-            <div className="stack">
-              <div className="small muted" style={{ fontWeight: 700 }}>Search Results</div>
-              {searchResults.map((u) => (
-                <div key={u.id} className="card card-compact row-between">
-                  <div className="row">
-                    <Avatar name={u.displayName} avatarUrl={u.avatarUrl} size={38} />
-                    <div>
-                      <div style={{ fontWeight: 700 }}>{u.displayName}</div>
-                      <div className="small muted">@{u.username}</div>
+            <div className="stack" style={{ gap: 10 }}>
+              <div className="eyebrow">Search results</div>
+              <div className="list-group">
+                {searchResults.map((u) => (
+                  <div key={u.id} className="list-row">
+                    <div className="row" style={{ gap: 12 }}>
+                      <Avatar name={u.displayName} avatarUrl={u.avatarUrl} size={38} />
+                      <div>
+                        <div style={{ fontWeight: 600 }}>{u.displayName}</div>
+                        <div className="small muted">@{u.username}</div>
+                      </div>
                     </div>
+                    <button
+                      className="btn btn-tonal btn-sm"
+                      onClick={async () => {
+                        await api.sendFriendRequest(u.username);
+                        setNotice(`Friend request sent to @${u.username}`);
+                        await onRefresh();
+                      }}
+                    >
+                      <UserPlus size={14} /> Add
+                    </button>
                   </div>
-                  <button
-                    className="btn btn-tonal btn-sm"
-                    onClick={async () => {
-                      await api.sendFriendRequest(u.username);
-                      setNotice(`Friend request sent to @${u.username}`);
-                      await onRefresh();
-                    }}
-                  >
-                    <UserPlus size={14} /> Add
-                  </button>
-                </div>
-              ))}
+                ))}
+              </div>
             </div>
           )}
 
           {friends.incoming.length > 0 && (
-            <div className="stack">
-              <div className="small muted" style={{ fontWeight: 700 }}>Incoming Requests</div>
-              {friends.incoming.map((f) => (
-                <div key={f.id} className="card card-compact row-between">
-                  <div className="row">
-                    <Avatar name={f.displayName} avatarUrl={f.avatarUrl} size={38} />
-                    <div>
-                      <div style={{ fontWeight: 700 }}>{f.displayName}</div>
-                      <div className="small muted">@{f.username}</div>
+            <div className="stack" style={{ gap: 10 }}>
+              <div className="eyebrow">Pending requests</div>
+              <div className="list-group">
+                {friends.incoming.map((f) => (
+                  <div key={f.id} className="list-row">
+                    <div className="row" style={{ gap: 12 }}>
+                      <Avatar name={f.displayName} avatarUrl={f.avatarUrl} size={38} />
+                      <div>
+                        <div style={{ fontWeight: 600 }}>{f.displayName}</div>
+                        <div className="small muted">@{f.username}</div>
+                      </div>
+                    </div>
+                    <div className="row">
+                      <button className="btn btn-primary btn-sm" onClick={async () => { await api.acceptFriend(f.id); await onRefresh(); }}>Accept</button>
+                      <button className="btn btn-ghost btn-sm" onClick={async () => { await api.declineFriend(f.id); await onRefresh(); }}>Decline</button>
                     </div>
                   </div>
-                  <div className="row">
-                    <button className="btn btn-primary btn-sm" onClick={async () => { await api.acceptFriend(f.id); await onRefresh(); }}>Accept</button>
-                    <button className="btn btn-ghost btn-sm" onClick={async () => { await api.declineFriend(f.id); await onRefresh(); }}>Decline</button>
-                  </div>
-                </div>
-              ))}
+                ))}
+              </div>
             </div>
           )}
 
-          <div className="stack">
-            <div className="small muted" style={{ fontWeight: 700 }}>Friends ({friends.accepted.length})</div>
+          <div className="stack" style={{ gap: 10 }}>
+            <div className="eyebrow">Friends ({friends.accepted.length})</div>
             {friends.accepted.length === 0 ? (
               <div className="card small muted">No accepted friends yet. Search above to add friends.</div>
             ) : (
-              friends.accepted.map((f) => (
-                <div key={f.id} className="card card-compact row-between">
-                  <div className="row">
-                    <Avatar name={f.displayName} avatarUrl={f.avatarUrl} size={40} />
-                    <div>
-                      <div style={{ fontWeight: 700 }}>{f.displayName}</div>
-                      <div className="small muted">Lvl {f.level} • {f.currentStreak}d streak</div>
+              <div className="list-group">
+                {friends.accepted.map((f) => (
+                  <div key={f.id} className="list-row">
+                    <div className="row" style={{ gap: 12 }}>
+                      <Avatar name={f.displayName} avatarUrl={f.avatarUrl} size={40} />
+                      <div>
+                        <div style={{ fontWeight: 600 }}>{f.displayName}</div>
+                        <div className="small muted">Level {f.level} · {f.currentStreak}d streak</div>
+                      </div>
+                    </div>
+                    <div className="row">
+                      <span className="pill pill-xp">{f.totalXp} XP</span>
+                      <button
+                        className="btn btn-ghost btn-sm"
+                        onClick={async () => {
+                          await api.removeFriend(f.id);
+                          await onRefresh();
+                        }}
+                      >
+                        Remove
+                      </button>
                     </div>
                   </div>
-                  <div className="row">
-                    <span className="pill pill-xp">{f.totalXp} XP</span>
-                    <button
-                      className="btn btn-ghost btn-sm"
-                      onClick={async () => {
-                        await api.removeFriend(f.id);
-                        await onRefresh();
-                      }}
-                    >
-                      Remove
-                    </button>
-                  </div>
-                </div>
-              ))
+                ))}
+              </div>
             )}
           </div>
         </div>

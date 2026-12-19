@@ -13,18 +13,19 @@ export const ProgressRing: React.FC<ProgressRingProps> = ({
   progress,
   valueText,
   labelText,
-  size = 84,
-  strokeWidth = 8,
+  size = 88,
+  strokeWidth = 10,
   color = 'var(--primary)',
 }) => {
   const clamped = Math.max(0, Math.min(1, progress));
   const radius = (size - strokeWidth) / 2;
   const circumference = 2 * Math.PI * radius;
   const offset = circumference * (1 - clamped);
+  const showMinArc = clamped > 0 ? Math.min(offset, circumference - 2) : circumference;
 
   return (
     <div style={{ position: 'relative', width: size, height: size, flexShrink: 0 }}>
-      <svg width={size} height={size} style={{ transform: 'rotate(-90deg)' }}>
+      <svg width={size} height={size} style={{ transform: 'rotate(-90deg)', display: 'block' }}>
         <circle
           cx={size / 2}
           cy={size / 2}
@@ -41,9 +42,9 @@ export const ProgressRing: React.FC<ProgressRingProps> = ({
           stroke={color}
           strokeWidth={strokeWidth}
           strokeDasharray={circumference}
-          strokeDashoffset={offset}
+          strokeDashoffset={showMinArc}
           strokeLinecap="round"
-          style={{ transition: 'stroke-dashoffset 0.55s ease' }}
+          style={{ transition: 'stroke-dashoffset 0.65s cubic-bezier(0.2, 0, 0, 1)' }}
         />
       </svg>
       <div
@@ -56,12 +57,13 @@ export const ProgressRing: React.FC<ProgressRingProps> = ({
           justifyContent: 'center',
           textAlign: 'center',
           lineHeight: 1.15,
+          gap: 2,
         }}
       >
-        <span className="tnum" style={{ fontSize: size * 0.19, fontWeight: 800 }}>
+        <span className="tnum" style={{ fontSize: Math.round(size * 0.21), fontWeight: 700, letterSpacing: '-0.02em' }}>
           {valueText}
         </span>
-        <span className="muted" style={{ fontSize: Math.max(10, size * 0.13), fontWeight: 600 }}>
+        <span className="muted" style={{ fontSize: Math.max(10, Math.round(size * 0.115)), fontWeight: 600 }}>
           {labelText}
         </span>
       </div>

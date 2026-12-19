@@ -59,7 +59,7 @@ export const GuildDetailPage: React.FC<GuildDetailPageProps> = ({ api }) => {
     return (
       <div className="stack">
         <button className="btn btn-ghost btn-sm" style={{ width: 'fit-content' }} onClick={() => navigate('/guilds')}>
-          <ArrowLeft size={14} /> Back
+          <ArrowLeft size={14} /> Guilds
         </button>
         <div className="error-banner">{error}</div>
       </div>
@@ -71,16 +71,16 @@ export const GuildDetailPage: React.FC<GuildDetailPageProps> = ({ api }) => {
   const webLink = `${window.location.origin}/join/${detail.inviteCode}`;
 
   return (
-    <div className="stack" style={{ gap: 18 }}>
+    <div className="stack" style={{ gap: 22 }}>
       <button className="btn btn-ghost btn-sm" style={{ width: 'fit-content' }} onClick={() => navigate('/guilds')}>
-        <ArrowLeft size={14} /> Back to Guilds
+        <ArrowLeft size={14} /> Guilds
       </button>
 
-      <div className="card stack" style={{ gap: 14 }}>
+      <div className="card stack" style={{ gap: 18 }}>
         <div className="row-between">
-          <div className="row" style={{ gap: 16 }}>
+          <div className="row" style={{ gap: 18 }}>
             <label style={{ cursor: canManage ? 'pointer' : 'default' }} title={canManage ? 'Upload guild avatar' : undefined}>
-              <Avatar name={detail.name} avatarUrl={detail.avatarUrl} size={64} />
+              <Avatar name={detail.name} avatarUrl={detail.avatarUrl} size={68} />
               {canManage && (
                 <input
                   type="file"
@@ -97,11 +97,9 @@ export const GuildDetailPage: React.FC<GuildDetailPageProps> = ({ api }) => {
               )}
             </label>
             <div>
-              <h1 className="page-title" style={{ fontSize: 24 }}>{detail.name}</h1>
+              <span className="eyebrow">{detail.myRole}</span>
+              <h1 className="page-title" style={{ fontSize: 28 }}>{detail.name}</h1>
               {detail.description && <p className="page-subtitle">{detail.description}</p>}
-              <div className="small muted" style={{ marginTop: 4 }}>
-                {detail.members.length} members • Your role: <strong>{detail.myRole}</strong>
-              </div>
             </div>
           </div>
 
@@ -113,21 +111,21 @@ export const GuildDetailPage: React.FC<GuildDetailPageProps> = ({ api }) => {
                 await loadAll();
               }}
             >
-              <RefreshCw size={14} /> Rotate Code
+              <RefreshCw size={14} /> Rotate code
             </button>
           )}
         </div>
 
-        <div className="grid-2">
-          <div className="row" style={{ gap: 6 }}>
-            <span className="code-pill" style={{ flex: 1 }}>Web: {webLink}</span>
-            <button className="btn btn-ghost btn-sm" onClick={() => copy('web', webLink)}>
+        <div className="grid-2" style={{ gap: 12 }}>
+          <div className="row" style={{ gap: 8 }}>
+            <span className="code-pill" style={{ flex: 1 }}>{webLink}</span>
+            <button className="btn btn-ghost btn-sm" onClick={() => copy('web', webLink)} title="Copy web invite link">
               {copiedKey === 'web' ? <Check size={14} /> : <Copy size={14} />}
             </button>
           </div>
-          <div className="row" style={{ gap: 6 }}>
-            <span className="code-pill" style={{ flex: 1 }}>App: {detail.inviteLink}</span>
-            <button className="btn btn-ghost btn-sm" onClick={() => copy('app', detail.inviteLink)}>
+          <div className="row" style={{ gap: 8 }}>
+            <span className="code-pill" style={{ flex: 1 }}>{detail.inviteLink}</span>
+            <button className="btn btn-ghost btn-sm" onClick={() => copy('app', detail.inviteLink)} title="Copy Android invite link">
               {copiedKey === 'app' ? <Check size={14} /> : <Copy size={14} />}
             </button>
           </div>
@@ -139,7 +137,7 @@ export const GuildDetailPage: React.FC<GuildDetailPageProps> = ({ api }) => {
           Leaderboard
         </button>
         <button className={`tab-btn ${tab === 'feed' ? 'active' : ''}`} onClick={() => setTab('feed')}>
-          Activity Feed
+          Activity feed
         </button>
         <button className={`tab-btn ${tab === 'members' ? 'active' : ''}`} onClick={() => setTab('members')}>
           Members ({detail.members.length})
@@ -147,12 +145,12 @@ export const GuildDetailPage: React.FC<GuildDetailPageProps> = ({ api }) => {
       </div>
 
       {tab === 'leaderboard' && (
-        <div className="stack">
+        <div className="stack" style={{ gap: 14 }}>
           <div className="row wrap" style={{ gap: 8 }}>
             {([
-              ['all_time', 'All-Time XP'],
+              ['all_time', 'All-time XP'],
               ['monthly', 'Monthly XP'],
-              ['streaks', 'Active Streaks'],
+              ['streaks', 'Streaks'],
             ] as const).map(([key, label]) => (
               <button
                 key={key}
@@ -163,62 +161,57 @@ export const GuildDetailPage: React.FC<GuildDetailPageProps> = ({ api }) => {
               </button>
             ))}
           </div>
-          {leaderboard.map((entry) => (
-            <div key={entry.userId} className="card card-compact row-between">
-              <div className="row" style={{ gap: 12 }}>
-                <span
-                  className="tnum"
-                  style={{
-                    fontWeight: 800,
-                    fontSize: 18,
-                    width: 30,
-                    color: entry.rank === 1 ? 'var(--amber)' : 'var(--text-secondary)',
-                  }}
-                >
-                  #{entry.rank}
-                </span>
-                <Avatar name={entry.displayName} avatarUrl={entry.avatarUrl} size={40} />
-                <div>
-                  <div style={{ fontWeight: 700 }}>{entry.displayName}</div>
-                  <div className="small muted">Lvl {entry.level} • {entry.role}</div>
+          <div className="list-group">
+            {leaderboard.map((entry) => (
+              <div key={entry.userId} className="list-row">
+                <div className="row" style={{ gap: 14 }}>
+                  <span className={`rank-num ${entry.rank <= 3 ? `rank-${entry.rank}` : ''}`}>
+                    {entry.rank}
+                  </span>
+                  <Avatar name={entry.displayName} avatarUrl={entry.avatarUrl} size={40} />
+                  <div>
+                    <div style={{ fontWeight: 600 }}>{entry.displayName}</div>
+                    <div className="small muted">Level {entry.level} · {entry.role}</div>
+                  </div>
                 </div>
+                {scope === 'streaks' ? (
+                  <span className="pill pill-coral">{entry.score}d</span>
+                ) : (
+                  <span className="pill pill-xp">{entry.score.toLocaleString()} XP</span>
+                )}
               </div>
-              {scope === 'streaks' ? (
-                <span className="pill pill-coral">{entry.score}d</span>
-              ) : (
-                <span className="pill pill-xp">{entry.score.toLocaleString()} XP</span>
-              )}
-            </div>
-          ))}
+            ))}
+          </div>
         </div>
       )}
 
       {tab === 'feed' && (
-        <div className="stack">
-          {feed.length === 0 ? (
-            <div className="card small muted">No guild events yet.</div>
-          ) : (
-            feed.map((ev) => (
-              <div key={ev.id} className="card card-compact stack" style={{ gap: 4 }}>
-                <div style={{ fontWeight: 600 }}>{ev.summary}</div>
-                <div className="small muted">
-                  {ev.eventType.replace(/_/g, ' ')} • {formatRelativeTime(ev.createdAt)}
+        feed.length === 0 ? (
+          <div className="card small muted">No guild activity yet.</div>
+        ) : (
+          <div className="list-group">
+            {feed.map((ev) => (
+              <div key={ev.id} className="list-row" style={{ alignItems: 'flex-start' }}>
+                <div className="stack" style={{ gap: 3 }}>
+                  <div style={{ fontWeight: 600 }}>{ev.summary}</div>
+                  <div className="small muted">{ev.eventType.replace(/_/g, ' ')}</div>
                 </div>
+                <span className="small muted" style={{ whiteSpace: 'nowrap' }}>{formatRelativeTime(ev.createdAt)}</span>
               </div>
-            ))
-          )}
-        </div>
+            ))}
+          </div>
+        )
       )}
 
       {tab === 'members' && (
-        <div className="stack">
+        <div className="list-group">
           {detail.members.map((m) => (
-            <div key={m.userId} className="card card-compact row-between">
-              <div className="row">
+            <div key={m.userId} className="list-row">
+              <div className="row" style={{ gap: 12 }}>
                 <Avatar name={m.displayName} avatarUrl={m.avatarUrl} size={40} />
                 <div>
-                  <div style={{ fontWeight: 700 }}>{m.displayName}</div>
-                  <div className="small muted">@{m.username} • {m.role} • Lvl {m.level}</div>
+                  <div style={{ fontWeight: 600 }}>{m.displayName}</div>
+                  <div className="small muted">@{m.username} · {m.role} · Level {m.level}</div>
                 </div>
               </div>
               {detail.myRole === 'OWNER' && m.role !== 'OWNER' && (
@@ -230,7 +223,7 @@ export const GuildDetailPage: React.FC<GuildDetailPageProps> = ({ api }) => {
                       await loadAll();
                     }}
                   >
-                    {m.role === 'ADMIN' ? 'Demote' : 'Make Admin'}
+                    {m.role === 'ADMIN' ? 'Demote' : 'Make admin'}
                   </button>
                   <button
                     className="btn btn-danger btn-sm"

@@ -14,9 +14,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.DirectionsBike
-import androidx.compose.material.icons.rounded.DirectionsRun
-import androidx.compose.material.icons.rounded.DirectionsWalk
+import androidx.compose.material.icons.automirrored.rounded.DirectionsBike
+import androidx.compose.material.icons.automirrored.rounded.DirectionsRun
+import androidx.compose.material.icons.automirrored.rounded.DirectionsWalk
 import androidx.compose.material.icons.rounded.FitnessCenter
 import androidx.compose.material.icons.rounded.Pool
 import androidx.compose.material.icons.rounded.Star
@@ -66,10 +66,10 @@ fun resolveAvatarUrl(raw: String?): String? {
 }
 
 fun sportIcon(sportCategory: String): ImageVector = when (sportCategory) {
-    "RUNNING" -> Icons.Rounded.DirectionsRun
-    "WALKING" -> Icons.Rounded.DirectionsWalk
+    "RUNNING" -> Icons.AutoMirrored.Rounded.DirectionsRun
+    "WALKING" -> Icons.AutoMirrored.Rounded.DirectionsWalk
     "STRENGTH" -> Icons.Rounded.FitnessCenter
-    "CYCLING" -> Icons.Rounded.DirectionsBike
+    "CYCLING" -> Icons.AutoMirrored.Rounded.DirectionsBike
     "SWIMMING" -> Icons.Rounded.Pool
     else -> Icons.Rounded.Star
 }

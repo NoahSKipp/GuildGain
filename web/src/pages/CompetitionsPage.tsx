@@ -71,15 +71,15 @@ export const CompetitionsPage: React.FC<CompetitionsPageProps> = ({
   const filtered = competitions.filter((c) => c.status === tab);
 
   return (
-    <div className="stack" style={{ gap: 18 }}>
-      <div className="page-header" style={{ marginBottom: 0 }}>
+    <div className="stack" style={{ gap: 20 }}>
+      <div className="page-header">
         <div>
+          <span className="eyebrow">Challenges</span>
           <h1 className="page-title">Competitions</h1>
-          <p className="page-subtitle">Join active challenges or launch a sports preset in one click.</p>
         </div>
         <button className="btn btn-primary" onClick={() => openBuilder(null)}>
           <Plus size={16} />
-          Create Competition
+          Create challenge
         </button>
       </div>
 
@@ -98,17 +98,17 @@ export const CompetitionsPage: React.FC<CompetitionsPageProps> = ({
       {tab === 'TEMPLATES' ? (
         <div className="grid-2">
           {templates.map((tmpl) => (
-            <div key={tmpl.id} className="card stack" style={{ gap: 10 }}>
+            <div key={tmpl.id} className="card stack" style={{ gap: 12 }}>
               <div className="row-between">
                 <div>
                   <div style={{ fontWeight: 700, fontSize: 16 }}>{tmpl.name}</div>
                   <div className="small muted">
-                    {tmpl.isSystemPreset ? 'System Preset' : 'Custom Template'}
+                    {tmpl.isSystemPreset ? 'Preset' : 'Custom template'}
                   </div>
                 </div>
                 <button className="btn btn-tonal btn-sm" onClick={() => openBuilder(tmpl)}>
                   <Play size={14} />
-                  Use
+                  Start
                 </button>
               </div>
               {tmpl.description && <p className="small muted" style={{ margin: 0 }}>{tmpl.description}</p>}
@@ -116,7 +116,7 @@ export const CompetitionsPage: React.FC<CompetitionsPageProps> = ({
                 <span className={`pill ${sportPillClass(tmpl.sportCategory)}`}>
                   {formatSportLabel(tmpl.sportCategory)}
                 </span>
-                <span className="pill" style={{ background: 'var(--surface-elevated)' }}>
+                <span className="pill pill-neutral">
                   {formatWinCondition(tmpl.winCondition)}
                 </span>
                 {tmpl.defaultTargetValue && (
@@ -130,13 +130,15 @@ export const CompetitionsPage: React.FC<CompetitionsPageProps> = ({
           ))}
         </div>
       ) : filtered.length === 0 ? (
-        <div className="card stack" style={{ alignItems: 'center', textAlign: 'center', padding: 32 }}>
-          <h3 style={{ margin: 0 }}>No {tab.toLowerCase()} competitions</h3>
-          <p className="small muted" style={{ margin: 0 }}>
-            Start from a preset in the Template Library to kick off a challenge.
-          </p>
+        <div className="card row-between" style={{ padding: '26px 28px' }}>
+          <div className="stack" style={{ gap: 4 }}>
+            <h3 style={{ margin: 0, fontSize: 17 }}>No {tab.toLowerCase()} competitions</h3>
+            <p className="small muted" style={{ margin: 0 }}>
+              Launch a preset from the template library to get moving.
+            </p>
+          </div>
           <button className="btn btn-primary" onClick={() => setTab('TEMPLATES')}>
-            Open Templates
+            Open templates
           </button>
         </div>
       ) : (
@@ -145,7 +147,7 @@ export const CompetitionsPage: React.FC<CompetitionsPageProps> = ({
             <div
               key={comp.id}
               className="card card-clickable stack"
-              style={{ gap: 10 }}
+              style={{ gap: 12 }}
               onClick={() => navigate(`/competitions/${comp.id}`)}
             >
               <div className="row-between">
@@ -156,14 +158,14 @@ export const CompetitionsPage: React.FC<CompetitionsPageProps> = ({
                 <span className={`pill ${sportPillClass(comp.sportCategory)}`}>
                   {formatSportLabel(comp.sportCategory)}
                 </span>
-                {comp.guildName && <span className="small muted">{comp.guildName}</span>}
+                {comp.guildName && <span className="pill pill-neutral">{comp.guildName}</span>}
               </div>
               <div className="row-between small muted">
                 <span>
-                  {formatWinCondition(comp.winCondition)} • {comp.participantCount} players
+                  {formatWinCondition(comp.winCondition)} · {comp.participantCount} players
                 </span>
-                <span style={{ color: 'var(--primary)', fontWeight: 700 }}>
-                  {comp.joined ? (comp.myRank ? `Rank #${comp.myRank}` : 'Joined') : 'View / Join'}
+                <span style={{ color: 'var(--primary)', fontWeight: 600 }}>
+                  {comp.joined ? (comp.myRank ? `Rank #${comp.myRank}` : 'Joined') : 'View'}
                 </span>
               </div>
             </div>

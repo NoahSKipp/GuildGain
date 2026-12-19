@@ -12,19 +12,19 @@ import androidx.compose.ui.unit.dp
 
 private val DarkColors = darkColorScheme(
     primary = EmeraldPrimary,
-    onPrimary = Color(0xFF002117),
+    onPrimary = Color(0xFF04251F),
     primaryContainer = EmeraldContainer,
-    onPrimaryContainer = Color(0xFF7AFAD6),
+    onPrimaryContainer = Color(0xFF9AF0DF),
     secondary = TealSecondary,
-    onSecondary = Color(0xFF001E2E),
+    onSecondary = Color(0xFF052230),
     tertiary = AmberXp,
-    onTertiary = Color(0xFF2B1E00),
+    onTertiary = Color(0xFF2B1F00),
     tertiaryContainer = AmberContainer,
-    onTertiaryContainer = Color(0xFFFFE082),
+    onTertiaryContainer = Color(0xFFF9DD98),
     error = CoralBurn,
-    onError = Color(0xFF2B0002),
+    onError = Color(0xFF2E1208),
     errorContainer = CoralContainer,
-    onErrorContainer = Color(0xFFFFB4AB),
+    onErrorContainer = Color(0xFFFABFA8),
     background = DarkBackground,
     onBackground = DarkTextPrimary,
     surface = DarkSurface,
@@ -35,7 +35,7 @@ private val DarkColors = darkColorScheme(
     surfaceContainerLow = DarkSurface,
     surfaceContainer = DarkSurfaceContainer,
     surfaceContainerHigh = DarkSurfaceElevated,
-    surfaceContainerHighest = Color(0xFF2F3E4E),
+    surfaceContainerHighest = Color(0xFF2C3732),
     outline = DarkOutline,
 )
 
@@ -43,14 +43,14 @@ private val LightColors = lightColorScheme(
     primary = LightEmeraldPrimary,
     onPrimary = Color.White,
     primaryContainer = LightEmeraldContainer,
-    onPrimaryContainer = Color(0xFF003D2D),
-    secondary = Color(0xFF0284C7),
+    onPrimaryContainer = Color(0xFF003B33),
+    secondary = Color(0xFF0F6E9A),
     onSecondary = Color.White,
     tertiary = LightAmberXp,
     onTertiary = Color.White,
     tertiaryContainer = LightAmberContainer,
-    onTertiaryContainer = Color(0xFF4B2E00),
-    error = Color(0xFFDC2626),
+    onTertiaryContainer = Color(0xFF452E00),
+    error = Color(0xFFC4532E),
     onError = Color.White,
     background = LightBackground,
     onBackground = LightTextPrimary,
@@ -66,10 +66,10 @@ private val LightColors = lightColorScheme(
 )
 
 val GuildGainShapes = Shapes(
-    small = RoundedCornerShape(12.dp),
-    medium = RoundedCornerShape(16.dp),
-    large = RoundedCornerShape(20.dp),
-    extraLarge = RoundedCornerShape(24.dp),
+    small = RoundedCornerShape(14.dp),
+    medium = RoundedCornerShape(18.dp),
+    large = RoundedCornerShape(24.dp),
+    extraLarge = RoundedCornerShape(28.dp),
 )
 
 @Composable

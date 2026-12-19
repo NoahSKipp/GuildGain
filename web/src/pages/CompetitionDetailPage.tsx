@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Dumbbell } from 'lucide-react';
+import { ArrowLeft, Plus } from 'lucide-react';
 import type { CompetitionDetail } from '../lib/api';
 import {
   formatMetricValue,
@@ -74,43 +74,42 @@ export const CompetitionDetailPage: React.FC<CompetitionDetailPageProps> = ({
   );
 
   return (
-    <div className="stack" style={{ gap: 18 }}>
+    <div className="stack" style={{ gap: 22 }}>
       <button className="btn btn-ghost btn-sm" style={{ width: 'fit-content' }} onClick={() => navigate('/competitions')}>
-        <ArrowLeft size={14} /> Back to Competitions
+        <ArrowLeft size={14} /> Competitions
       </button>
 
-      <div className="card stack" style={{ gap: 12 }}>
+      <div className="card stack" style={{ gap: 14 }}>
         <div className="row-between">
           <div>
-            <h1 className="page-title" style={{ fontSize: 24 }}>{detail.name}</h1>
+            <span className="eyebrow">{detail.status}</span>
+            <h1 className="page-title" style={{ fontSize: 28 }}>{detail.name}</h1>
             {detail.description && <p className="page-subtitle">{detail.description}</p>}
           </div>
-          <span className="pill pill-xp">{detail.calculatedXpPool} XP Pool</span>
+          <span className="pill pill-xp">{detail.calculatedXpPool} XP pool</span>
         </div>
 
         <div className="row wrap" style={{ gap: 8 }}>
           <span className={`pill ${sportPillClass(detail.sportCategory)}`}>
             {formatSportLabel(detail.sportCategory)}
           </span>
-          <span className="pill" style={{ background: 'var(--surface-elevated)' }}>
+          <span className="pill pill-neutral">
             {formatWinCondition(detail.winCondition)}
           </span>
-          <span className="pill" style={{ background: 'var(--surface-elevated)' }}>
-            {detail.status}
-          </span>
+          {detail.guildName && <span className="pill pill-neutral">{detail.guildName}</span>}
         </div>
 
-        <div className="small" style={{ color: 'var(--amber)', fontWeight: 600 }}>
+        <div className="small muted">
           {detail.payoutBreakdown.rule === 'TOP_HEAVY_75_25'
-            ? `Payout: 1st ${detail.payoutBreakdown.firstPlaceXp} XP (75%) • 2nd ${detail.payoutBreakdown.secondPlaceXp} XP (25%) • 3rd+ 0 XP`
-            : `Payout: Winner-takes-all ${detail.payoutBreakdown.firstPlaceXp} XP (100%)`}
+            ? `Payout split: 1st earns ${detail.payoutBreakdown.firstPlaceXp} XP (75%) · 2nd earns ${detail.payoutBreakdown.secondPlaceXp} XP (25%)`
+            : `Winner takes all: ${detail.payoutBreakdown.firstPlaceXp} XP (100%)`}
         </div>
 
         <div className="row wrap">
           {detail.status !== 'COMPLETED' && detail.status !== 'CANCELLED' && (
             detail.joined ? (
               <button
-                className="btn btn-ghost"
+                className="btn btn-outline"
                 onClick={async () => {
                   await api.leaveCompetition(detail.id);
                   await load();
@@ -128,49 +127,43 @@ export const CompetitionDetailPage: React.FC<CompetitionDetailPageProps> = ({
                   await onGlobalRefresh();
                 }}
               >
-                Join Competition
+                Join competition
               </button>
             )
           )}
           {detail.joined && detail.status === 'ACTIVE' && (
             <button className="btn btn-tonal" onClick={() => setShowLog(true)}>
-              <Dumbbell size={16} />
-              Log Progress
+              <Plus size={16} />
+              Log progress
             </button>
           )}
         </div>
       </div>
 
-      <h2 style={{ margin: 0, fontSize: 20 }}>Leaderboard ({detail.participants.length})</h2>
-      <div className="stack">
-        {detail.participants.map((p) => (
-          <div key={p.userId} className="card card-compact row" style={{ gap: 14 }}>
-            <span
-              className="tnum"
-              style={{
-                fontWeight: 800,
-                fontSize: 18,
-                width: 34,
-                color: p.rank === 1 ? 'var(--amber)' : 'var(--text-secondary)',
-              }}
-            >
-              #{p.rank}
-            </span>
-            <Avatar name={p.displayName} avatarUrl={p.avatarUrl} size={42} />
-            <div className="stack" style={{ flex: 1, gap: 6 }}>
-              <div className="row-between">
-                <span style={{ fontWeight: 700 }}>{p.displayName}</span>
-                {p.xpAwarded > 0 && <span className="pill pill-xp">+{p.xpAwarded} XP</span>}
+      <div className="stack" style={{ gap: 12 }}>
+        <h2 className="section-heading">Standings ({detail.participants.length})</h2>
+        <div className="list-group">
+          {detail.participants.map((p) => (
+            <div key={p.userId} className="list-row" style={{ gap: 16 }}>
+              <span className={`rank-num ${p.rank <= 3 ? `rank-${p.rank}` : ''}`}>
+                {p.rank}
+              </span>
+              <Avatar name={p.displayName} avatarUrl={p.avatarUrl} size={42} />
+              <div className="stack" style={{ flex: 1, gap: 6 }}>
+                <div className="row-between">
+                  <span style={{ fontWeight: 600 }}>{p.displayName}</span>
+                  {p.xpAwarded > 0 && <span className="pill pill-xp">+{p.xpAwarded} XP</span>}
+                </div>
+                <HorizontalComparisonBar
+                  label={`Level ${p.level} · @${p.username}`}
+                  valueText={formatMetricValue(p.currentValue, detail.metricType)}
+                  fraction={p.currentValue / leaderMax}
+                  color={p.rank === 1 ? 'var(--amber)' : 'var(--primary)'}
+                />
               </div>
-              <HorizontalComparisonBar
-                label={`Lvl ${p.level} • @${p.username}`}
-                valueText={formatMetricValue(p.currentValue, detail.metricType)}
-                fraction={p.currentValue / leaderMax}
-                color={p.rank === 1 ? 'var(--amber)' : 'var(--primary)'}
-              />
             </div>
-          </div>
-        ))}
+          ))}
+        </div>
       </div>
 
       {showLog && (

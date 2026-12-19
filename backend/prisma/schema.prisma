@@ -155,6 +155,7 @@ model Guild {
   description String?
   avatarUrl   String?  @map("avatar_url")
   inviteCode  String   @unique @map("invite_code")
+  isPublic    Boolean  @default(true) @map("is_public")
   ownerId     String   @map("owner_id") @db.Uuid
   createdAt   DateTime @default(now()) @map("created_at")
   updatedAt   DateTime @updatedAt @map("updated_at")

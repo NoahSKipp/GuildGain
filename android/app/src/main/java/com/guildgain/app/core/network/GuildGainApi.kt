@@ -10,7 +10,9 @@ import com.guildgain.app.core.network.dto.CompetitionsResponseDto
 import com.guildgain.app.core.network.dto.CreateCompetitionRequestDto
 import com.guildgain.app.core.network.dto.CreateGuildRequestDto
 import com.guildgain.app.core.network.dto.CreateGuildTierRequestDto
+import com.guildgain.app.core.network.dto.DiscoverGuildsResponseDto
 import com.guildgain.app.core.network.dto.FriendRequestDto
+import com.guildgain.app.core.network.dto.UpdateGuildRequestDto
 import com.guildgain.app.core.network.dto.FriendsListResponseDto
 import com.guildgain.app.core.network.dto.GuildDetailDto
 import com.guildgain.app.core.network.dto.GuildFeedResponseDto
@@ -118,6 +120,18 @@ interface GuildGainApi {
 
     @POST("api/v1/guilds")
     suspend fun createGuild(@Body request: CreateGuildRequestDto): GuildSummaryDto
+
+    @GET("api/v1/guilds/discover")
+    suspend fun discoverGuilds(@Query("q") query: String? = null): DiscoverGuildsResponseDto
+
+    @POST("api/v1/guilds/{guildId}/join-public")
+    suspend fun joinPublicGuild(@Path("guildId") guildId: String): JoinGuildResponseDto
+
+    @PATCH("api/v1/guilds/{guildId}")
+    suspend fun updateGuild(
+        @Path("guildId") guildId: String,
+        @Body request: UpdateGuildRequestDto,
+    )
 
     @POST("api/v1/guilds/join")
     suspend fun joinGuild(@Body request: JoinGuildRequestDto): JoinGuildResponseDto

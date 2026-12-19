@@ -118,6 +118,11 @@ fun GuildsScreen(
                 Tab(
                     selected = selectedTab == 1,
                     onClick = { selectedTab = 1 },
+                    text = { Text("Discover") },
+                )
+                Tab(
+                    selected = selectedTab == 2,
+                    onClick = { selectedTab = 2 },
                     text = {
                         val pending = friends.incoming.size
                         Text(if (pending > 0) "Friends (${friends.accepted.size}) · $pending new" else "Friends (${friends.accepted.size})")
@@ -185,6 +190,8 @@ fun GuildsScreen(
                         }
                     }
                 }
+            } else if (selectedTab == 1) {
+                GuildDiscoverTab(viewModel = viewModel, onOpenGuild = onOpenGuild)
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
@@ -342,10 +349,8 @@ fun GuildsScreen(
         CreateGuildDialog(
             isSubmitting = isSubmitting,
             onDismiss = { if (!isSubmitting) showCreateDialog = false },
-            onCreate = { name, desc, uri ->
-                viewModel.createGuild(name, desc, uri) {
-                    showCreateDialog = false
-                }
+            onCreate = { name, desc, uri, isPublic ->
+                viewModel.createGuild(name, desc, uri, onCreated = { showCreateDialog = false }, isPublic = isPublic)
             },
         )
     }
@@ -367,15 +372,27 @@ fun GuildsScreen(
 private fun CreateGuildDialog(
     isSubmitting: Boolean,
     onDismiss: () -> Unit,
-    onCreate: (String, String?, Uri?) -> Unit,
+    onCreate: (String, String?, Uri?, Boolean) -> Unit,
 ) {
+    var isPrivate by remember { mutableStateOf(false) }
     var name by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
     var selectedImage by remember { mutableStateOf<Uri?>(null) }
+    var cropSource by remember { mutableStateOf<Uri?>(null) }
+    cropSource?.let { source ->
+        com.guildgain.app.ui.components.ImageCropDialog(
+            uri = source,
+            onCancel = { cropSource = null },
+            onCropped = { cropped ->
+                cropSource = null
+                selectedImage = cropped
+            },
+        )
+    }
 
     val picker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia(),
-    ) { uri -> selectedImage = uri }
+    ) { uri -> if (uri != null) cropSource = uri }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -403,11 +420,30 @@ private fun CreateGuildDialog(
                 ) {
                     Text(if (selectedImage != null) "Avatar selected ✓" else "Pick Avatar Photo")
                 }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Private guild", style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            if (isPrivate) "Only people with the invite code can join" else "Anyone can find and join it",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    androidx.compose.material3.Switch(
+                        checked = isPrivate,
+                        onCheckedChange = { isPrivate = it },
+                        enabled = !isSubmitting,
+                    )
+                }
             }
         },
         confirmButton = {
             Button(
-                onClick = { onCreate(name, description, selectedImage) },
+                onClick = { onCreate(name, description, selectedImage, !isPrivate) },
                 enabled = !isSubmitting && name.trim().length >= 2,
             ) {
                 Text(if (isSubmitting) "Creating..." else "Create")

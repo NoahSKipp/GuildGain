@@ -101,10 +101,22 @@ fun ProfileScreen(
         consistencyCells.count { it.state == PunchDotState.CLEARED || it.state == PunchDotState.TODAY_ACTIVE }
     }
 
+    var cropSourceUri by remember { mutableStateOf<android.net.Uri?>(null) }
+    cropSourceUri?.let { source ->
+        com.guildgain.app.ui.components.ImageCropDialog(
+            uri = source,
+            onCancel = { cropSourceUri = null },
+            onCropped = { cropped ->
+                cropSourceUri = null
+                viewModel.uploadAvatar(cropped)
+            },
+        )
+    }
+
     val avatarPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia(),
     ) { uri ->
-        uri?.let { viewModel.uploadAvatar(it) }
+        uri?.let { cropSourceUri = it }
     }
 
     TransientSnackbarEffect(

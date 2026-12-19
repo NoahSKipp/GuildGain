@@ -215,6 +215,25 @@ fun GuildDetailScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = if (g.isPublic) "Public · anyone can join" else "Private · invite code only",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                            if (isOwner || myPerms.contains("EDIT_GUILD")) {
+                                androidx.compose.material3.Switch(
+                                    checked = !g.isPublic,
+                                    onCheckedChange = { priv -> viewModel.setGuildPublic(g.id, !priv) },
+                                    modifier = Modifier.padding(start = 4.dp),
+                                )
+                                Text("Private", style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
                         if (canInvite && g.inviteCode.isNotBlank()) {
                             Text(
                                 "Invite: ${g.inviteCode} · ${g.myTierName ?: g.myRole}",

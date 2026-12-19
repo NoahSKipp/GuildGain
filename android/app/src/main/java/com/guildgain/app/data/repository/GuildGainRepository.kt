@@ -31,6 +31,7 @@ import com.guildgain.app.core.network.dto.CreateCompetitionRequestDto
 import com.guildgain.app.core.network.dto.CreateGuildRequestDto
 import com.guildgain.app.core.network.dto.CreateGuildTierRequestDto
 import com.guildgain.app.core.network.dto.FriendRequestDto
+import com.guildgain.app.core.network.dto.UpdateGuildRequestDto
 import com.guildgain.app.core.network.dto.FriendsListResponseDto
 import com.guildgain.app.core.network.dto.GuildDetailDto
 import com.guildgain.app.core.network.dto.GuildEventDto
@@ -350,15 +351,35 @@ class GuildGainRepository @Inject constructor(
         list
     }
 
-    suspend fun createGuild(name: String, description: String?, avatarUri: Uri?): Result<GuildSummaryDto> = runCatching {
+    suspend fun createGuild(
+        name: String,
+        description: String?,
+        avatarUri: Uri?,
+        isPublic: Boolean = true,
+    ): Result<GuildSummaryDto> = runCatching {
         val cleanName = name.trim()
         val cleanDescription = description?.trim()?.ifBlank { null }
-        val created = api.createGuild(CreateGuildRequestDto(cleanName, cleanDescription))
+        val created = api.createGuild(CreateGuildRequestDto(cleanName, cleanDescription, isPublic))
         if (avatarUri != null) {
             uriToMultipart(avatarUri)?.let { api.uploadGuildAvatar(created.id, it) }
         }
         refreshGuilds()
         created
+    }
+
+    suspend fun discoverGuilds(query: String?): Result<List<com.guildgain.app.core.network.dto.DiscoverGuildDto>> =
+        runCatching { api.discoverGuilds(query?.trim()?.ifBlank { null }).guilds }
+
+    suspend fun joinPublicGuild(guildId: String): Result<String> = runCatching {
+        val res = api.joinPublicGuild(guildId)
+        refreshGuilds()
+        res.guildId
+    }
+
+    suspend fun setGuildPublic(guildId: String, isPublic: Boolean): Result<Unit> = runCatching {
+        api.updateGuild(guildId, UpdateGuildRequestDto(isPublic = isPublic))
+        refreshGuilds()
+        Unit
     }
 
     suspend fun joinGuild(inviteCode: String): Result<String> = runCatching {

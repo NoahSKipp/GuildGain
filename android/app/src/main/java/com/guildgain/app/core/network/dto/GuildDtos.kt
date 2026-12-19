@@ -53,6 +53,7 @@ data class GuildSummaryDto(
     val name: String,
     val description: String? = null,
     val avatarUrl: String? = null,
+    val isPublic: Boolean = true,
     val inviteCode: String = "",
     val inviteLink: String = "",
     val webInviteLink: String? = null,
@@ -77,6 +78,27 @@ data class GuildsResponseDto(
 data class CreateGuildRequestDto(
     val name: String,
     val description: String? = null,
+    val isPublic: Boolean = true,
+)
+
+@Serializable
+data class UpdateGuildRequestDto(
+    val isPublic: Boolean? = null,
+)
+
+@Serializable
+data class DiscoverGuildDto(
+    val id: String,
+    val name: String,
+    val description: String? = null,
+    val avatarUrl: String? = null,
+    val memberCount: Int = 0,
+    val activeCompetitionsCount: Int = 0,
+)
+
+@Serializable
+data class DiscoverGuildsResponseDto(
+    val guilds: List<DiscoverGuildDto> = emptyList(),
 )
 
 @Serializable
@@ -115,6 +137,7 @@ data class GuildDetailDto(
     val name: String,
     val description: String? = null,
     val avatarUrl: String? = null,
+    val isPublic: Boolean = true,
     val inviteCode: String = "",
     val inviteLink: String = "",
     val webInviteLink: String? = null,

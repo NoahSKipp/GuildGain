@@ -64,12 +64,13 @@ class GuildsViewModel @Inject constructor(
         description: String?,
         avatarUri: Uri?,
         onCreated: ((String) -> Unit)? = null,
+        isPublic: Boolean = true,
     ) {
         if (_isSubmitting.value) return
         viewModelScope.launch {
             _isSubmitting.value = true
             try {
-                repository.createGuild(name.trim(), description?.trim()?.ifBlank { null }, avatarUri)
+                repository.createGuild(name.trim(), description?.trim()?.ifBlank { null }, avatarUri, isPublic)
                     .onSuccess {
                         _message.value = "Created ${it.name}!"
                         refreshAll()
@@ -107,6 +108,42 @@ class GuildsViewModel @Inject constructor(
         }
         viewModelScope.launch {
             repository.searchUsers(query.trim()).onSuccess { _searchResults.value = it }
+        }
+    }
+
+    // ---- Discover public guilds ----
+    private val _discover = MutableStateFlow<List<com.guildgain.app.core.network.dto.DiscoverGuildDto>>(emptyList())
+    val discover: StateFlow<List<com.guildgain.app.core.network.dto.DiscoverGuildDto>> = _discover.asStateFlow()
+
+    fun loadDiscover(query: String? = null) {
+        viewModelScope.launch {
+            repository.discoverGuilds(query)
+                .onSuccess { _discover.value = it }
+                .onFailure { _message.value = it.toUserErrorMessage("Unable to load public guilds") }
+        }
+    }
+
+    fun joinPublicGuild(guildId: String, onJoined: (String) -> Unit) {
+        viewModelScope.launch {
+            repository.joinPublicGuild(guildId)
+                .onSuccess {
+                    _message.value = "Joined guild!"
+                    loadDiscover()
+                    refreshAll()
+                    onJoined(it)
+                }
+                .onFailure { _message.value = it.toUserErrorMessage("Unable to join guild") }
+        }
+    }
+
+    fun setGuildPublic(guildId: String, isPublic: Boolean) {
+        viewModelScope.launch {
+            repository.setGuildPublic(guildId, isPublic)
+                .onSuccess {
+                    _message.value = if (isPublic) "Guild is now open to everyone" else "Guild is now invite-only"
+                    loadGuildDetail(guildId)
+                }
+                .onFailure { _message.value = it.toUserErrorMessage("Unable to update guild") }
         }
     }
 

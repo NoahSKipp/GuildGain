@@ -38,11 +38,17 @@ const hexColorSchema = z
 const createGuildSchema = z.object({
   name: z.string().trim().min(2).max(64),
   description: blankOrNullToNull(z.string().trim().max(280)),
+  isPublic: nullToUndefined(z.boolean().optional()),
 });
 
 const updateGuildSchema = z.object({
   name: nullToUndefined(z.string().trim().min(2).max(64).optional()),
   description: blankOrNullToNull(z.string().trim().max(280)),
+  isPublic: nullToUndefined(z.boolean().optional()),
+});
+
+const discoverQuerySchema = z.object({
+  q: z.string().trim().max(64).optional(),
 });
 
 const joinGuildSchema = z.object({
@@ -138,6 +144,40 @@ export const guildRoutes: FastifyPluginAsync<GuildRoutesOptions> = async (fastif
     };
   }
 
+  async function addMemberToGuild(
+    guild: { id: string; name: string },
+    user: { id: string; displayName: string },
+  ): Promise<{ role: string; alreadyMember: boolean }> {
+    const existing = await opts.prisma.guildMember.findUnique({
+      where: { guildId_userId: { guildId: guild.id, userId: user.id } },
+    });
+    if (existing) return { role: existing.role, alreadyMember: true };
+
+    const tiers = await ensureDefaultGuildTiers(opts.prisma, guild.id);
+    const defaultTier = tiers.find((t) => t.isDefault) ?? tiers[tiers.length - 1] ?? null;
+
+    await opts.prisma.$transaction([
+      opts.prisma.guildMember.create({
+        data: {
+          guildId: guild.id,
+          userId: user.id,
+          role: 'MEMBER',
+          tierId: defaultTier?.id ?? null,
+        },
+      }),
+      opts.prisma.guildEvent.create({
+        data: {
+          guildId: guild.id,
+          actorUserId: user.id,
+          eventType: 'MEMBER_JOINED',
+          summary: `${user.displayName} joined the guild.`,
+        },
+      }),
+    ]);
+    await invalidateGuildLeaderboardCache(opts.redis, guild.id);
+    return { role: 'MEMBER', alreadyMember: false };
+  }
+
   fastify.get('/api/v1/guilds', async (request) => {
     const memberships = await opts.prisma.guildMember.findMany({
       where: { userId: request.user.id },
@@ -171,6 +211,7 @@ export const guildRoutes: FastifyPluginAsync<GuildRoutesOptions> = async (fastif
           name: m.guild.name,
           description: m.guild.description,
           avatarUrl: m.guild.avatarUrl,
+          isPublic: m.guild.isPublic,
           ...formatInviteFields(m.guild.inviteCode, canInvite),
           ownerId: m.guild.ownerId,
           myRole: m.role,
@@ -212,6 +253,7 @@ export const guildRoutes: FastifyPluginAsync<GuildRoutesOptions> = async (fastif
         data: {
           name: parsed.data.name,
           description: parsed.data.description ?? null,
+          isPublic: parsed.data.isPublic ?? true,
           inviteCode,
           ownerId: request.user.id,
         },
@@ -251,6 +293,7 @@ export const guildRoutes: FastifyPluginAsync<GuildRoutesOptions> = async (fastif
       name: guild.name,
       description: guild.description,
       avatarUrl: guild.avatarUrl,
+      isPublic: guild.isPublic,
       ...formatInviteFields(guild.inviteCode, true),
       ownerId: guild.ownerId,
       myRole: 'OWNER',
@@ -277,39 +320,68 @@ export const guildRoutes: FastifyPluginAsync<GuildRoutesOptions> = async (fastif
       return reply.code(404).send({ error: 'Not Found', message: 'Invalid invite code' });
     }
 
-    const existing = await opts.prisma.guildMember.findUnique({
-      where: { guildId_userId: { guildId: guild.id, userId: request.user.id } },
-    });
-    if (!existing) {
-      const tiers = await ensureDefaultGuildTiers(opts.prisma, guild.id);
-      const defaultTier = tiers.find((t) => t.isDefault) ?? tiers[tiers.length - 1] ?? null;
-
-      await opts.prisma.$transaction([
-        opts.prisma.guildMember.create({
-          data: {
-            guildId: guild.id,
-            userId: request.user.id,
-            role: 'MEMBER',
-            tierId: defaultTier?.id ?? null,
-          },
-        }),
-        opts.prisma.guildEvent.create({
-          data: {
-            guildId: guild.id,
-            actorUserId: request.user.id,
-            eventType: 'MEMBER_JOINED',
-            summary: `${request.user.displayName} joined the guild.`,
-          },
-        }),
-      ]);
-      await invalidateGuildLeaderboardCache(opts.redis, guild.id);
-    }
-
+    const result = await addMemberToGuild(guild, request.user);
     return {
       guildId: guild.id,
       name: guild.name,
-      role: existing?.role ?? 'MEMBER',
-      alreadyMember: Boolean(existing),
+      role: result.role,
+      alreadyMember: result.alreadyMember,
+    };
+  });
+
+  fastify.get('/api/v1/guilds/discover', async (request, reply) => {
+    const parsed = discoverQuerySchema.safeParse(request.query);
+    if (!parsed.success) return reply.code(400).send({ error: 'Invalid query' });
+    const q = parsed.data.q?.trim();
+
+    const guilds = await opts.prisma.guild.findMany({
+      where: {
+        isPublic: true,
+        members: { none: { userId: request.user.id } },
+        ...(q ? { name: { contains: q, mode: 'insensitive' as const } } : {}),
+      },
+      include: {
+        _count: {
+          select: { members: true, competitions: { where: { status: 'ACTIVE' } } },
+        },
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 50,
+    });
+
+    return {
+      guilds: guilds
+        .sort((a, b) => b._count.members - a._count.members)
+        .map((g) => ({
+          id: g.id,
+          name: g.name,
+          description: g.description,
+          avatarUrl: g.avatarUrl,
+          memberCount: g._count.members,
+          activeCompetitionsCount: g._count.competitions,
+        })),
+    };
+  });
+
+  fastify.post('/api/v1/guilds/:guildId/join-public', async (request, reply) => {
+    const parsed = guildIdParamSchema.safeParse(request.params);
+    if (!parsed.success) return reply.code(400).send({ error: 'Invalid guildId' });
+
+    const guild = await opts.prisma.guild.findUnique({ where: { id: parsed.data.guildId } });
+    if (!guild) return reply.code(404).send({ error: 'Not Found' });
+    if (!guild.isPublic) {
+      return reply.code(403).send({
+        error: 'Forbidden',
+        message: 'This guild is private. Ask a member for an invite code.',
+      });
+    }
+
+    const result = await addMemberToGuild(guild, request.user);
+    return {
+      guildId: guild.id,
+      name: guild.name,
+      role: result.role,
+      alreadyMember: result.alreadyMember,
     };
   });
 
@@ -370,6 +442,7 @@ export const guildRoutes: FastifyPluginAsync<GuildRoutesOptions> = async (fastif
       name: guild.name,
       description: guild.description,
       avatarUrl: guild.avatarUrl,
+      isPublic: guild.isPublic,
       ...formatInviteFields(guild.inviteCode, canInvite),
       ownerId: guild.ownerId,
       myRole: access.member.role,
@@ -468,6 +541,7 @@ export const guildRoutes: FastifyPluginAsync<GuildRoutesOptions> = async (fastif
       data: {
         ...(bodyParsed.data.name !== undefined ? { name: bodyParsed.data.name } : {}),
         ...(bodyParsed.data.description !== undefined ? { description: bodyParsed.data.description } : {}),
+        ...(bodyParsed.data.isPublic !== undefined ? { isPublic: bodyParsed.data.isPublic } : {}),
       },
     });
 
@@ -476,6 +550,7 @@ export const guildRoutes: FastifyPluginAsync<GuildRoutesOptions> = async (fastif
       name: updated.name,
       description: updated.description,
       avatarUrl: updated.avatarUrl,
+      isPublic: updated.isPublic,
     };
   });
 

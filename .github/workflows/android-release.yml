@@ -38,9 +38,22 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x android/gradlew
 
+      - name: Prepare stable signing key
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/guildgain.jks"
+            echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/guildgain.jks" >> "$GITHUB_ENV"
+            echo "Using stable signing key."
+          else
+            echo "::warning::ANDROID_KEYSTORE_BASE64 secret not set - APK is signed with a throwaway debug key and cannot update over a previous release."
+          fi
+
       - name: Run unit tests and assemble APK
         working-directory: android
         env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           APP_VERSION_NAME: ${{ inputs.tag }}
           GIT_COMMIT_SHA: ${{ github.sha }}
         run: |
@@ -75,7 +88,7 @@ jobs:
           2. On the Sign-In screen, enter your GuildGain web server URL — authentication endpoints are discovered automatically.
           3. Future updates can be installed directly from **Profile → Settings → App updates**.
 
-          > **Note:** Built with GitHub Actions from \`main\` and signed with the standard Android debug key (APK Signature Scheme v2) for sideloading on personal/homelab devices.
+          > **Note:** Built with GitHub Actions from \`main\` and signed with the project's stable key (APK Signature Scheme v2) for sideloading, so releases install over each other on personal/homelab devices.
           EOF
 
       - name: Upload APK to GitHub Release

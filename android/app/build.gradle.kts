@@ -73,8 +73,27 @@ android {
         manifestPlaceholders["deepLinkHost"] = deepLinkHost
     }
 
+    // Stable signing key (CI secret). Without one, every CI run generates a fresh debug key, so
+    // Android refuses to install a new APK over an older one ("App not installed").
+    val ciKeystorePath = System.getenv("ANDROID_KEYSTORE_PATH")?.takeIf { it.isNotBlank() }
+    if (ciKeystorePath != null && file(ciKeystorePath).exists()) {
+        signingConfigs {
+            create("stable") {
+                storeFile = file(ciKeystorePath)
+                storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("ANDROID_KEY_ALIAS")?.takeIf { it.isNotBlank() } ?: "guildgain"
+                keyPassword = System.getenv("ANDROID_KEY_PASSWORD")?.takeIf { it.isNotBlank() }
+                    ?: System.getenv("ANDROID_KEYSTORE_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
+        debug {
+            signingConfigs.findByName("stable")?.let { signingConfig = it }
+        }
         release {
+            signingConfigs.findByName("stable")?.let { signingConfig = it }
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),

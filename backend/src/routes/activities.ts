@@ -46,6 +46,10 @@ const meActivitiesQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(200).default(50),
 });
 
+function isAggregateId(id: string): boolean {
+  return id.startsWith('hc:agg:') || id.startsWith('hc:day:');
+}
+
 export const activityRoutes: FastifyPluginAsync<ActivityRoutesOptions> = async (fastify, opts) => {
   fastify.addHook('preHandler', fastify.authenticate);
 
@@ -75,7 +79,7 @@ export const activityRoutes: FastifyPluginAsync<ActivityRoutesOptions> = async (
 
       if (existing) {
         // Hourly aggregate buckets grow as more records arrive within the hour: update in place.
-        if (item.externalRecordId.startsWith('hc:agg:') && existing.value !== item.value) {
+        if (isAggregateId(item.externalRecordId) && existing.value !== item.value) {
           await opts.prisma.activityLog.update({
             where: { id: existing.id },
             data: {
@@ -91,6 +95,28 @@ export const activityRoutes: FastifyPluginAsync<ActivityRoutesOptions> = async (
           skippedDuplicates++;
         }
         continue;
+      }
+
+      // A daily Health Connect total replaces the old one-row-per-record entries for that day
+      // (same source of truth, so keeping both would double count). User-approved.
+      if (item.externalRecordId.startsWith('hc:day:')) {
+        const meta = (item.metadata ?? {}) as Record<string, unknown>;
+        const dayStart = typeof meta.dayStart === 'string' ? new Date(meta.dayStart) : null;
+        const dayEnd = typeof meta.dayEnd === 'string' ? new Date(meta.dayEnd) : null;
+        if (dayStart && dayEnd && !Number.isNaN(dayStart.getTime()) && !Number.isNaN(dayEnd.getTime())) {
+          await opts.prisma.activityLog.deleteMany({
+            where: {
+              userId,
+              source: 'HEALTH_CONNECT',
+              metricType: item.metricType,
+              recordedAt: { gte: dayStart, lt: dayEnd },
+              NOT: [
+                { externalRecordId: { startsWith: 'hc:day:' } },
+                { externalRecordId: { startsWith: 'hc:agg:' } },
+              ],
+            },
+          });
+        }
       }
 
       try {

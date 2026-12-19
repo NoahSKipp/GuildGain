@@ -23,6 +23,7 @@ import { competitionRoutes } from './routes/competitions.js';
 import { friendRoutes } from './routes/friends.js';
 import { guildRoutes } from './routes/guilds.js';
 import { healthRoutes } from './routes/health.js';
+import { socialRoutes } from './routes/social.js';
 import { templateRoutes } from './routes/templates.js';
 import { userRoutes } from './routes/users.js';
 import { webAuthRoutes } from './routes/web-auth.js';
@@ -153,6 +154,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
       : undefined,
   });
   await app.register(activityRoutes, { prisma, redis });
+  await app.register(socialRoutes, { prisma, env });
 
   const webDistDir = await resolveWebDistDir(env.WEB_DIST_DIR);
   if (webDistDir) {

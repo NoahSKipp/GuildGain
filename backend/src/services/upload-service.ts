@@ -43,6 +43,15 @@ export async function saveAvatarUpload(
   uploadDir: string,
   maxSizeMb: number,
 ): Promise<string> {
+  return saveImageUpload(file, uploadDir, maxSizeMb, 'avatars');
+}
+
+export async function saveImageUpload(
+  file: MultipartFile,
+  uploadDir: string,
+  maxSizeMb: number,
+  folder: 'avatars' | 'photos',
+): Promise<string> {
   const maxBytes = Math.round(maxSizeMb * 1024 * 1024);
   const buffer = await file.toBuffer();
 
@@ -50,7 +59,7 @@ export async function saveAvatarUpload(
     throw new Error('Uploaded file is empty');
   }
   if (buffer.length > maxBytes) {
-    throw new Error(`Avatar exceeds maximum size of ${maxSizeMb} MB`);
+    throw new Error(`Image exceeds maximum size of ${maxSizeMb} MB`);
   }
 
   const ext = detectImageType(buffer);
@@ -58,12 +67,12 @@ export async function saveAvatarUpload(
     throw new Error('Only PNG, JPEG, and WebP images are allowed');
   }
 
-  const avatarsDir = path.join(uploadDir, 'avatars');
+  const avatarsDir = path.join(uploadDir, folder);
   await fs.mkdir(avatarsDir, { recursive: true });
 
   const filename = `${crypto.randomUUID()}.${ext}`;
   const fullPath = path.join(avatarsDir, filename);
   await fs.writeFile(fullPath, buffer);
 
-  return `/uploads/avatars/${filename}`;
+  return `/uploads/${folder}/${filename}`;
 }

@@ -29,6 +29,8 @@ describe('User Preferences Service', () => {
       dailyStepsGoal: 12000,
       dailyActiveMinutesGoal: 45,
       defaultLeaderboardScope: 'monthly',
+      showGuildBoard: true,
+      shareProgressPhotos: true,
     });
   });
 
@@ -39,6 +41,8 @@ describe('User Preferences Service', () => {
       dailyStepsGoal: 8500,
       dailyActiveMinutesGoal: 60,
       defaultLeaderboardScope: 'streaks',
+      showGuildBoard: true,
+      shareProgressPhotos: true,
     };
 
     expect(mergeUserPreferences(existing, { weekStartsOn: 'SUNDAY' })).toEqual({
@@ -47,6 +51,8 @@ describe('User Preferences Service', () => {
       dailyStepsGoal: 8500,
       dailyActiveMinutesGoal: 60,
       defaultLeaderboardScope: 'streaks',
+      showGuildBoard: true,
+      shareProgressPhotos: true,
     });
   });
 

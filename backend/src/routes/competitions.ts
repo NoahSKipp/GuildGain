@@ -1,5 +1,7 @@
 import {
   CompetitionStatus,
+  ProgressPhotoPolicy,
+  StakeType,
   MetricType,
   Prisma,
   SportCategory,
@@ -29,6 +31,8 @@ import {
   parseRulesConfig,
   previewCompetitionSchedule,
 } from '../services/rules-engine.js';
+import { computeMoneySettlement } from '../services/stakes.js';
+import { getPhotoStatus } from '../services/photo-policy.js';
 import {
   calculateXpPool,
   compareParticipantsForCondition,
@@ -60,7 +64,17 @@ const createCompetitionSchema = z.object({
   durationHours: nullToUndefined(z.number().int().min(1).max(24 * 366).optional()),
   invitedUserIds: nullToUndefined(z.array(z.string().uuid()).max(50).optional()),
   saveAsTemplate: nullToUndefined(z.boolean().default(false)),
+  photoPolicy: nullToUndefined(z.nativeEnum(ProgressPhotoPolicy).default('NONE')),
+  stakeType: nullToUndefined(z.nativeEnum(StakeType).default('XP_ONLY')),
+  prizeText: blankOrNullToNull(z.string().trim().max(200)),
+  penaltyText: blankOrNullToNull(z.string().trim().max(200)),
+  stakeAmount: z.number().positive().max(100000).nullable().optional(),
+  stakeCurrency: blankOrNullToNull(z.string().trim().min(1).max(8)),
 });
+
+const joinBodySchema = z
+  .object({ acceptStake: nullToUndefined(z.boolean().optional()) })
+  .nullish();
 
 const previewXpSchema = z.object({
   sportCategory: z.nativeEnum(SportCategory),
@@ -163,6 +177,12 @@ export const competitionRoutes: FastifyPluginAsync<CompetitionRoutesOptions> = a
           endTime: c.endTime.toISOString(),
           status: c.status,
           calculatedXpPool: c.calculatedXpPool,
+          photoPolicy: c.photoPolicy,
+          stakeType: c.stakeType,
+          prizeText: c.prizeText,
+          penaltyText: c.penaltyText,
+          stakeAmount: c.stakeAmount,
+          stakeCurrency: c.stakeCurrency,
           winnerUserId: c.winnerUserId,
           participantCount: c.participants.length,
           joined: Boolean(myEntry),
@@ -197,6 +217,20 @@ export const competitionRoutes: FastifyPluginAsync<CompetitionRoutesOptions> = a
 
     if (endTime <= startTime) {
       return reply.code(400).send({ error: 'Validation Error', message: 'endTime must be after startTime' });
+    }
+
+    const stakeType = data.stakeType ?? 'XP_ONLY';
+    if (stakeType === 'MONEY' && (!data.stakeAmount || data.stakeAmount <= 0)) {
+      return reply.code(400).send({
+        error: 'Validation Error',
+        message: 'Money challenges need a stakeAmount greater than zero.',
+      });
+    }
+    if (stakeType === 'CUSTOM' && !data.prizeText && !data.penaltyText) {
+      return reply.code(400).send({
+        error: 'Validation Error',
+        message: 'Custom challenges need a prize and/or a penalty.',
+      });
     }
 
     const rulesConfig = data.rulesConfig ?? null;
@@ -325,6 +359,12 @@ export const competitionRoutes: FastifyPluginAsync<CompetitionRoutesOptions> = a
           endTime,
           status: initialStatus,
           calculatedXpPool: estPool.poolXp,
+          photoPolicy: data.photoPolicy ?? 'NONE',
+          stakeType,
+          prizeText: stakeType === 'XP_ONLY' ? null : (data.prizeText ?? null),
+          penaltyText: stakeType === 'XP_ONLY' ? null : (data.penaltyText ?? null),
+          stakeAmount: stakeType === 'MONEY' ? (data.stakeAmount ?? null) : null,
+          stakeCurrency: stakeType === 'MONEY' ? (data.stakeCurrency ?? 'EUR') : null,
         },
       });
 
@@ -338,6 +378,7 @@ export const competitionRoutes: FastifyPluginAsync<CompetitionRoutesOptions> = a
           data: {
             competitionId: competition.id,
             userId: u.id,
+            stakeAcceptedAt: u.id === request.user.id && stakeType !== 'XP_ONLY' ? now : null,
           },
         });
       }
@@ -382,6 +423,12 @@ export const competitionRoutes: FastifyPluginAsync<CompetitionRoutesOptions> = a
       endTime: created.competition.endTime.toISOString(),
       status: created.competition.status,
       calculatedXpPool: created.competition.calculatedXpPool,
+      photoPolicy: created.competition.photoPolicy,
+      stakeType: created.competition.stakeType,
+      prizeText: created.competition.prizeText,
+      penaltyText: created.competition.penaltyText,
+      stakeAmount: created.competition.stakeAmount,
+      stakeCurrency: created.competition.stakeCurrency,
       participantCount: created.participantCount,
       joined: true,
     });
@@ -495,6 +542,7 @@ export const competitionRoutes: FastifyPluginAsync<CompetitionRoutesOptions> = a
       xpAwarded: p.xpAwarded,
       goalCompletedAt: p.goalCompletedAt?.toISOString() ?? null,
       joinedAt: p.joinedAt.toISOString(),
+      stakeAccepted: Boolean(p.stakeAcceptedAt),
     }));
 
     const analytics = computeCompetitionAnalytics({
@@ -525,7 +573,38 @@ export const competitionRoutes: FastifyPluginAsync<CompetitionRoutesOptions> = a
       canManage = Boolean(access && hasGuildPermission(access.resolved, 'MANAGE_COMPETITIONS'));
     }
 
+    const me = competition.participants.find((p) => p.userId === request.user.id);
+    const photoStatus = isParticipant
+      ? await getPhotoStatus(opts.prisma, competition, request.user.id)
+      : null;
+    const pendingSuggestionCount =
+      competition.creatorId === request.user.id
+        ? await opts.prisma.stakeSuggestion.count({
+            where: { competitionId: competition.id, status: 'PENDING' },
+          })
+        : 0;
+    const settlement =
+      competition.status === 'COMPLETED'
+        ? computeMoneySettlement({
+            stakeType: competition.stakeType,
+            stakeAmount: competition.stakeAmount,
+            stakeCurrency: competition.stakeCurrency,
+            winnerUserId: competition.winnerUserId,
+            participants: competition.participants,
+          })
+        : [];
+
     return {
+      photoPolicy: competition.photoPolicy,
+      photoStatus,
+      stakeType: competition.stakeType,
+      prizeText: competition.prizeText,
+      penaltyText: competition.penaltyText,
+      stakeAmount: competition.stakeAmount,
+      stakeCurrency: competition.stakeCurrency,
+      myStakeAccepted: Boolean(me?.stakeAcceptedAt),
+      pendingSuggestionCount,
+      settlement,
       id: competition.id,
       templateId: competition.templateId,
       guildId: competition.guildId,
@@ -566,12 +645,24 @@ export const competitionRoutes: FastifyPluginAsync<CompetitionRoutesOptions> = a
     const parsed = competitionParamSchema.safeParse(request.params);
     if (!parsed.success) return reply.code(400).send({ error: 'Invalid competitionId' });
 
+    const joinBody = joinBodySchema.safeParse(request.body);
+    const acceptStake = joinBody.success ? Boolean(joinBody.data?.acceptStake) : false;
+
     const competition = await opts.prisma.competition.findUnique({
       where: { id: parsed.data.competitionId },
     });
     if (!competition) return reply.code(404).send({ error: 'Not Found' });
     if (competition.status === 'COMPLETED' || competition.status === 'CANCELLED') {
       return reply.code(400).send({ error: 'Bad Request', message: 'Competition is no longer open' });
+    }
+    if (competition.stakeType !== 'XP_ONLY' && !acceptStake) {
+      return reply.code(400).send({
+        error: 'Stake Not Accepted',
+        message:
+          competition.stakeType === 'MONEY'
+            ? `Joining means agreeing to pay ${competition.stakeAmount} ${competition.stakeCurrency ?? 'EUR'} to the winner if you lose (settled outside the app). Send acceptStake: true to confirm.`
+            : 'This challenge has a prize and penalty. Send acceptStake: true to confirm you agree.',
+      });
     }
     if (competition.guildId) {
       const member = await opts.prisma.guildMember.findUnique({
@@ -592,8 +683,9 @@ export const competitionRoutes: FastifyPluginAsync<CompetitionRoutesOptions> = a
       create: {
         competitionId: competition.id,
         userId: request.user.id,
+        stakeAcceptedAt: competition.stakeType !== 'XP_ONLY' ? new Date() : null,
       },
-      update: {},
+      update: competition.stakeType !== 'XP_ONLY' ? { stakeAcceptedAt: new Date() } : {},
     });
 
     const participantCount = await opts.prisma.competitionParticipant.count({

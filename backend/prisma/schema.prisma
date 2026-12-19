@@ -64,6 +64,30 @@ enum CompetitionStatus {
   CANCELLED
 }
 
+enum ProgressPhotoPolicy {
+  NONE
+  EVERY_LOG
+  WEEKLY
+  MONTHLY
+}
+
+enum StakeType {
+  XP_ONLY
+  CUSTOM
+  MONEY
+}
+
+enum SuggestionKind {
+  PENALTY
+  PRIZE
+}
+
+enum SuggestionStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+}
+
 enum ActivitySource {
   HEALTH_CONNECT
   MANUAL
@@ -89,34 +113,38 @@ model ServerSettings {
 }
 
 model User {
-  id                 String    @id @default(uuid()) @db.Uuid
-  authentikSub       String?   @unique @map("authentik_sub")
-  username           String    @unique
-  displayName        String    @map("display_name")
-  email              String?
-  avatarUrl          String?   @map("avatar_url")
-  isAdmin            Boolean   @default(false) @map("is_admin")
-  passwordHash       String?   @map("password_hash")
-  totalXp            Int       @default(0) @map("total_xp")
-  level              Int       @default(1)
-  currentStreak      Int       @default(0) @map("current_streak")
-  longestStreak      Int       @default(0) @map("longest_streak")
-  lastActivityDate   DateTime? @map("last_activity_date")
-  preferences        Json?     @map("preferences")
-  createdAt          DateTime  @default(now()) @map("created_at")
-  updatedAt          DateTime  @updatedAt @map("updated_at")
+  id               String    @id @default(uuid()) @db.Uuid
+  authentikSub     String?   @unique @map("authentik_sub")
+  username         String    @unique
+  displayName      String    @map("display_name")
+  email            String?
+  avatarUrl        String?   @map("avatar_url")
+  isAdmin          Boolean   @default(false) @map("is_admin")
+  passwordHash     String?   @map("password_hash")
+  totalXp          Int       @default(0) @map("total_xp")
+  level            Int       @default(1)
+  currentStreak    Int       @default(0) @map("current_streak")
+  longestStreak    Int       @default(0) @map("longest_streak")
+  lastActivityDate DateTime? @map("last_activity_date")
+  preferences      Json?     @map("preferences")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
 
-  ownedGuilds        Guild[]                  @relation("GuildOwner")
-  guildMemberships   GuildMember[]
-  sentFriendships    Friendship[]             @relation("FriendshipRequester")
-  receivedFriendships Friendship[]            @relation("FriendshipAddressee")
-  createdTemplates   CompetitionTemplate[]    @relation("TemplateCreator")
-  createdCompetitions Competition[]           @relation("CompetitionCreator")
-  wonCompetitions    Competition[]            @relation("CompetitionWinner")
-  participations     CompetitionParticipant[]
-  activityLogs       ActivityLog[]
-  xpLedger           XpLedger[]
-  guildEvents        GuildEvent[]             @relation("GuildEventActor")
+  ownedGuilds         Guild[]                  @relation("GuildOwner")
+  guildMemberships    GuildMember[]
+  sentFriendships     Friendship[]             @relation("FriendshipRequester")
+  receivedFriendships Friendship[]             @relation("FriendshipAddressee")
+  createdTemplates    CompetitionTemplate[]    @relation("TemplateCreator")
+  createdCompetitions Competition[]            @relation("CompetitionCreator")
+  wonCompetitions     Competition[]            @relation("CompetitionWinner")
+  participations      CompetitionParticipant[]
+  activityLogs        ActivityLog[]
+  xpLedger            XpLedger[]
+  guildEvents         GuildEvent[]             @relation("GuildEventActor")
+  progressPhotos      ProgressPhoto[]
+  guildPosts          GuildPost[]
+  stakeSuggestions    StakeSuggestion[]
+  notifications       Notification[]
 
   @@map("users")
 }
@@ -137,6 +165,7 @@ model Guild {
   templates    CompetitionTemplate[]
   competitions Competition[]
   events       GuildEvent[]
+  posts        GuildPost[]
 
   @@map("guilds")
 }
@@ -219,33 +248,41 @@ model CompetitionTemplate {
 }
 
 model Competition {
-  id               String            @id @default(uuid()) @db.Uuid
-  templateId       String?           @map("template_id") @db.Uuid
-  guildId          String?           @map("guild_id") @db.Uuid
-  creatorId        String            @map("creator_id") @db.Uuid
+  id               String              @id @default(uuid()) @db.Uuid
+  templateId       String?             @map("template_id") @db.Uuid
+  guildId          String?             @map("guild_id") @db.Uuid
+  creatorId        String              @map("creator_id") @db.Uuid
   name             String
   description      String?
-  sportCategory    SportCategory     @map("sport_category")
-  metricType       MetricType        @map("metric_type")
-  winCondition     WinCondition      @map("win_condition")
-  targetValue      Float?            @map("target_value")
-  unitLabel        String?           @map("unit_label")
-  rulesConfig      Json?             @map("rules_config")
-  startTime        DateTime          @map("start_time")
-  endTime          DateTime          @map("end_time")
-  status           CompetitionStatus @default(UPCOMING)
-  calculatedXpPool Int               @default(0) @map("calculated_xp_pool")
-  winnerUserId     String?           @map("winner_user_id") @db.Uuid
-  settledAt        DateTime?         @map("settled_at")
-  createdAt        DateTime          @default(now()) @map("created_at")
+  sportCategory    SportCategory       @map("sport_category")
+  metricType       MetricType          @map("metric_type")
+  winCondition     WinCondition        @map("win_condition")
+  targetValue      Float?              @map("target_value")
+  unitLabel        String?             @map("unit_label")
+  rulesConfig      Json?               @map("rules_config")
+  startTime        DateTime            @map("start_time")
+  endTime          DateTime            @map("end_time")
+  status           CompetitionStatus   @default(UPCOMING)
+  calculatedXpPool Int                 @default(0) @map("calculated_xp_pool")
+  winnerUserId     String?             @map("winner_user_id") @db.Uuid
+  settledAt        DateTime?           @map("settled_at")
+  createdAt        DateTime            @default(now()) @map("created_at")
+  photoPolicy      ProgressPhotoPolicy @default(NONE) @map("photo_policy")
+  stakeType        StakeType           @default(XP_ONLY) @map("stake_type")
+  prizeText        String?             @map("prize_text")
+  penaltyText      String?             @map("penalty_text")
+  stakeAmount      Float?              @map("stake_amount")
+  stakeCurrency    String?             @map("stake_currency")
 
-  template     CompetitionTemplate?     @relation(fields: [templateId], references: [id], onDelete: SetNull)
-  guild        Guild?                   @relation(fields: [guildId], references: [id], onDelete: Cascade)
-  creator      User                     @relation("CompetitionCreator", fields: [creatorId], references: [id], onDelete: Restrict)
-  winner       User?                    @relation("CompetitionWinner", fields: [winnerUserId], references: [id], onDelete: SetNull)
-  participants CompetitionParticipant[]
-  activityLogs ActivityLog[]
-  xpLedger     XpLedger[]
+  template       CompetitionTemplate?     @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  guild          Guild?                   @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  creator        User                     @relation("CompetitionCreator", fields: [creatorId], references: [id], onDelete: Restrict)
+  winner         User?                    @relation("CompetitionWinner", fields: [winnerUserId], references: [id], onDelete: SetNull)
+  participants   CompetitionParticipant[]
+  activityLogs   ActivityLog[]
+  xpLedger       XpLedger[]
+  progressPhotos ProgressPhoto[]
+  suggestions    StakeSuggestion[]
 
   @@index([status, endTime])
   @@index([status, startTime])
@@ -264,6 +301,7 @@ model CompetitionParticipant {
   xpAwarded        Int       @default(0) @map("xp_awarded")
   goalCompletedAt  DateTime? @map("goal_completed_at")
   joinedAt         DateTime  @default(now()) @map("joined_at")
+  stakeAcceptedAt  DateTime? @map("stake_accepted_at")
 
   competition Competition @relation(fields: [competitionId], references: [id], onDelete: Cascade)
   user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -324,4 +362,74 @@ model GuildEvent {
 
   @@index([guildId, createdAt])
   @@map("guild_events")
+}
+
+model ProgressPhoto {
+  id            String   @id @default(uuid()) @db.Uuid
+  userId        String   @map("user_id") @db.Uuid
+  competitionId String   @map("competition_id") @db.Uuid
+  imageUrl      String   @map("image_url")
+  caption       String?
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  competition Competition @relation(fields: [competitionId], references: [id], onDelete: Cascade)
+  posts       GuildPost[]
+
+  @@index([competitionId, createdAt])
+  @@index([userId, competitionId, createdAt])
+  @@map("progress_photos")
+}
+
+model GuildPost {
+  id              String   @id @default(uuid()) @db.Uuid
+  guildId         String   @map("guild_id") @db.Uuid
+  authorId        String   @map("author_id") @db.Uuid
+  text            String?
+  imageUrl        String?  @map("image_url")
+  competitionId   String?  @map("competition_id") @db.Uuid
+  progressPhotoId String?  @map("progress_photo_id") @db.Uuid
+  isVisible       Boolean  @default(true) @map("is_visible")
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  guild         Guild          @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  author        User           @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  progressPhoto ProgressPhoto? @relation(fields: [progressPhotoId], references: [id], onDelete: SetNull)
+
+  @@index([guildId, createdAt])
+  @@index([authorId])
+  @@map("guild_posts")
+}
+
+model StakeSuggestion {
+  id            String           @id @default(uuid()) @db.Uuid
+  competitionId String           @map("competition_id") @db.Uuid
+  userId        String           @map("user_id") @db.Uuid
+  kind          SuggestionKind
+  text          String
+  status        SuggestionStatus @default(PENDING)
+  createdAt     DateTime         @default(now()) @map("created_at")
+  resolvedAt    DateTime?        @map("resolved_at")
+
+  competition Competition @relation(fields: [competitionId], references: [id], onDelete: Cascade)
+  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([competitionId, status])
+  @@map("stake_suggestions")
+}
+
+model Notification {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  type      String
+  title     String
+  body      String
+  data      Json?
+  readAt    DateTime? @map("read_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt, createdAt])
+  @@map("notifications")
 }

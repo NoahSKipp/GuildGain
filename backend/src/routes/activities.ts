@@ -9,6 +9,7 @@ import {
   nullToUndefined,
 } from '../lib/zod-helpers.js';
 import { recalculateParticipantProgress } from '../services/competition-service.js';
+import { getPhotoStatus } from '../services/photo-policy.js';
 import { recordActivityStreak } from '../services/streak-service.js';
 import { calculateStrengthVolumeKg } from '../services/xp-engine.js';
 
@@ -38,6 +39,7 @@ const manualActivitySchema = z.object({
   reps: nullToUndefined(z.number().int().min(1).max(500).optional()),
   weightKg: nullToUndefined(z.number().min(0).max(2000).optional()),
   recordedAt: blankOrNullToUndefined(z.string().datetime()),
+  progressPhotoId: blankOrNullToUndefined(z.string().uuid()),
 });
 
 const meActivitiesQuerySchema = z.object({
@@ -153,6 +155,43 @@ export const activityRoutes: FastifyPluginAsync<ActivityRoutesOptions> = async (
       });
     }
 
+    if (data.competitionId) {
+      const comp = await opts.prisma.competition.findUnique({
+        where: { id: data.competitionId },
+        select: { id: true, photoPolicy: true },
+      });
+      if (comp && comp.photoPolicy !== 'NONE') {
+        if (comp.photoPolicy === 'EVERY_LOG') {
+          const photo = data.progressPhotoId
+            ? await opts.prisma.progressPhoto.findFirst({
+                where: {
+                  id: data.progressPhotoId,
+                  userId: request.user.id,
+                  competitionId: comp.id,
+                },
+                select: { id: true },
+              })
+            : null;
+          if (!photo) {
+            return reply.code(422).send({
+              error: 'Photo Required',
+              code: 'PHOTO_REQUIRED',
+              message: 'This challenge requires a progress photo with every log.',
+            });
+          }
+        } else {
+          const status = await getPhotoStatus(opts.prisma, comp, request.user.id);
+          if (!status.satisfied) {
+            return reply.code(422).send({
+              error: 'Photo Required',
+              code: 'PHOTO_REQUIRED',
+              message: status.message,
+            });
+          }
+        }
+      }
+    }
+
     const recordedAt = data.recordedAt ? new Date(data.recordedAt) : new Date();
     const externalRecordId = `manual:${crypto.randomUUID()}`;
 
@@ -169,6 +208,7 @@ export const activityRoutes: FastifyPluginAsync<ActivityRoutesOptions> = async (
           ...(data.sets !== undefined ? { sets: data.sets } : {}),
           ...(data.reps !== undefined ? { reps: data.reps } : {}),
           ...(data.weightKg !== undefined ? { weightKg: data.weightKg } : {}),
+          ...(data.progressPhotoId ? { progressPhotoId: data.progressPhotoId } : {}),
         },
         recordedAt,
       },

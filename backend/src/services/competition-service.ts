@@ -1,3 +1,4 @@
+import { notifySettlement } from './stakes.js';
 import type { MetricType, PrismaClient, SportCategory, WinCondition } from '@prisma/client';
 import type { Redis } from 'ioredis';
 import { invalidateGuildLeaderboardCache } from '../lib/redis.js';
@@ -439,6 +440,18 @@ export async function settleCompetition(
         },
       });
     }
+
+    await notifySettlement(tx, {
+      id: competition.id,
+      name: competition.name,
+      stakeType: competition.stakeType,
+      stakeAmount: competition.stakeAmount,
+      stakeCurrency: competition.stakeCurrency,
+      prizeText: competition.prizeText,
+      penaltyText: competition.penaltyText,
+      winnerUserId,
+      participants: competition.participants,
+    });
 
     return {
       settled: true,

@@ -11,6 +11,10 @@ export interface UserPreferences {
   dailyStepsGoal: number;
   dailyActiveMinutesGoal: number;
   defaultLeaderboardScope: LeaderboardScopePref;
+  /** Viewer-side: show the guild activity board. */
+  showGuildBoard: boolean;
+  /** Author-side: new progress photos are shared to the guild board by default. */
+  shareProgressPhotos: boolean;
 }
 
 export const DEFAULT_USER_PREFERENCES: UserPreferences = {
@@ -19,6 +23,8 @@ export const DEFAULT_USER_PREFERENCES: UserPreferences = {
   dailyStepsGoal: 10000,
   dailyActiveMinutesGoal: 45,
   defaultLeaderboardScope: 'monthly',
+  showGuildBoard: true,
+  shareProgressPhotos: true,
 };
 
 export const userPreferencesPatchSchema = z.object({
@@ -27,6 +33,8 @@ export const userPreferencesPatchSchema = z.object({
   dailyStepsGoal: nullToUndefined(z.coerce.number().int().min(1000).max(100000).optional()),
   dailyActiveMinutesGoal: nullToUndefined(z.coerce.number().int().min(5).max(600).optional()),
   defaultLeaderboardScope: nullToUndefined(z.enum(['monthly', 'all_time', 'streaks']).optional()),
+  showGuildBoard: nullToUndefined(z.boolean().optional()),
+  shareProgressPhotos: nullToUndefined(z.boolean().optional()),
 });
 
 export type UserPreferencesPatch = z.infer<typeof userPreferencesPatchSchema>;
@@ -79,6 +87,14 @@ export function normalizeUserPreferences(raw: unknown): UserPreferences {
     dailyStepsGoal,
     dailyActiveMinutesGoal,
     defaultLeaderboardScope,
+    showGuildBoard:
+      typeof raw.showGuildBoard === 'boolean'
+        ? raw.showGuildBoard
+        : DEFAULT_USER_PREFERENCES.showGuildBoard,
+    shareProgressPhotos:
+      typeof raw.shareProgressPhotos === 'boolean'
+        ? raw.shareProgressPhotos
+        : DEFAULT_USER_PREFERENCES.shareProgressPhotos,
   };
 }
 
@@ -93,5 +109,7 @@ export function mergeUserPreferences(
     dailyStepsGoal: patch.dailyStepsGoal ?? base.dailyStepsGoal,
     dailyActiveMinutesGoal: patch.dailyActiveMinutesGoal ?? base.dailyActiveMinutesGoal,
     defaultLeaderboardScope: patch.defaultLeaderboardScope ?? base.defaultLeaderboardScope,
+    showGuildBoard: patch.showGuildBoard ?? base.showGuildBoard,
+    shareProgressPhotos: patch.shareProgressPhotos ?? base.shareProgressPhotos,
   };
 }

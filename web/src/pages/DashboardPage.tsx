@@ -22,7 +22,12 @@ import {
   computeCompetitionStandingInsight,
   computeDailyHealthSummary,
 } from '../lib/insights';
-import { DailyHealthPanel } from '../components/DailyHealthPanel';
+import { DailyHealthCockpit, DailyHealthPanel } from '../components/DailyHealthPanel';
+import {
+  OrganicWaveDivider,
+  PunchCardDotGrid,
+  type PunchCardCell,
+} from '../components/ExpressiveVisuals';
 import {
   GuildLeaderboardCard,
   type LeaderboardScope,
@@ -173,38 +178,56 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
 
   return (
     <div className="space-y-6">
-      {/* Compact Header */}
-      <header className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
-        <div className="space-y-1">
-          <div className="text-xs font-medium uppercase tracking-[0.08em] text-ink-muted">
-            {formatTodayDate()}
-          </div>
-          <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-            <h1 className="text-2xl font-semibold tracking-tight text-ink">Today</h1>
-            {me && (
-              <p className="text-xs tabular-mono text-ink-secondary">
-                Level {me.levelProgress.level} ·{' '}
-                <span className="text-amber">{me.user.totalXp.toLocaleString()} XP</span> ·{' '}
-                {me.user.currentStreak}d streak
-              </p>
-            )}
-          </div>
-        </div>
+      {/* Pine Canopy Expressive Cockpit */}
+      <section className="rounded-[24px] overflow-hidden bg-canopy" aria-label="Today cockpit">
+        <div className="p-6 space-y-5">
+          <header className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
+            <div className="space-y-1">
+              <div className="text-xs font-medium text-ink-secondary">
+                {formatTodayDate()}
+              </div>
+              <div className="flex flex-wrap items-center gap-3">
+                <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-ink">
+                  {me?.user.displayName ? `Hey, ${me.user.displayName.split(' ')[0]}` : 'Today'}
+                </h1>
+                {me && (
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-surface/60 text-xs font-semibold tabular-mono text-ink">
+                    L{me.levelProgress.level} ·{' '}
+                    <span className="text-amber">{me.user.totalXp.toLocaleString()} XP</span> ·{' '}
+                    <span className="text-ink-secondary">{me.user.currentStreak}d streak</span>
+                  </span>
+                )}
+              </div>
+            </div>
 
-        <div className="flex items-center gap-2">
-          <button type="button" className="gg-btn-secondary" onClick={() => onQuickLog(null)}>
-            <Plus size={15} />
-            <span>Log workout</span>
-          </button>
-          <button
-            type="button"
-            className="gg-btn-primary"
-            onClick={() => navigate('/competitions?new=1')}
-          >
-            New challenge
-          </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                className="gg-btn text-white hover:opacity-90"
+                style={{ backgroundColor: 'var(--accent-cobalt)' }}
+                onClick={() => onQuickLog(featured?.id ?? null)}
+              >
+                <Plus size={15} />
+                <span>Log</span>
+              </button>
+              <button
+                type="button"
+                className="gg-btn-primary"
+                onClick={() => navigate('/competitions?new=1')}
+              >
+                New challenge
+              </button>
+            </div>
+          </header>
+
+          <DailyHealthCockpit summary={healthSummary} />
         </div>
-      </header>
+        <OrganicWaveDivider
+          topColor="var(--bg-canopy)"
+          bottomColor="var(--bg-canvas)"
+          label={featured ? 'Active challenge' : 'Challenges'}
+        />
+      </section>
 
       {error && (
         <div className="gg-error-banner flex items-center justify-between gap-4" role="alert">
@@ -218,7 +241,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
 
       {/* Asymmetric 65% / 35% Split */}
       <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,65fr)_minmax(0,35fr)] gap-6 items-start">
-        {/* Left 65%: Featured Competition Anchor + Google Health Insights + Other Active Ledger */}
+        {/* Left 65%: Featured Competition Anchor + Weekly Bars + Other Active Ledger */}
         <div className="space-y-6 min-w-0">
           {featured ? (
             <section className="gg-panel overflow-hidden" aria-label="Featured active competition">
@@ -256,9 +279,12 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                         <span className="text-xs text-ink-muted">· {featured.guildName}</span>
                       )}
                     </div>
-                    <h2 className="text-xl font-semibold tracking-tight text-ink">
+                    <h2 className="text-xl font-bold tracking-tight text-ink">
                       {featured.name}
                     </h2>
+                    {standingInsight && (
+                      <p className="text-sm font-medium text-teal">{standingInsight.headline}</p>
+                    )}
                   </div>
 
                   <div className="flex flex-col items-end gap-1 shrink-0">
@@ -313,6 +339,46 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                   const denom = featured.targetValue ?? Math.max(1, featured.leaderValue);
                   const progress = Math.min(1, featured.myCurrentValue / denom);
                   const isFirst = featured.myRank === 1;
+                  const isDailyRule =
+                    featured.winCondition === 'DAILY_QUOTA_STREAK' ||
+                    featured.winCondition === 'LAST_STANDING';
+                  const punchCells: PunchCardCell[] = (() => {
+                    if (!isDailyRule) return [];
+                    const series = matchingDetail?.analytics?.dailySeries ?? [];
+                    const todayIso = new Date().toISOString().slice(0, 10);
+                    if (series.length === 0) {
+                      const cpNum = matchingDetail?.currentPeriod?.periodNumber ?? 1;
+                      const metToday =
+                        (matchingDetail?.currentPeriod?.myValue ?? 0) >=
+                        (matchingDetail?.currentPeriod?.effectiveTarget ?? 1);
+                      return Array.from({ length: 14 }, (_, i) => ({
+                        key: `d-${i + 1}`,
+                        state:
+                          i + 1 === cpNum
+                            ? metToday
+                              ? 'TODAY_ACTIVE'
+                              : 'TODAY_PENDING'
+                            : 'EMPTY',
+                      }));
+                    }
+                    return series.slice(-21).map((pt) => {
+                      const myVal = me?.user.id ? (pt.values[me.user.id] ?? 0) : 0;
+                      const target = pt.dailyTarget ?? 0;
+                      const met = myVal > 0 && (target <= 0 || myVal >= target);
+                      const isToday = pt.dateKey === todayIso;
+                      return {
+                        key: pt.dateKey,
+                        state: isToday
+                          ? met
+                            ? 'TODAY_ACTIVE'
+                            : 'TODAY_PENDING'
+                          : met
+                            ? 'CLEARED'
+                            : 'EMPTY',
+                      };
+                    });
+                  })();
+
                   return (
                     <>
                       <div className="flex flex-col sm:flex-row sm:items-center gap-6">
@@ -327,7 +393,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                         <div className="flex-1 min-w-0 space-y-3">
                           <div className="space-y-1">
                             <div className="flex items-baseline flex-wrap gap-x-2">
-                              <span className="text-3xl font-semibold tabular-mono tracking-tight text-ink">
+                              <span className="text-3xl font-bold tabular-mono tracking-tight text-ink">
                                 {formatMetricValue(featured.myCurrentValue, featured.metricType, featured.unitLabel)}
                               </span>
                               {featured.targetValue && (
@@ -340,13 +406,6 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                               {featured.participantCount} participants · Leader at{' '}
                               {formatMetricValue(featured.leaderValue, featured.metricType, featured.unitLabel)}
                             </p>
-                            {featured.currentPeriod && (
-                              <p className="text-xs text-teal tabular-mono font-medium">
-                                {featured.currentPeriod.label}/{featured.currentPeriod.totalPeriods} · Quota:{' '}
-                                {formatMetricValue(featured.currentPeriod.effectiveTarget, featured.metricType, featured.unitLabel)}{' '}
-                                (logged {formatMetricValue(featured.currentPeriod.myValue, featured.metricType, featured.unitLabel)})
-                              </p>
-                            )}
                           </div>
 
                           <div className="flex flex-wrap items-center gap-2">
@@ -370,31 +429,40 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                         </div>
                       </div>
 
-                      {/* Actionable Standing Insights Strip */}
+                      {isDailyRule && punchCells.length > 0 && (
+                        <div className="rounded-[18px] bg-subtle p-4">
+                          <PunchCardDotGrid
+                            cells={punchCells}
+                            columns={7}
+                            title={matchingDetail?.currentPeriod?.label ?? 'Daily rhythm'}
+                            summaryLabel={standingInsight?.secondaryMetricValue ?? undefined}
+                          />
+                        </div>
+                      )}
+
+                      {/* Rule-Aware Tonal Stat Pills */}
                       {standingInsight && (
-                        <div className="grid grid-cols-1 sm:grid-cols-3 border border-hairline rounded-md divide-y sm:divide-y-0 sm:divide-x divide-hairline bg-canvas">
-                          <div className="px-3.5 py-2.5 space-y-0.5">
-                            <div className="text-[11px] uppercase tracking-[0.06em] text-ink-muted font-medium">
-                              Standing gap
-                            </div>
-                            <div className="text-xs tabular-mono font-medium text-ink">
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                          <div className="rounded-[16px] bg-subtle px-3.5 py-2.5 space-y-0.5">
+                            <div className="text-[11px] font-medium text-ink-muted">Standing</div>
+                            <div className="text-xs tabular-mono font-semibold text-ink truncate">
                               {standingInsight.gapLabel}
                             </div>
                           </div>
-                          <div className="px-3.5 py-2.5 space-y-0.5">
-                            <div className="text-[11px] uppercase tracking-[0.06em] text-ink-muted font-medium">
-                              Required pace
+                          {standingInsight.secondaryMetricTitle && standingInsight.secondaryMetricValue && (
+                            <div className="rounded-[16px] bg-subtle px-3.5 py-2.5 space-y-0.5">
+                              <div className="text-[11px] font-medium text-ink-muted">
+                                {standingInsight.secondaryMetricTitle}
+                              </div>
+                              <div className="text-xs tabular-mono font-semibold text-ink truncate">
+                                {standingInsight.secondaryMetricValue}
+                              </div>
                             </div>
-                            <div className="text-xs tabular-mono font-medium text-ink">
-                              {standingInsight.paceLabel ?? 'Open-ended'}
-                            </div>
-                          </div>
-                          <div className="px-3.5 py-2.5 space-y-0.5">
-                            <div className="text-[11px] uppercase tracking-[0.06em] text-ink-muted font-medium">
-                              Projected payout
-                            </div>
+                          )}
+                          <div className="rounded-[16px] bg-subtle px-3.5 py-2.5 space-y-0.5">
+                            <div className="text-[11px] font-medium text-ink-muted">Payout</div>
                             <div
-                              className={`text-xs tabular-mono font-medium ${
+                              className={`text-xs tabular-mono font-semibold truncate ${
                                 standingInsight.inPayoutZone && standingInsight.projectedXp > 0
                                   ? 'text-amber'
                                   : 'text-ink-secondary'
@@ -499,13 +567,13 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                         </div>
                         <div className="flex items-center justify-between gap-2 text-xs tabular-mono">
                           <span className="text-ink-muted">
-                            {formatSportLabel(comp.sportCategory)} · {formatMetricValue(comp.myCurrentValue, comp.metricType)}
+                            {formatSportLabel(comp.sportCategory)} · {formatMetricValue(comp.myCurrentValue, comp.metricType, comp.unitLabel)}
                           </span>
                           <span className={isFirst ? 'text-amber font-medium' : 'text-ink-secondary'}>
                             {isFirst
                               ? '#1 · Leading'
                               : comp.myRank
-                                ? `#${comp.myRank} · -${formatMetricValue(gap, comp.metricType)}`
+                                ? `#${comp.myRank} · -${formatMetricValue(gap, comp.metricType, comp.unitLabel)}`
                                 : 'Open'}
                           </span>
                         </div>

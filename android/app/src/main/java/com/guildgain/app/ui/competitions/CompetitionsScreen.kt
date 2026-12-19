@@ -1,30 +1,29 @@
 package com.guildgain.app.ui.competitions
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Tab
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -38,9 +37,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.guildgain.app.core.network.dto.CompetitionSummaryDto
-import com.guildgain.app.core.network.dto.CompetitionTemplateDto
+import com.guildgain.app.core.theme.AmberGold
+import com.guildgain.app.core.theme.GuildGainNumericStyles
 import com.guildgain.app.ui.components.EmptyStateCard
 import com.guildgain.app.ui.components.SportCategoryChip
+import com.guildgain.app.ui.components.SportPosterCard
 import com.guildgain.app.ui.components.XpPill
 import com.guildgain.app.ui.components.formatMetricValue
 import com.guildgain.app.ui.components.formatWinCondition
@@ -70,6 +71,7 @@ fun CompetitionsScreen(
     }
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         floatingActionButton = {
             FloatingActionButton(
@@ -77,8 +79,10 @@ fun CompetitionsScreen(
                     viewModel.selectTemplateForCreate(null)
                     onCreateCompetition()
                 },
+                shape = RoundedCornerShape(999.dp),
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
+                elevation = FloatingActionButtonDefaults.elevation(0.dp, 0.dp),
             ) {
                 Icon(Icons.Rounded.Add, contentDescription = "Create competition")
             }
@@ -91,17 +95,43 @@ fun CompetitionsScreen(
         ) {
             Text(
                 text = "Competitions",
-                style = MaterialTheme.typography.headlineMedium,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
+                modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
             )
 
-            ScrollableTabRow(selectedTabIndex = selectedTab, edgePadding = 16.dp) {
+            // Full-pill segmented tab strip
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 18.dp)
+                    .padding(bottom = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 tabs.forEachIndexed { idx, title ->
-                    Tab(
-                        selected = selectedTab == idx,
+                    val selected = selectedTab == idx
+                    Surface(
                         onClick = { selectedTab = idx },
-                        text = { Text(title) },
-                    )
+                        shape = RoundedCornerShape(999.dp),
+                        color = if (selected) {
+                            MaterialTheme.colorScheme.primaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainer
+                        },
+                    ) {
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            ),
+                            color = if (selected) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
+                        )
+                    }
                 }
             }
 
@@ -115,14 +145,14 @@ fun CompetitionsScreen(
 
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(16.dp),
+                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     if (filtered.isEmpty()) {
                         item {
                             EmptyStateCard(
                                 title = "No ${targetStatus.lowercase()} competitions",
-                                subtitle = "Browse the Templates tab to launch a sports preset with one tap.",
+                                subtitle = "Browse the Templates tab to launch a colorful sport preset in one tap.",
                                 actionLabel = "Browse Templates",
                                 onAction = { selectedTab = 3 },
                             )
@@ -134,19 +164,39 @@ fun CompetitionsScreen(
                     }
                 }
             } else {
+                // Expressive 2-column Sport Poster Grid
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(16.dp),
+                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    items(templates, key = { it.id }) { template ->
-                        TemplateLibraryCard(
-                            template = template,
-                            onUse = {
-                                viewModel.selectTemplateForCreate(template)
-                                onCreateCompetition()
-                            },
+                    item {
+                        Text(
+                            text = "Tap any sport poster to configure and launch.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(bottom = 4.dp),
                         )
+                    }
+                    items(templates.chunked(2)) { pair ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            pair.forEach { template ->
+                                SportPosterCard(
+                                    template = template,
+                                    onStart = {
+                                        viewModel.selectTemplateForCreate(template)
+                                        onCreateCompetition()
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                            if (pair.size == 1) {
+                                Spacer(modifier = Modifier.weight(1f))
+                            }
+                        }
                     }
                 }
             }
@@ -159,18 +209,18 @@ private fun CompetitionListCard(
     comp: CompetitionSummaryDto,
     onClick: () -> Unit,
 ) {
-    Card(
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+    Surface(
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick),
     ) {
         Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -179,30 +229,38 @@ private fun CompetitionListCard(
             ) {
                 Text(
                     text = comp.name,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                     modifier = Modifier.weight(1f),
                 )
                 XpPill(comp.calculatedXpPool)
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 SportCategoryChip(comp.sportCategory)
                 comp.guildName?.let { guildName ->
                     Text(
                         text = guildName,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.align(Alignment.CenterVertically),
                     )
                 }
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "${formatWinCondition(comp.winCondition)} · ${comp.participantCount} players",
-                    style = com.guildgain.app.core.theme.GuildGainNumericStyles.MetricSmall,
+                    text = buildString {
+                        append(formatWinCondition(comp.winCondition))
+                        append(" · ${formatMetricValue(comp.myCurrentValue, comp.metricType, comp.unitLabel)}")
+                        comp.targetValue?.let {
+                            append(" / ${formatMetricValue(it, comp.metricType, comp.unitLabel)}")
+                        }
+                    },
+                    style = GuildGainNumericStyles.MetricSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Text(
@@ -211,75 +269,8 @@ private fun CompetitionListCard(
                     } else {
                         "View"
                     },
-                    style = com.guildgain.app.core.theme.GuildGainNumericStyles.MetricSmall,
-                    color = if (comp.myRank == 1) com.guildgain.app.core.theme.AmberGold else MaterialTheme.colorScheme.primary,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun TemplateLibraryCard(
-    template: CompetitionTemplateDto,
-    onUse: () -> Unit,
-) {
-    Card(
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = template.name,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    Text(
-                        text = if (template.isSystemPreset) "System preset" else "Saved template",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                FilledTonalButton(
-                    onClick = onUse,
-                    shape = RoundedCornerShape(10.dp),
-                ) {
-                    Icon(Icons.Rounded.PlayArrow, contentDescription = null)
-                    Text("Start")
-                }
-            }
-            template.description?.let {
-                Text(
-                    text = it,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SportCategoryChip(template.sportCategory)
-                Text(
-                    text = buildString {
-                        append(formatWinCondition(template.winCondition))
-                        template.defaultTargetValue?.let {
-                            append(" · ${formatMetricValue(it, template.metricType, template.unitLabel)}")
-                        }
-                        append(" · ${template.defaultDurationHours}h")
-                    },
-                    style = com.guildgain.app.core.theme.GuildGainNumericStyles.MetricSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.align(Alignment.CenterVertically),
+                    style = GuildGainNumericStyles.MetricSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = if (comp.myRank == 1) AmberGold else MaterialTheme.colorScheme.primary,
                 )
             }
         }

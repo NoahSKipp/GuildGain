@@ -1,14 +1,16 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Download, LogOut, Moon, Sun } from 'lucide-react';
-import type { MeResponse, XpLedgerEntry } from '../lib/api';
+import type { ActivityLogItem, MeResponse, XpLedgerEntry } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { formatRelativeTime } from '../lib/format';
 import { Avatar } from '../components/Avatar';
+import { PunchCardDotGrid, type PunchCardCell } from '../components/ExpressiveVisuals';
 import { ProgressRing } from '../components/ProgressRing';
 
 interface ProfilePageProps {
   me: MeResponse | null;
   xpHistory: XpLedgerEntry[];
+  activities: ActivityLogItem[];
   theme: 'dark' | 'light';
   onToggleTheme: () => void;
   onSignOut: () => void;
@@ -19,9 +21,17 @@ interface ProfilePageProps {
   };
 }
 
+function localIsoDay(d: Date): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
 export const ProfilePage: React.FC<ProfilePageProps> = ({
   me,
   xpHistory,
+  activities,
   theme,
   onToggleTheme,
   onSignOut,
@@ -36,6 +46,38 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
   const [error, setError] = useState<string | null>(null);
 
   const apkUrl = config?.apkDownloadUrl || 'https://github.com/NoahSKipp/GuildGain/releases/latest';
+
+  const { cells, activeDays } = useMemo(() => {
+    const activeSet = new Set<string>();
+    for (const a of activities) {
+      const parsed = new Date(a.recordedAt);
+      if (!Number.isNaN(parsed.getTime())) {
+        activeSet.add(localIsoDay(parsed));
+      }
+    }
+    const now = new Date();
+    const result: PunchCardCell[] = [];
+    for (let i = 55; i >= 0; i--) {
+      const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
+      const key = localIsoDay(d);
+      const isToday = i === 0;
+      const isActive = activeSet.has(key);
+      result.push({
+        key,
+        title: `${key}${isActive ? ' · Logged' : ''}`,
+        state:
+          isToday && isActive
+            ? 'TODAY_ACTIVE'
+            : isToday
+              ? 'TODAY_PENDING'
+              : isActive
+                ? 'CLEARED'
+                : 'EMPTY',
+      });
+    }
+    const count = result.filter((c) => c.state === 'CLEARED' || c.state === 'TODAY_ACTIVE').length;
+    return { cells: result, activeDays: count };
+  }, [activities]);
 
   async function handleSaveProfile(e: React.FormEvent) {
     e.preventDefault();
@@ -62,7 +104,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
           <div className="text-xs font-medium uppercase tracking-[0.08em] text-ink-muted">
             Account
           </div>
-          <h1 className="text-2xl font-semibold tracking-tight text-ink">Profile</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-ink">Profile</h1>
         </div>
         <div className="flex items-center gap-2">
           <button type="button" className="gg-btn-secondary gg-btn-sm" onClick={onToggleTheme}>
@@ -81,60 +123,93 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
 
       <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,65fr)_minmax(0,35fr)] gap-6 items-start">
         <div className="space-y-6 min-w-0">
-          <section className="gg-panel p-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-6">
-            <div className="flex items-center gap-4 min-w-0">
-              <label className="cursor-pointer shrink-0" title="Upload avatar">
-                <Avatar name={me?.user.displayName ?? 'Athlete'} avatarUrl={me?.user.avatarUrl} size={64} />
-                <input
-                  type="file"
-                  accept="image/png,image/jpeg,image/webp"
-                  className="hidden"
-                  onChange={async (e) => {
-                    const file = e.target.files?.[0];
-                    if (file) {
-                      await api.uploadMyAvatar(file);
-                      setNotice('Avatar updated.');
-                      await onRefresh();
-                    }
-                  }}
-                />
-              </label>
-              <div className="space-y-1 min-w-0">
-                <h2 className="text-xl font-semibold tracking-tight text-ink truncate">
-                  {me?.user.displayName ?? 'Loading…'}
-                </h2>
-                <div className="text-xs text-ink-secondary tabular-mono truncate">
-                  @{me?.user.username}
-                  {me?.user.email ? ` · ${me.user.email}` : ''}
-                </div>
-                <div className="flex flex-wrap items-center gap-2 pt-1">
-                  <span className="gg-xp-chip">{(me?.user.totalXp ?? 0).toLocaleString()} XP</span>
-                  <span className="text-xs tabular-mono text-ink-muted">
-                    {me?.user.currentStreak ?? 0}d streak · best {me?.user.longestStreak ?? 0}d
-                  </span>
+          {/* Hevy-inspired athlete hero */}
+          <section className="gg-panel p-6 space-y-5">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-5">
+              <div className="flex items-center gap-4 min-w-0">
+                <label className="cursor-pointer shrink-0" title="Upload avatar">
+                  <Avatar name={me?.user.displayName ?? 'Athlete'} avatarUrl={me?.user.avatarUrl} size={72} />
+                  <input
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                    className="hidden"
+                    onChange={async (e) => {
+                      const file = e.target.files?.[0];
+                      if (file) {
+                        await api.uploadMyAvatar(file);
+                        setNotice('Avatar updated.');
+                        await onRefresh();
+                      }
+                    }}
+                  />
+                </label>
+                <div className="space-y-1 min-w-0">
+                  <h2 className="text-xl font-bold tracking-tight text-ink truncate">
+                    {me?.user.displayName ?? 'Loading…'}
+                  </h2>
+                  <div className="text-xs text-ink-secondary tabular-mono truncate">
+                    @{me?.user.username}
+                    {me?.user.email ? ` · ${me.user.email}` : ''}
+                  </div>
                   <button
                     type="button"
-                    className="text-xs text-teal hover:underline font-medium"
+                    className="text-xs text-teal hover:underline font-semibold pt-0.5"
                     onClick={() => {
                       setDisplayName(me?.user.displayName ?? '');
                       setUsername(me?.user.username ?? '');
                       setEditing(!editing);
                     }}
                   >
-                    {editing ? 'Cancel' : 'Edit'}
+                    {editing ? 'Cancel' : 'Edit profile'}
                   </button>
                 </div>
               </div>
+
+              <ProgressRing
+                progress={me?.levelProgress.progress ?? 0}
+                valueText={`L${me?.levelProgress.level ?? 1}`}
+                labelText={`${me?.levelProgress.xpIntoCurrentLevel ?? 0}/${me?.levelProgress.xpForNextLevel ?? 100}`}
+                size={88}
+                strokeWidth={8}
+                color="var(--accent-amber-arc)"
+              />
             </div>
 
-            <ProgressRing
-              progress={me?.levelProgress.progress ?? 0}
-              valueText={`L${me?.levelProgress.level ?? 1}`}
-              labelText={`${me?.levelProgress.xpIntoCurrentLevel ?? 0}/${me?.levelProgress.xpForNextLevel ?? 100}`}
-              size={92}
-              strokeWidth={8}
-              color="var(--accent-amber-arc)"
+            <div className="grid grid-cols-3 gap-3">
+              <div className="rounded-[16px] bg-subtle px-4 py-3 text-center">
+                <div className="text-xl font-bold tabular-mono text-ink">
+                  {me?.levelProgress.level ?? 1}
+                </div>
+                <div className="text-[11px] font-medium text-ink-muted">Level</div>
+              </div>
+              <div className="rounded-[16px] bg-subtle px-4 py-3 text-center">
+                <div className="text-xl font-bold tabular-mono text-amber">
+                  {(me?.user.totalXp ?? 0).toLocaleString()}
+                </div>
+                <div className="text-[11px] font-medium text-ink-muted">Total XP</div>
+              </div>
+              <div className="rounded-[16px] bg-subtle px-4 py-3 text-center">
+                <div className="text-xl font-bold tabular-mono text-teal">
+                  {me?.user.currentStreak ?? 0}d
+                </div>
+                <div className="text-[11px] font-medium text-ink-muted">
+                  Streak · best {me?.user.longestStreak ?? 0}d
+                </div>
+              </div>
+            </div>
+          </section>
+
+          {/* 8-Week Consistency Dot-Matrix Card */}
+          <section className="gg-panel p-6 space-y-3">
+            <PunchCardDotGrid
+              cells={cells}
+              columns={14}
+              title="8-week consistency"
+              summaryLabel={`${activeDays} / 56 days`}
             />
+            <p className="text-xs text-ink-secondary">
+              Every dot marks a day with synced Health Connect or manual workout logs.
+            </p>
           </section>
 
           {editing && (
@@ -170,7 +245,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
 
           {/* XP Ledger */}
           <section className="gg-panel overflow-hidden">
-            <div className="px-5 py-3 border-b border-hairline text-xs font-medium uppercase tracking-[0.06em] text-ink-muted">
+            <div className="px-5 py-3.5 border-b border-hairline/60 text-xs font-semibold uppercase tracking-[0.06em] text-ink-muted">
               XP ledger
             </div>
             {xpHistory.length === 0 ? (
@@ -178,7 +253,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                 Finish a competition in 1st or 2nd place to record XP awards.
               </div>
             ) : (
-              <div className="divide-y divide-hairline">
+              <div className="divide-y divide-hairline/60">
                 {xpHistory.map((entry) => (
                   <div key={entry.id} className="px-5 py-3.5 flex items-center justify-between gap-4">
                     <div className="min-w-0">
@@ -198,7 +273,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
 
         <aside className="space-y-6 min-w-0">
           <section className="gg-panel p-5 space-y-3">
-            <div className="text-xs font-medium uppercase tracking-[0.06em] text-ink-muted">
+            <div className="text-xs font-semibold uppercase tracking-[0.06em] text-ink-muted">
               Android companion
             </div>
             <p className="text-xs text-ink-secondary leading-relaxed">
@@ -211,21 +286,21 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
           </section>
 
           <section className="gg-panel overflow-hidden">
-            <div className="px-5 py-3 border-b border-hairline text-xs font-medium uppercase tracking-[0.06em] text-ink-muted">
+            <div className="px-5 py-3.5 border-b border-hairline/60 text-xs font-semibold uppercase tracking-[0.06em] text-ink-muted">
               Milestones ({(me?.badges ?? []).filter((b) => b.unlocked).length}/{(me?.badges ?? []).length})
             </div>
-            <div className="divide-y divide-hairline">
+            <div className="divide-y divide-hairline/60">
               {(me?.badges ?? []).map((b) => (
-                <div key={b.id} className="px-5 py-3 flex items-start justify-between gap-3">
+                <div key={b.id} className="px-5 py-3.5 flex items-start justify-between gap-3">
                   <div className="space-y-0.5 min-w-0">
-                    <div className={`text-sm font-medium ${b.unlocked ? 'text-ink' : 'text-ink-muted'}`}>
+                    <div className={`text-sm font-semibold ${b.unlocked ? 'text-ink' : 'text-ink-muted'}`}>
                       {b.title}
                     </div>
                     <div className="text-xs text-ink-muted">{b.description}</div>
                   </div>
                   <span
                     className={`text-xs tabular-mono shrink-0 ${
-                      b.unlocked ? 'text-amber font-medium' : 'text-ink-muted'
+                      b.unlocked ? 'text-amber font-semibold' : 'text-ink-muted'
                     }`}
                   >
                     {b.unlocked ? 'Unlocked' : 'Locked'}

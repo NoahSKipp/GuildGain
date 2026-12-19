@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { ChevronRight, Play, Plus } from 'lucide-react';
+import { ChevronRight, Plus } from 'lucide-react';
 import type {
   CompetitionRulesConfig,
   CompetitionSummary,
@@ -10,12 +10,12 @@ import type {
   PreviewXpResponse,
 } from '../lib/api';
 import {
-  formatMetricValue,
   formatSportLabel,
   formatTimeRemaining,
   formatWinCondition,
 } from '../lib/format';
 import { ChallengeBuilderModal } from '../components/ChallengeBuilderModal';
+import { SportPosterCard } from '../components/ExpressiveVisuals';
 
 interface CompetitionsPageProps {
   competitions: CompetitionSummary[];
@@ -82,7 +82,7 @@ export const CompetitionsPage: React.FC<CompetitionsPageProps> = ({
       </header>
 
       <div
-        className="flex items-center gap-1 border-b border-hairline overflow-x-auto"
+        className="flex items-center gap-2 overflow-x-auto pb-1"
         role="tablist"
         aria-label="Competition views"
       >
@@ -99,10 +99,10 @@ export const CompetitionsPage: React.FC<CompetitionsPageProps> = ({
               role="tab"
               aria-selected={active}
               onClick={() => setTab(t)}
-              className={`px-3.5 py-2.5 text-sm font-medium border-b-2 transition-colors duration-150 ease-out whitespace-nowrap -mb-px ${
+              className={`px-4 py-2 text-sm font-semibold rounded-full transition-colors duration-150 ease-out whitespace-nowrap ${
                 active
-                  ? 'border-teal text-ink'
-                  : 'border-transparent text-ink-secondary hover:text-ink'
+                  ? 'bg-teal-soft text-teal'
+                  : 'bg-surface text-ink-secondary hover:text-ink'
               }`}
             >
               {label}
@@ -112,45 +112,13 @@ export const CompetitionsPage: React.FC<CompetitionsPageProps> = ({
       </div>
 
       {tab === 'TEMPLATES' ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {templates.map((tmpl) => (
-            <div key={tmpl.id} className="gg-panel p-5 flex flex-col justify-between gap-4">
-              <div className="space-y-2">
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <h2 className="text-base font-semibold text-ink">{tmpl.name}</h2>
-                    <div className="text-xs text-ink-muted">
-                      {tmpl.isSystemPreset ? 'System preset' : 'Saved template'}
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    className="gg-btn-subtle gg-btn-sm shrink-0"
-                    onClick={() => openBuilder(tmpl)}
-                  >
-                    <Play size={12} />
-                    Start
-                  </button>
-                </div>
-                {tmpl.description && (
-                  <p className="text-xs text-ink-secondary leading-relaxed">{tmpl.description}</p>
-                )}
-              </div>
-              <div className="flex flex-wrap items-center gap-2 text-xs text-ink-muted">
-                <span className="gg-chip">{formatSportLabel(tmpl.sportCategory)}</span>
-                <span>{formatWinCondition(tmpl.winCondition)}</span>
-                {tmpl.defaultTargetValue != null && (
-                  <span className="tabular-mono">
-                    · {formatMetricValue(tmpl.defaultTargetValue, tmpl.metricType, tmpl.unitLabel)}
-                  </span>
-                )}
-                <span className="tabular-mono">
-                  · {tmpl.defaultDurationHours >= 72
-                    ? `${Math.round(tmpl.defaultDurationHours / 24)}d`
-                    : `${tmpl.defaultDurationHours}h`}
-                </span>
-              </div>
-            </div>
+            <SportPosterCard
+              key={tmpl.id}
+              template={tmpl}
+              onStart={() => openBuilder(tmpl)}
+            />
           ))}
         </div>
       ) : filtered.length === 0 ? (

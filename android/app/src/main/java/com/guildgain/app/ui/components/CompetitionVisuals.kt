@@ -23,11 +23,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ShowChart
+import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.CalendarToday
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.LocalFireDepartment
-import androidx.compose.material.icons.rounded.ShowChart
-import androidx.compose.material.icons.rounded.TrendingUp
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -99,9 +99,9 @@ private fun categoryAccentColor(category: String): Color {
 private fun categoryIcon(category: String): ImageVector = when (category) {
     "TODAY" -> Icons.Rounded.LocalFireDepartment
     "CONSISTENCY" -> Icons.Rounded.CalendarToday
-    "PEAK" -> Icons.Rounded.TrendingUp
+    "PEAK" -> Icons.AutoMirrored.Rounded.TrendingUp
     "TOTAL" -> Icons.Rounded.EmojiEvents
-    else -> Icons.Rounded.ShowChart
+    else -> Icons.AutoMirrored.Rounded.ShowChart
 }
 
 private fun compactMetricNumber(value: Double, metricType: String): String {

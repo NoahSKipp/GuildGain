@@ -229,6 +229,7 @@ const AppRoutes: React.FC = () => {
               <ProfilePage
                 me={me}
                 xpHistory={xpHistory}
+                activities={activities}
                 theme={theme}
                 onToggleTheme={toggleTheme}
                 onSignOut={signOut}

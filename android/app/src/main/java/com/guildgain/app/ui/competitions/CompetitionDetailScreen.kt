@@ -462,7 +462,7 @@ fun CompetitionDetailScreen(
                 },
             )
         } else {
-            QuickMetricLogSheet(
+            com.guildgain.app.ui.components.SharedQuickMetricLogSheet(
                 metricType = comp.metricType,
                 unitLabel = comp.unitLabel,
                 defaultExercise = comp.rulesConfig?.exerciseFilter,
@@ -477,81 +477,6 @@ fun CompetitionDetailScreen(
                     )
                 },
             )
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun QuickMetricLogSheet(
-    metricType: String,
-    unitLabel: String?,
-    defaultExercise: String?,
-    defaultValue: Double?,
-    onDismiss: () -> Unit,
-    onSubmit: (exerciseName: String?, value: Double) -> Unit,
-) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var exercise by remember { mutableStateOf(defaultExercise ?: if (metricType == "REPS") "Pushups" else "") }
-    var valueText by remember {
-        mutableStateOf(
-            defaultValue?.let { if (it % 1.0 == 0.0) it.toInt().toString() else it.toString() }
-                ?: if (metricType == "REPS") "20" else "10",
-        )
-    }
-    val parsed = valueText.toDoubleOrNull() ?: 0.0
-
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surfaceContainer,
-        tonalElevation = 0.dp,
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text(
-                text = "Log ${unitLabel ?: metricType.replace("_", " ").lowercase()}",
-                style = MaterialTheme.typography.headlineSmall,
-            )
-            if (metricType == "REPS" || metricType == "DURATION_SECONDS" || !defaultExercise.isNullOrBlank()) {
-                OutlinedTextField(
-                    value = exercise,
-                    onValueChange = { exercise = it },
-                    label = { Text("Exercise") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-            OutlinedTextField(
-                value = valueText,
-                onValueChange = { valueText = it },
-                label = { Text(unitLabel ?: metricType.replace("_", " ").lowercase()) },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                singleLine = true,
-                textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Button(
-                onClick = {
-                    if (parsed > 0.0) {
-                        onSubmit(exercise.trim().ifBlank { null }, parsed)
-                        onDismiss()
-                    }
-                },
-                enabled = parsed > 0.0,
-                elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp),
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(50.dp),
-            ) {
-                Text("Save progress")
-            }
         }
     }
 }

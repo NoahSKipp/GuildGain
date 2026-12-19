@@ -4,10 +4,11 @@ import androidx.compose.ui.graphics.Color
 
 // Shared Cross-Platform Design Tokens — 1:1 parity with web/tailwind.config.ts & theme.css
 
-// Dark Mode (Primary) — Warm charcoal/slate canvas (never pure #000000)
-val DarkCanvas = Color(0xFF111315)
-val DarkSurface = Color(0xFF1A1D20)
-val DarkSurfaceSubtle = Color(0xFF22262A)
+// Dark Mode (Primary) — Deep obsidian/charcoal canvas (never pure #000000)
+val DarkCanopy = Color(0xFF10211E)
+val DarkCanvas = Color(0xFF0D1012)
+val DarkSurface = Color(0xFF171B1F)
+val DarkSurfaceSubtle = Color(0xFF20252B)
 val DarkSurfaceHover = Color(0xFF292E33)
 val DarkHairline = Color(0x14FFFFFF)      // rgba(255, 255, 255, 0.08)
 val DarkBorderStrong = Color(0x29FFFFFF)  // rgba(255, 255, 255, 0.16)
@@ -16,10 +17,11 @@ val DarkInkSecondary = Color(0xFF9BA4AC)
 val DarkInkMuted = Color(0xFF859099)
 
 // Light Mode — Soft mineral off-white & crisp white surfaces
-val LightCanvas = Color(0xFFF6F8F7)
+val LightCanopy = Color(0xFFE5F2EE)
+val LightCanvas = Color(0xFFF5F7F6)
 val LightSurface = Color(0xFFFFFFFF)
-val LightSurfaceSubtle = Color(0xFFEDF2EF)
-val LightSurfaceHover = Color(0xFFE4EBE7)
+val LightSurfaceSubtle = Color(0xFFEAF0ED)
+val LightSurfaceHover = Color(0xFFE1E8E4)
 val LightHairline = Color(0xFFE2E8E5)
 val LightBorderStrong = Color(0xFFC8D3CE)
 val LightInkPrimary = Color(0xFF111716)
@@ -33,6 +35,32 @@ val TealInkDark = Color(0xFF04201C)
 val TealContainerDark = Color(0xFF0D2824)
 val TealPrimaryLight = Color(0xFF0F766E)
 val TealContainerLight = Color(0xFFDDF4F0)
+
+// Expressive Cockpit Accents — Cobalt action/chart & color-drenched capsules
+val CobaltActionDark = Color(0xFF0D5487)
+val CobaltActionLight = Color(0xFF0B5A94)
+val CobaltChartDark = Color(0xFF2E9AFF)
+val CobaltChartLight = Color(0xFF0284C7)
+
+val CapsuleEmeraldDark = Color(0xFF0F4439)
+val CapsuleEmeraldInkDark = Color(0xFF5EEAD4)
+val CapsuleEmeraldLight = Color(0xFFD6F2EA)
+val CapsuleEmeraldInkLight = Color(0xFF0F6B5C)
+
+val CapsuleVioletDark = Color(0xFF35205C)
+val CapsuleVioletInkDark = Color(0xFFD8B4FE)
+val CapsuleVioletLight = Color(0xFFECE3FB)
+val CapsuleVioletInkLight = Color(0xFF6D28D9)
+
+val CapsuleCobaltDark = Color(0xFF133156)
+val CapsuleCobaltInkDark = Color(0xFF7DD3FC)
+val CapsuleCobaltLight = Color(0xFFDDEEFF)
+val CapsuleCobaltInkLight = Color(0xFF075985)
+
+val CapsuleCoralDark = Color(0xFF4A231B)
+val CapsuleCoralInkDark = Color(0xFFFDBA74)
+val CapsuleCoralLight = Color(0xFFFDE8DC)
+val CapsuleCoralInkLight = Color(0xFFB45309)
 
 // Reserved STRICTLY for 1st-place rank and XP awards
 val AmberGold = Color(0xFFF59E0B)

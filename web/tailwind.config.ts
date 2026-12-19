@@ -6,6 +6,7 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
+        canopy: 'var(--bg-canopy)',
         canvas: 'var(--bg-canvas)',
         surface: 'var(--bg-surface)',
         subtle: 'var(--bg-subtle)',
@@ -21,6 +22,10 @@ const config: Config = {
           arc: 'var(--accent-teal-arc)',
           soft: 'var(--accent-teal-soft)',
           ink: 'var(--accent-teal-ink)',
+        },
+        cobalt: {
+          DEFAULT: 'var(--accent-cobalt)',
+          bright: 'var(--accent-cobalt-bright)',
         },
         amber: {
           DEFAULT: 'var(--accent-amber)',
@@ -44,6 +49,7 @@ const config: Config = {
         sm: '8px',
         md: '12px',
         lg: '16px',
+        xl: '24px',
       },
       maxWidth: {
         app: '1120px',

@@ -35,6 +35,9 @@ class HomeViewModel @Inject constructor(
         .map { list -> list.filter { it.status == "ACTIVE" } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    val allCachedActivities: StateFlow<List<CachedActivityEntity>> = repository.cachedActivities
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     val recentActivities: StateFlow<List<CachedActivityEntity>> = repository.cachedActivities
         .map { list -> list.sortedByDescending { it.recordedAt }.take(6) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -153,14 +156,32 @@ class HomeViewModel @Inject constructor(
         }
     }
 
-    fun logStrengthVolume(exerciseName: String, sets: Int, reps: Int, weightKg: Double) {
+    fun logStrengthVolume(exerciseName: String, sets: Int, reps: Int, weightKg: Double, competitionId: String? = null) {
         viewModelScope.launch {
-            repository.logManualStrengthVolume(null, exerciseName, sets, reps, weightKg)
+            repository.logManualStrengthVolume(competitionId, exerciseName, sets, reps, weightKg)
                 .onSuccess {
                     _syncMessage.value = "Logged $exerciseName"
-                    _selectedCompetitionId.value?.let { loadCompetitionDetail(it) }
+                    (competitionId ?: _selectedCompetitionId.value)?.let { loadCompetitionDetail(it) }
                 }
                 .onFailure { _syncMessage.value = it.toUserErrorMessage("Failed to log workout") }
+        }
+    }
+
+    fun logCompetitionMetric(competitionId: String, metricType: String, value: Double, exerciseName: String?) {
+        viewModelScope.launch {
+            val req = com.guildgain.app.core.network.dto.ManualActivityRequestDto(
+                competitionId = competitionId,
+                metricType = metricType,
+                value = value,
+                exerciseName = exerciseName,
+                recordedAt = Instant.now().toString(),
+            )
+            repository.logManualActivity(req)
+                .onSuccess {
+                    _syncMessage.value = "Progress logged"
+                    loadCompetitionDetail(competitionId)
+                }
+                .onFailure { _syncMessage.value = it.toUserErrorMessage("Failed to log progress") }
         }
     }
 

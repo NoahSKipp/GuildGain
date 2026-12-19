@@ -4,6 +4,7 @@ import com.guildgain.app.core.database.CachedActivityEntity
 import com.guildgain.app.core.database.CachedCompetitionEntity
 import com.guildgain.app.core.network.dto.CompetitionDetailDto
 import com.guildgain.app.core.network.dto.CompetitionParticipantDto
+import com.guildgain.app.core.network.dto.CurrentPeriodDto
 import com.guildgain.app.core.network.dto.GuildLeaderboardEntryDto
 import com.guildgain.app.core.network.dto.PayoutBreakdownDto
 import com.guildgain.app.ui.home.computeCompetitionStandingInsight
@@ -98,7 +99,9 @@ class TodayInsightsTest {
 
         val secondPlace = computeCompetitionStandingInsight(comp, detail, "noah", fixedNow)
         assertEquals("1.2 km behind Maya", secondPlace.gapLabel)
-        assertEquals("1.3 km/day", secondPlace.paceLabel)
+        assertEquals("To finish", secondPlace.secondaryMetricTitle)
+        assertEquals("2.6 km left", secondPlace.secondaryMetricValue)
+        assertEquals("2.6 km to cross the finish line", secondPlace.headline)
         assertTrue(secondPlace.inPayoutZone)
         assertEquals(160, secondPlace.projectedXp)
         assertEquals("+160 XP (2nd · 25%)", secondPlace.payoutLabel)
@@ -107,6 +110,94 @@ class TodayInsightsTest {
         assertFalse(thirdPlace.inPayoutZone)
         assertEquals(0, thirdPlace.projectedXp)
         assertEquals("2.3 km to #2", thirdPlace.payoutLabel)
+    }
+
+    @Test
+    fun `progressive daily pushups shows todays quota and custom unitLabel instead of blind pace`() {
+        val comp = CachedCompetitionEntity(
+            id = "comp-pushups",
+            guildId = "g1",
+            guildName = "Iron Club",
+            name = "365 Progressive Pushups",
+            sportCategory = "STRENGTH",
+            metricType = "REPS",
+            winCondition = "DAILY_QUOTA_STREAK",
+            targetValue = 66795.0,
+            unitLabel = "pushups",
+            startTime = "2026-12-19T00:00:00Z",
+            endTime = "2027-12-19T00:00:00Z",
+            status = "ACTIVE",
+            calculatedXpPool = 1200,
+            participantCount = 2,
+            joined = true,
+            myCurrentValue = 0.0,
+            myRank = 1,
+            myXpAwarded = 0,
+            leaderValue = 0.0,
+        )
+        val detail = CompetitionDetailDto(
+            id = "comp-pushups",
+            creatorId = "noah",
+            name = "365 Progressive Pushups",
+            sportCategory = "STRENGTH",
+            metricType = "REPS",
+            winCondition = "DAILY_QUOTA_STREAK",
+            targetValue = 66795.0,
+            unitLabel = "pushups",
+            currentPeriod = CurrentPeriodDto(
+                periodNumber = 1,
+                totalPeriods = 365,
+                label = "Day 1 of 365",
+                target = 1.0,
+                effectiveTarget = 1.0,
+                myValue = 0.0,
+                cumulativeTarget = 1.0,
+            ),
+            startTime = "2026-12-19T00:00:00Z",
+            endTime = "2027-12-19T00:00:00Z",
+            status = "ACTIVE",
+            calculatedXpPool = 1200,
+            joined = true,
+            payoutBreakdown = PayoutBreakdownDto("WINNER_TAKES_ALL", 1200, 0, 0),
+            participants = listOf(
+                CompetitionParticipantDto("noah", "noah", "Noah Skipp", null, 8, 0.0, 1),
+                CompetitionParticipantDto("maya", "maya", "Maya Chen", null, 9, 0.0, 1),
+            ),
+        )
+
+        val insight = computeCompetitionStandingInsight(comp, detail, "noah", fixedNow)
+        assertEquals("Today's quota", insight.secondaryMetricTitle)
+        assertEquals("0 pushups / 1 pushups", insight.secondaryMetricValue)
+        assertEquals("1 pushups left for Day 1 of 365", insight.headline)
+        assertFalse(insight.secondaryMetricValue!!.contains("184"))
+        assertFalse(insight.secondaryMetricValue!!.contains("reps/day"))
+    }
+
+    @Test
+    fun `goal completion over multiple days shows daily target rate`() {
+        val comp = CachedCompetitionEntity(
+            id = "comp-steps-goal",
+            guildId = "g1",
+            guildName = "Northside",
+            name = "7-Day 100K Steps",
+            sportCategory = "WALKING",
+            metricType = "STEPS",
+            winCondition = "GOAL_COMPLETION",
+            targetValue = 100000.0,
+            startTime = "2026-12-19T00:00:00Z",
+            endTime = "2026-12-26T12:00:00Z", // 7 days left
+            status = "ACTIVE",
+            calculatedXpPool = 500,
+            participantCount = 2,
+            joined = true,
+            myCurrentValue = 30000.0,
+            myRank = 1,
+            myXpAwarded = 0,
+            leaderValue = 30000.0,
+        )
+        val insight = computeCompetitionStandingInsight(comp, null, "noah", fixedNow)
+        assertEquals("Daily target", insight.secondaryMetricTitle)
+        assertEquals("10,000 steps/day", insight.secondaryMetricValue)
     }
 
     @Test

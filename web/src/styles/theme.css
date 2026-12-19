@@ -4,9 +4,10 @@
 
 :root,
 [data-theme="dark"] {
-  --bg-canvas: #111315;
-  --bg-surface: #1a1d20;
-  --bg-subtle: #22262a;
+  --bg-canopy: #10211e;
+  --bg-canvas: #0d1012;
+  --bg-surface: #171b1f;
+  --bg-subtle: #20252b;
   --bg-hover: #292e33;
 
   --border-hairline: rgba(255, 255, 255, 0.08);
@@ -22,6 +23,18 @@
   --accent-teal-ink: #04201c;
   --accent-teal-soft: rgba(0, 191, 165, 0.14);
   --accent-teal-border: rgba(0, 191, 165, 0.35);
+
+  /* Expressive cockpit accents & color-drenched capsules */
+  --accent-cobalt: #0d5487;
+  --accent-cobalt-bright: #2e9aff;
+  --cap-emerald: #0f4439;
+  --cap-emerald-ink: #5eead4;
+  --cap-violet: #35205c;
+  --cap-violet-ink: #d8b4fe;
+  --cap-cobalt: #133156;
+  --cap-cobalt-ink: #7dd3fc;
+  --cap-coral: #4a231b;
+  --cap-coral-ink: #fdba74;
 
   /* Reserved strictly for 1st-place rank and XP awards */
   --accent-amber: #f59e0b;
@@ -41,10 +54,11 @@
 }
 
 [data-theme="light"] {
-  --bg-canvas: #f6f8f7;
+  --bg-canopy: #e5f2ee;
+  --bg-canvas: #f5f7f6;
   --bg-surface: #ffffff;
-  --bg-subtle: #edf2ef;
-  --bg-hover: #e4ebe7;
+  --bg-subtle: #eaf0ed;
+  --bg-hover: #e1e8e4;
 
   --border-hairline: #e2e8e5;
   --border-strong: #c8d3ce;
@@ -59,6 +73,18 @@
   --accent-teal-ink: #ffffff;
   --accent-teal-soft: #ddf4f0;
   --accent-teal-border: rgba(15, 118, 110, 0.28);
+
+  /* Expressive cockpit accents & color-drenched capsules */
+  --accent-cobalt: #0b5a94;
+  --accent-cobalt-bright: #0284c7;
+  --cap-emerald: #d6f2ea;
+  --cap-emerald-ink: #0f6b5c;
+  --cap-violet: #ece3fb;
+  --cap-violet-ink: #6d28d9;
+  --cap-cobalt: #ddeeff;
+  --cap-cobalt-ink: #075985;
+  --cap-coral: #fde8dc;
+  --cap-coral-ink: #b45309;
 
   /* Reserved strictly for 1st-place rank and XP awards */
   --accent-amber: #b45309;
@@ -107,15 +133,16 @@
   }
 
   .gg-panel {
-    @apply bg-surface border border-hairline rounded-lg;
+    @apply bg-surface border rounded-[20px];
+    border-color: color-mix(in srgb, var(--border-hairline) 60%, transparent);
   }
 
   .gg-btn {
-    @apply inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-medium rounded-md transition-colors duration-150 ease-out disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap;
+    @apply inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-medium rounded-full transition-colors duration-150 ease-out disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap;
   }
 
   .gg-btn-sm {
-    @apply px-3 py-1.5 text-xs;
+    @apply px-3.5 py-1.5 text-xs;
   }
 
   .gg-btn-primary {

@@ -59,8 +59,10 @@ data class DailyHealthSummary(
 )
 
 data class CompetitionStandingInsight(
+    val headline: String,
     val gapLabel: String,
-    val paceLabel: String?,
+    val secondaryMetricTitle: String?,
+    val secondaryMetricValue: String?,
     val projectedXp: Int,
     val inPayoutZone: Boolean,
     val payoutLabel: String,
@@ -178,11 +180,14 @@ fun computeCompetitionStandingInsight(
     val secondPlaceXp = detail?.payoutBreakdown?.secondPlaceXp
         ?: if (isTopHeavy) comp.calculatedXpPool - firstPlaceXp else 0
 
+    val unitLabel = detail?.unitLabel ?: detail?.rulesConfig?.unitLabel ?: comp.unitLabel
+    fun fmt(value: Double): String = formatMetricValue(value, comp.metricType, unitLabel)
+
     val gapLabel = when {
         rank == 1 && second != null -> {
             val lead = myValue - second.currentValue
             if (lead > 0.0) {
-                "Lead +${formatMetricValue(abs(lead), comp.metricType)}"
+                "Lead +${fmt(abs(lead))}"
             } else {
                 "Tied with ${second.displayName.substringBefore(' ')}"
             }
@@ -192,9 +197,9 @@ fun computeCompetitionStandingInsight(
             val leaderVal = first?.currentValue ?: comp.leaderValue
             val gap = (leaderVal - myValue).coerceAtLeast(0.0)
             if (first != null && gap > 0.0) {
-                "${formatMetricValue(gap, comp.metricType)} behind ${first.displayName.substringBefore(' ')}"
+                "${fmt(gap)} behind ${first.displayName.substringBefore(' ')}"
             } else if (gap > 0.0) {
-                "${formatMetricValue(gap, comp.metricType)} behind #1"
+                "${fmt(gap)} behind #1"
             } else {
                 "Tied with #${rank - 1}"
             }
@@ -202,31 +207,133 @@ fun computeCompetitionStandingInsight(
         else -> "Join to track"
     }
 
-    val paceLabel = if (comp.targetValue != null && comp.status == "ACTIVE") {
-        val remaining = comp.targetValue - myValue
-        if (remaining <= 0.0) {
-            "Goal reached"
-        } else {
-            val endInstant = runCatching { Instant.parse(comp.endTime) }.getOrNull()
-            val hoursLeft = if (endInstant != null) {
-                Duration.between(now, endInstant).toMinutes() / 60.0
-            } else {
-                0.0
-            }
-            if (hoursLeft <= 0.0) {
-                "${formatMetricValue(remaining, comp.metricType)} left"
-            } else {
-                val effectiveDays = max(0.5, hoursLeft / 24.0)
-                val perDay = remaining / effectiveDays
-                if (comp.metricType == "DISTANCE_KM") {
-                    String.format(Locale.US, "%.1f km/day", perDay)
+    val endInstant = runCatching { Instant.parse(comp.endTime) }.getOrNull()
+    val hoursLeft = if (endInstant != null) {
+        (Duration.between(now, endInstant).toMinutes() / 60.0).coerceAtLeast(0.0)
+    } else {
+        0.0
+    }
+    val timeLeftShort = formatTimeRemaining(comp.endTime, now)
+
+    val currentPeriod = detail?.currentPeriod
+    val myAnalytics = currentUserId?.let { id ->
+        detail?.analytics?.participants?.find { it.userId == id }
+    }
+
+    var secondaryMetricTitle: String? = null
+    var secondaryMetricValue: String? = null
+    if (comp.status == "ACTIVE") {
+        when (comp.winCondition) {
+            "DAILY_QUOTA_STREAK", "LAST_STANDING" -> {
+                val graceSuffix = if (comp.winCondition == "LAST_STANDING") {
+                    val allowed = detail?.rulesConfig?.gracePeriods ?: 0
+                    val missed = me?.missedPeriods ?: 0
+                    if (allowed > 0) " · ${(allowed - missed).coerceAtLeast(0)} grace" else ""
                 } else {
-                    "${formatMetricValue(perDay, comp.metricType)}/day"
+                    ""
+                }
+                if (currentPeriod != null) {
+                    val effTarget = currentPeriod.effectiveTarget
+                    secondaryMetricTitle = "Today's quota"
+                    secondaryMetricValue = if (currentPeriod.myValue >= effTarget && effTarget > 0.0) {
+                        "Cleared · ${fmt(effTarget)}$graceSuffix"
+                    } else {
+                        "${fmt(currentPeriod.myValue)} / ${fmt(effTarget)}$graceSuffix"
+                    }
+                } else {
+                    val baseTarget = detail?.rulesConfig?.progression?.baseTarget
+                    if (baseTarget != null && baseTarget > 0.0) {
+                        secondaryMetricTitle = "Today's quota"
+                        secondaryMetricValue = "${fmt(0.0)} / ${fmt(baseTarget)}$graceSuffix"
+                    }
+                }
+            }
+            "FIRST_TO_GOAL" -> {
+                val target = comp.targetValue
+                if (target != null) {
+                    val remaining = target - myValue
+                    secondaryMetricTitle = "To finish"
+                    secondaryMetricValue = if (remaining <= 0.0) "Goal reached" else "${fmt(remaining)} left"
+                }
+            }
+            "GOAL_COMPLETION" -> {
+                val target = comp.targetValue
+                if (target != null) {
+                    val remaining = target - myValue
+                    if (remaining <= 0.0) {
+                        secondaryMetricTitle = "To finish"
+                        secondaryMetricValue = "Goal reached"
+                    } else if (hoursLeft > 24.0) {
+                        val perDay = remaining / max(1.0, hoursLeft / 24.0)
+                        secondaryMetricTitle = "Daily target"
+                        secondaryMetricValue = if (comp.metricType == "DISTANCE_KM" && unitLabel.isNullOrBlank()) {
+                            String.format(Locale.US, "%.1f km/day", perDay)
+                        } else {
+                            "${fmt(perDay)}/day"
+                        }
+                    } else {
+                        secondaryMetricTitle = "To finish"
+                        secondaryMetricValue = "${fmt(remaining)} left"
+                    }
+                }
+            }
+            else -> {
+                val todayVal = myAnalytics?.todayValue ?: 0.0
+                if (todayVal > 0.0) {
+                    secondaryMetricTitle = "Logged today"
+                    secondaryMetricValue = fmt(todayVal)
                 }
             }
         }
-    } else {
-        null
+    }
+
+    val headline = when {
+        comp.status != "ACTIVE" -> "Final standing"
+        (comp.winCondition == "DAILY_QUOTA_STREAK" || comp.winCondition == "LAST_STANDING") && currentPeriod != null -> {
+            val remainingToday = currentPeriod.effectiveTarget - currentPeriod.myValue
+            if (remainingToday <= 0.0 && currentPeriod.effectiveTarget > 0.0) {
+                "${currentPeriod.label} cleared — streak alive"
+            } else {
+                "${fmt(remainingToday.coerceAtLeast(0.0))} left for ${currentPeriod.label}"
+            }
+        }
+        (comp.winCondition == "DAILY_QUOTA_STREAK" || comp.winCondition == "LAST_STANDING") -> {
+            val baseTarget = detail?.rulesConfig?.progression?.baseTarget
+            if (baseTarget != null && baseTarget > 0.0) {
+                "${fmt(baseTarget)} on the board today"
+            } else {
+                "Stay consistent to keep your streak"
+            }
+        }
+        comp.winCondition == "FIRST_TO_GOAL" && comp.targetValue != null -> {
+            val remaining = comp.targetValue - myValue
+            if (remaining <= 0.0) {
+                "You crossed the finish line"
+            } else {
+                "${fmt(remaining)} to cross the finish line"
+            }
+        }
+        rank == 1 && second != null -> {
+            val lead = myValue - second.currentValue
+            if (lead > 0.0) {
+                "Leading by +${fmt(lead)}"
+            } else {
+                "Tied for first with ${second.displayName.substringBefore(' ')}"
+            }
+        }
+        rank == 1 -> "Out in front — keep the rhythm"
+        rank != null && rank > 1 && first != null -> {
+            val gap = (first.currentValue - myValue).coerceAtLeast(0.0)
+            if (gap > 0.0) {
+                val suffix = if (timeLeftShort != "Ended" && timeLeftShort != "—") " with $timeLeftShort" else ""
+                "${fmt(gap)} behind ${first.displayName.substringBefore(' ')}$suffix"
+            } else {
+                "Level with ${first.displayName.substringBefore(' ')}"
+            }
+        }
+        comp.targetValue != null && myValue >= comp.targetValue -> "Goal complete"
+        comp.targetValue != null -> "${fmt((comp.targetValue - myValue).coerceAtLeast(0.0))} left before $timeLeftShort"
+        else -> "Every session counts"
     }
 
     var projectedXp = 0
@@ -247,7 +354,7 @@ fun computeCompetitionStandingInsight(
             val target = if (isTopHeavy) second else first
             if (target != null) {
                 val gapToPay = (target.currentValue - myValue).coerceAtLeast(0.0)
-                "${formatMetricValue(gapToPay, comp.metricType)} to #${target.rank}"
+                "${fmt(gapToPay)} to #${target.rank}"
             } else {
                 "Outside payout"
             }
@@ -256,8 +363,10 @@ fun computeCompetitionStandingInsight(
     }
 
     return CompetitionStandingInsight(
+        headline = headline,
         gapLabel = gapLabel,
-        paceLabel = paceLabel,
+        secondaryMetricTitle = secondaryMetricTitle,
+        secondaryMetricValue = secondaryMetricValue,
         projectedXp = projectedXp,
         inPayoutZone = inPayoutZone,
         payoutLabel = payoutLabel,

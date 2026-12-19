@@ -38,8 +38,10 @@ export interface DailyHealthSummary {
 }
 
 export interface CompetitionStandingInsight {
+  headline: string;
   gapLabel: string;
-  paceLabel: string | null;
+  secondaryMetricTitle: string | null;
+  secondaryMetricValue: string | null;
   projectedXp: number;
   inPayoutZone: boolean;
   payoutLabel: string;
@@ -210,13 +212,16 @@ export function computeCompetitionStandingInsight(
       ? comp.calculatedXpPool - firstPlaceXp
       : 0;
 
+  const unitLabel = detail?.unitLabel ?? detail?.rulesConfig?.unitLabel ?? comp.unitLabel ?? null;
+  const fmt = (value: number) => formatMetricValue(Math.abs(value), comp.metricType, unitLabel);
+
   let gapLabel = 'Join to track';
   if (rank === 1) {
     if (second) {
       const lead = myValue - second.currentValue;
       gapLabel =
         lead > 0
-          ? `Lead +${formatCompactDelta(lead, comp.metricType)}`
+          ? `Lead +${fmt(lead)}`
           : `Tied with ${second.displayName.split(' ')[0]}`;
     } else {
       gapLabel = 'Leading field';
@@ -226,32 +231,122 @@ export function computeCompetitionStandingInsight(
     const gap = Math.max(0, leaderVal - myValue);
     if (first && gap > 0) {
       const leaderShort = first.displayName.split(' ')[0];
-      gapLabel = `${formatCompactDelta(gap, comp.metricType)} behind ${leaderShort}`;
+      gapLabel = `${fmt(gap)} behind ${leaderShort}`;
     } else if (gap > 0) {
-      gapLabel = `${formatCompactDelta(gap, comp.metricType)} behind #1`;
+      gapLabel = `${fmt(gap)} behind #1`;
     } else {
       gapLabel = `Tied with #${rank - 1}`;
     }
   }
 
-  let paceLabel: string | null = null;
-  if (comp.targetValue != null && comp.status === 'ACTIVE') {
-    const remaining = comp.targetValue - myValue;
-    if (remaining <= 0) {
-      paceLabel = 'Goal reached';
-    } else {
-      const hoursLeft = Math.max(0, (new Date(comp.endTime).getTime() - now.getTime()) / 3_600_000);
-      if (hoursLeft <= 0) {
-        paceLabel = `${formatCompactDelta(remaining, comp.metricType)} left`;
+  const endMs = new Date(comp.endTime).getTime();
+  const hoursLeft = Number.isNaN(endMs) ? 0 : Math.max(0, (endMs - now.getTime()) / 3_600_000);
+  const totalMinutesLeft = Math.floor(hoursLeft * 60);
+  const timeLeftShort =
+    Number.isNaN(endMs)
+      ? '—'
+      : totalMinutesLeft <= 0
+        ? 'Ended'
+        : totalMinutesLeft >= 1440
+          ? `${Math.floor(totalMinutesLeft / 1440)}d ${Math.floor((totalMinutesLeft % 1440) / 60)}h left`
+          : totalMinutesLeft >= 60
+            ? `${Math.floor(totalMinutesLeft / 60)}h ${totalMinutesLeft % 60}m left`
+            : `${Math.max(1, totalMinutesLeft)}m left`;
+
+  const currentPeriod = detail?.currentPeriod ?? null;
+  const myAnalytics = currentUserId
+    ? detail?.analytics?.participants.find((p) => p.userId === currentUserId)
+    : undefined;
+
+  let secondaryMetricTitle: string | null = null;
+  let secondaryMetricValue: string | null = null;
+
+  if (comp.status === 'ACTIVE') {
+    if (comp.winCondition === 'DAILY_QUOTA_STREAK' || comp.winCondition === 'LAST_STANDING') {
+      const graceSuffix =
+        comp.winCondition === 'LAST_STANDING' && (detail?.rulesConfig?.gracePeriods ?? 0) > 0
+          ? ` · ${Math.max(0, (detail?.rulesConfig?.gracePeriods ?? 0) - (me?.missedPeriods ?? 0))} grace`
+          : '';
+      if (currentPeriod) {
+        const effTarget = currentPeriod.effectiveTarget;
+        secondaryMetricTitle = "Today's quota";
+        secondaryMetricValue =
+          currentPeriod.myValue >= effTarget && effTarget > 0
+            ? `Cleared · ${fmt(effTarget)}${graceSuffix}`
+            : `${fmt(currentPeriod.myValue)} / ${fmt(effTarget)}${graceSuffix}`;
       } else {
-        const effectiveDays = Math.max(0.5, hoursLeft / 24);
-        const perDay = remaining / effectiveDays;
-        paceLabel =
-          comp.metricType === 'DISTANCE_KM'
-            ? `${perDay.toFixed(1)} km/day`
-            : `${formatMetricValue(perDay, comp.metricType)}/day`;
+        const baseTarget = detail?.rulesConfig?.progression?.baseTarget;
+        if (baseTarget != null && baseTarget > 0) {
+          secondaryMetricTitle = "Today's quota";
+          secondaryMetricValue = `${fmt(0)} / ${fmt(baseTarget)}${graceSuffix}`;
+        }
       }
+    } else if (comp.winCondition === 'FIRST_TO_GOAL' && comp.targetValue != null) {
+      const remaining = comp.targetValue - myValue;
+      secondaryMetricTitle = 'To finish';
+      secondaryMetricValue = remaining <= 0 ? 'Goal reached' : `${fmt(remaining)} left`;
+    } else if (comp.winCondition === 'GOAL_COMPLETION' && comp.targetValue != null) {
+      const remaining = comp.targetValue - myValue;
+      if (remaining <= 0) {
+        secondaryMetricTitle = 'To finish';
+        secondaryMetricValue = 'Goal reached';
+      } else if (hoursLeft > 24) {
+        const perDay = remaining / Math.max(1, hoursLeft / 24);
+        secondaryMetricTitle = 'Daily target';
+        secondaryMetricValue =
+          comp.metricType === 'DISTANCE_KM' && !unitLabel
+            ? `${perDay.toFixed(1)} km/day`
+            : `${fmt(perDay)}/day`;
+      } else {
+        secondaryMetricTitle = 'To finish';
+        secondaryMetricValue = `${fmt(remaining)} left`;
+      }
+    } else if ((myAnalytics?.todayValue ?? 0) > 0) {
+      secondaryMetricTitle = 'Logged today';
+      secondaryMetricValue = fmt(myAnalytics!.todayValue);
     }
+  }
+
+  let headline = 'Every session counts';
+  if (comp.status !== 'ACTIVE') {
+    headline = 'Final standing';
+  } else if (
+    (comp.winCondition === 'DAILY_QUOTA_STREAK' || comp.winCondition === 'LAST_STANDING') &&
+    currentPeriod
+  ) {
+    const remainingToday = currentPeriod.effectiveTarget - currentPeriod.myValue;
+    headline =
+      remainingToday <= 0 && currentPeriod.effectiveTarget > 0
+        ? `${currentPeriod.label} cleared — streak alive`
+        : `${fmt(Math.max(0, remainingToday))} left for ${currentPeriod.label}`;
+  } else if (comp.winCondition === 'DAILY_QUOTA_STREAK' || comp.winCondition === 'LAST_STANDING') {
+    const baseTarget = detail?.rulesConfig?.progression?.baseTarget;
+    headline =
+      baseTarget != null && baseTarget > 0
+        ? `${fmt(baseTarget)} on the board today`
+        : 'Stay consistent to keep your streak';
+  } else if (comp.winCondition === 'FIRST_TO_GOAL' && comp.targetValue != null) {
+    const remaining = comp.targetValue - myValue;
+    headline =
+      remaining <= 0 ? 'You crossed the finish line' : `${fmt(remaining)} to cross the finish line`;
+  } else if (rank === 1 && second) {
+    const lead = myValue - second.currentValue;
+    headline =
+      lead > 0
+        ? `Leading by +${fmt(lead)}`
+        : `Tied for first with ${second.displayName.split(' ')[0]}`;
+  } else if (rank === 1) {
+    headline = 'Out in front — keep the rhythm';
+  } else if (rank && rank > 1 && first) {
+    const gap = Math.max(0, first.currentValue - myValue);
+    headline =
+      gap > 0
+        ? `${fmt(gap)} behind ${first.displayName.split(' ')[0]}${timeLeftShort !== 'Ended' && timeLeftShort !== '—' ? ` with ${timeLeftShort}` : ''}`
+        : `Level with ${first.displayName.split(' ')[0]}`;
+  } else if (comp.targetValue != null && myValue >= comp.targetValue) {
+    headline = 'Goal complete';
+  } else if (comp.targetValue != null) {
+    headline = `${fmt(Math.max(0, comp.targetValue - myValue))} left before ${timeLeftShort}`;
   }
 
   let projectedXp = 0;
@@ -272,13 +367,21 @@ export function computeCompetitionStandingInsight(
     const targetEntry = isTopHeavy ? second : first;
     if (targetEntry) {
       const gapToPay = Math.max(0, targetEntry.currentValue - myValue);
-      payoutLabel = `${formatCompactDelta(gapToPay, comp.metricType)} to #${targetEntry.rank}`;
+      payoutLabel = `${fmt(gapToPay)} to #${targetEntry.rank}`;
     } else {
       payoutLabel = 'Outside payout';
     }
   }
 
-  return { gapLabel, paceLabel, projectedXp, inPayoutZone, payoutLabel };
+  return {
+    headline,
+    gapLabel,
+    secondaryMetricTitle,
+    secondaryMetricValue,
+    projectedXp,
+    inPayoutZone,
+    payoutLabel,
+  };
 }
 
 export function computeGuildStandingSummary(

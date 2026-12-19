@@ -193,6 +193,19 @@ export const guildRoutes: FastifyPluginAsync<GuildRoutesOptions> = async (fastif
       return reply.code(400).send({ error: 'Validation Error', details: parsed.error.flatten() });
     }
 
+    const existingGuild = await opts.prisma.guild.findFirst({
+      where: {
+        name: { equals: parsed.data.name, mode: 'insensitive' },
+      },
+      select: { id: true, name: true },
+    });
+    if (existingGuild) {
+      return reply.code(409).send({
+        error: 'Conflict',
+        message: `A guild named "${existingGuild.name}" already exists. Choose another name or join it with an invite code.`,
+      });
+    }
+
     const inviteCode = generateInviteCode();
     const guild = await opts.prisma.$transaction(async (tx) => {
       const created = await tx.guild.create({
@@ -432,6 +445,22 @@ export const guildRoutes: FastifyPluginAsync<GuildRoutesOptions> = async (fastif
     const access = await requireMembershipWithTier(paramParsed.data.guildId, request.user.id);
     if (!request.user.isAdmin && (!access || !hasGuildPermission(access.resolved, 'EDIT_GUILD'))) {
       return reply.code(403).send({ error: 'Forbidden', message: 'EDIT_GUILD permission required' });
+    }
+
+    if (bodyParsed.data.name !== undefined) {
+      const existingGuild = await opts.prisma.guild.findFirst({
+        where: {
+          id: { not: paramParsed.data.guildId },
+          name: { equals: bodyParsed.data.name, mode: 'insensitive' },
+        },
+        select: { id: true, name: true },
+      });
+      if (existingGuild) {
+        return reply.code(409).send({
+          error: 'Conflict',
+          message: `A guild named "${existingGuild.name}" already exists.`,
+        });
+      }
     }
 
     const updated = await opts.prisma.guild.update({

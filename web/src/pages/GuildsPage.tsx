@@ -32,6 +32,8 @@ export const GuildsPage: React.FC<GuildsPageProps> = ({ guilds, friends, onRefre
   const [searchResults, setSearchResults] = useState<UserProfile[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [createError, setCreateError] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
   const [joining, setJoining] = useState(false);
 
   useEffect(() => {
@@ -50,11 +52,14 @@ export const GuildsPage: React.FC<GuildsPageProps> = ({ guilds, friends, onRefre
 
   async function handleCreateGuild(e: React.FormEvent) {
     e.preventDefault();
+    if (creating) return;
     setError(null);
+    setCreateError(null);
     if (name.trim().length < 2) {
-      setError('Enter a guild name (at least 2 characters).');
+      setCreateError('Enter a guild name (at least 2 characters).');
       return;
     }
+    setCreating(true);
     try {
       const created = await api.createGuild({
         name: name.trim(),
@@ -66,11 +71,14 @@ export const GuildsPage: React.FC<GuildsPageProps> = ({ guilds, friends, onRefre
       setName('');
       setDescription('');
       setAvatarFile(null);
+      setCreateError(null);
       setShowCreate(false);
       await onRefresh();
       navigate(`/guilds/${created.id}`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to create guild.');
+      setCreateError(err instanceof Error ? err.message : 'Failed to create guild.');
+    } finally {
+      setCreating(false);
     }
   }
 
@@ -346,7 +354,12 @@ export const GuildsPage: React.FC<GuildsPageProps> = ({ guilds, friends, onRefre
       {showCreate && (
         <div
           className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4"
-          onClick={() => setShowCreate(false)}
+          onClick={() => {
+            if (!creating) {
+              setCreateError(null);
+              setShowCreate(false);
+            }
+          }}
           role="dialog"
           aria-modal="true"
           aria-labelledby="create-guild-title"
@@ -359,12 +372,19 @@ export const GuildsPage: React.FC<GuildsPageProps> = ({ guilds, friends, onRefre
               <button
                 type="button"
                 className="gg-btn-ghost gg-btn-sm p-1.5"
-                onClick={() => setShowCreate(false)}
+                disabled={creating}
+                onClick={() => {
+                  setCreateError(null);
+                  setShowCreate(false);
+                }}
                 aria-label="Close"
               >
                 <X size={16} />
               </button>
             </div>
+            {createError && (
+              <div className="gg-error-banner" role="alert">{createError}</div>
+            )}
             <form className="space-y-4" onSubmit={handleCreateGuild} noValidate>
               <div>
                 <label className="gg-label" htmlFor="guild-name-input">Name</label>
@@ -401,10 +421,20 @@ export const GuildsPage: React.FC<GuildsPageProps> = ({ guilds, friends, onRefre
                 />
               </div>
               <div className="flex items-center justify-end gap-2 pt-2">
-                <button type="button" className="gg-btn-ghost" onClick={() => setShowCreate(false)}>
+                <button
+                  type="button"
+                  className="gg-btn-ghost"
+                  disabled={creating}
+                  onClick={() => {
+                    setCreateError(null);
+                    setShowCreate(false);
+                  }}
+                >
                   Cancel
                 </button>
-                <button type="submit" className="gg-btn-primary">Create guild</button>
+                <button type="submit" className="gg-btn-primary" disabled={creating}>
+                  {creating ? 'Creating…' : 'Create guild'}
+                </button>
               </div>
             </form>
           </div>

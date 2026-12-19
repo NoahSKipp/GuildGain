@@ -16,6 +16,8 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -140,5 +142,32 @@ class GuildManagementTest {
         assertTrue(deleted)
         assertEquals("Challenge deleted", vm.message.value)
         coVerify(exactly = 1) { repo.deleteCompetition("c-1") }
+    }
+
+    @Test
+    fun `GuildsViewModel createGuild surfaces 409 duplicate name error and resets isSubmitting`() = runTest {
+        val repo = mockk<GuildGainRepository>(relaxed = true)
+        coEvery { repo.refreshGuilds() } returns Result.success(emptyList())
+        coEvery { repo.getFriends() } returns Result.success(FriendsListResponseDto())
+
+        val errorBody = """{"error":"Conflict","message":"A guild named \"Iron Squad\" already exists."}"""
+        val httpError = retrofit2.HttpException(
+            retrofit2.Response.error<GuildSummaryDto>(
+                409,
+                errorBody.toResponseBody("application/json".toMediaType()),
+            ),
+        )
+        coEvery { repo.createGuild("Iron Squad", null, null) } returns Result.failure(httpError)
+
+        val vm = GuildsViewModel(repo)
+        advanceUntilIdle()
+
+        var createdCalled = false
+        vm.createGuild("Iron Squad", null, null) { createdCalled = true }
+        advanceUntilIdle()
+
+        assertEquals(false, createdCalled)
+        assertEquals(false, vm.isSubmitting.value)
+        assertTrue(vm.message.value?.contains("already exists") == true)
     }
 }

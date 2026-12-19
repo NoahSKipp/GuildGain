@@ -64,6 +64,7 @@ fun GuildsScreen(
     val friends by viewModel.friends.collectAsState()
     val searchResults by viewModel.searchResults.collectAsState()
     val message by viewModel.message.collectAsState()
+    val isSubmitting by viewModel.isSubmitting.collectAsState()
 
     var selectedTab by remember { mutableIntStateOf(0) }
     var showCreateDialog by remember { mutableStateOf(false) }
@@ -299,20 +300,24 @@ fun GuildsScreen(
 
     if (showCreateDialog) {
         CreateGuildDialog(
-            onDismiss = { showCreateDialog = false },
+            isSubmitting = isSubmitting,
+            onDismiss = { if (!isSubmitting) showCreateDialog = false },
             onCreate = { name, desc, uri ->
-                viewModel.createGuild(name, desc, uri)
-                showCreateDialog = false
+                viewModel.createGuild(name, desc, uri) {
+                    showCreateDialog = false
+                }
             },
         )
     }
 
     if (showJoinDialog) {
         JoinGuildDialog(
-            onDismiss = { showJoinDialog = false },
+            isSubmitting = isSubmitting,
+            onDismiss = { if (!isSubmitting) showJoinDialog = false },
             onJoin = { code ->
-                viewModel.joinGuild(code)
-                showJoinDialog = false
+                viewModel.joinGuild(code) {
+                    showJoinDialog = false
+                }
             },
         )
     }
@@ -320,6 +325,7 @@ fun GuildsScreen(
 
 @Composable
 private fun CreateGuildDialog(
+    isSubmitting: Boolean,
     onDismiss: () -> Unit,
     onCreate: (String, String?, Uri?) -> Unit,
 ) {
@@ -341,16 +347,19 @@ private fun CreateGuildDialog(
                     onValueChange = { name = it },
                     label = { Text("Guild name") },
                     singleLine = true,
+                    enabled = !isSubmitting,
                 )
                 OutlinedTextField(
                     value = description,
                     onValueChange = { description = it },
                     label = { Text("Description") },
+                    enabled = !isSubmitting,
                 )
                 OutlinedButton(
                     onClick = {
                         picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                     },
+                    enabled = !isSubmitting,
                 ) {
                     Text(if (selectedImage != null) "Avatar selected ✓" else "Pick Avatar Photo")
                 }
@@ -359,19 +368,20 @@ private fun CreateGuildDialog(
         confirmButton = {
             Button(
                 onClick = { onCreate(name, description, selectedImage) },
-                enabled = name.trim().length >= 2,
+                enabled = !isSubmitting && name.trim().length >= 2,
             ) {
-                Text("Create")
+                Text(if (isSubmitting) "Creating..." else "Create")
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+            TextButton(onClick = onDismiss, enabled = !isSubmitting) { Text("Cancel") }
         },
     )
 }
 
 @Composable
 private fun JoinGuildDialog(
+    isSubmitting: Boolean,
     onDismiss: () -> Unit,
     onJoin: (String) -> Unit,
 ) {
@@ -385,18 +395,19 @@ private fun JoinGuildDialog(
                 onValueChange = { code = it.uppercase() },
                 label = { Text("Invite code") },
                 singleLine = true,
+                enabled = !isSubmitting,
             )
         },
         confirmButton = {
             Button(
                 onClick = { onJoin(code) },
-                enabled = code.trim().length >= 4,
+                enabled = !isSubmitting && code.trim().length >= 4,
             ) {
-                Text("Join")
+                Text(if (isSubmitting) "Joining..." else "Join")
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+            TextButton(onClick = onDismiss, enabled = !isSubmitting) { Text("Cancel") }
         },
     )
 }

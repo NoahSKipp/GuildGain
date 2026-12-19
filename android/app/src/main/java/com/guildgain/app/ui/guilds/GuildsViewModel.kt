@@ -44,6 +44,9 @@ class GuildsViewModel @Inject constructor(
     private val _message = MutableStateFlow<String?>(null)
     val message: StateFlow<String?> = _message.asStateFlow()
 
+    private val _isSubmitting = MutableStateFlow(false)
+    val isSubmitting: StateFlow<Boolean> = _isSubmitting.asStateFlow()
+
     init {
         refreshAll()
     }
@@ -61,26 +64,38 @@ class GuildsViewModel @Inject constructor(
         avatarUri: Uri?,
         onCreated: ((String) -> Unit)? = null,
     ) {
+        if (_isSubmitting.value) return
         viewModelScope.launch {
-            repository.createGuild(name.trim(), description?.trim()?.ifBlank { null }, avatarUri)
-                .onSuccess {
-                    _message.value = "Created ${it.name}!"
-                    refreshAll()
-                    onCreated?.invoke(it.id)
-                }
-                .onFailure { _message.value = it.toUserErrorMessage("Failed to create guild") }
+            _isSubmitting.value = true
+            try {
+                repository.createGuild(name.trim(), description?.trim()?.ifBlank { null }, avatarUri)
+                    .onSuccess {
+                        _message.value = "Created ${it.name}!"
+                        refreshAll()
+                        onCreated?.invoke(it.id)
+                    }
+                    .onFailure { _message.value = it.toUserErrorMessage("Failed to create guild") }
+            } finally {
+                _isSubmitting.value = false
+            }
         }
     }
 
     fun joinGuild(inviteCode: String, onJoined: ((String) -> Unit)? = null) {
+        if (_isSubmitting.value) return
         viewModelScope.launch {
-            repository.joinGuild(inviteCode)
-                .onSuccess { guildId ->
-                    _message.value = "Joined guild!"
-                    refreshAll()
-                    onJoined?.invoke(guildId)
-                }
-                .onFailure { _message.value = it.toUserErrorMessage("Invalid invite code") }
+            _isSubmitting.value = true
+            try {
+                repository.joinGuild(inviteCode)
+                    .onSuccess { guildId ->
+                        _message.value = "Joined guild!"
+                        refreshAll()
+                        onJoined?.invoke(guildId)
+                    }
+                    .onFailure { _message.value = it.toUserErrorMessage("Invalid invite code") }
+            } finally {
+                _isSubmitting.value = false
+            }
         }
     }
 

@@ -16,8 +16,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.Instant
-import java.time.LocalDate
-import java.time.ZoneId
 import javax.inject.Inject
 
 @HiltViewModel
@@ -32,9 +30,12 @@ class HomeViewModel @Inject constructor(
         .map { list -> list.filter { it.status == "ACTIVE" } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val sparklinePoints: StateFlow<List<Float>> = repository.cachedActivities
-        .map { activities -> computeSevenDayTrend(activities) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), List(7) { 0f })
+    val recentActivities: StateFlow<List<CachedActivityEntity>> = repository.cachedActivities
+        .map { list -> list.sortedByDescending { it.recordedAt }.take(6) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    private val _isInitialLoading = MutableStateFlow(true)
+    val isInitialLoading: StateFlow<Boolean> = _isInitialLoading.asStateFlow()
 
     private val _isRefreshing = MutableStateFlow(false)
     val isRefreshing: StateFlow<Boolean> = _isRefreshing.asStateFlow()
@@ -73,27 +74,28 @@ class HomeViewModel @Inject constructor(
                 repository.syncHealthConnect()
                     .onSuccess { res ->
                         _syncMessage.value = if (res.inserted > 0) {
-                            "Synced ${res.inserted} new Health Connect records"
+                            "Synced ${res.inserted} new records"
                         } else {
-                            "All caught up (${res.skippedDuplicates} duplicates skipped)"
+                            "Up to date (${res.skippedDuplicates} skipped)"
                         }
                     }
                     .onFailure {
-                        _syncMessage.value = "Sync note: ${it.message ?: "unable to sync"}"
+                        _syncMessage.value = it.message ?: "Unable to sync Health Connect"
                     }
             }
 
             repository.refreshDashboard()
             updateLastSyncLabel()
             _isRefreshing.value = false
+            _isInitialLoading.value = false
         }
     }
 
     fun logStrengthVolume(exerciseName: String, sets: Int, reps: Int, weightKg: Double) {
         viewModelScope.launch {
             repository.logManualStrengthVolume(null, exerciseName, sets, reps, weightKg)
-                .onSuccess { _syncMessage.value = "Logged $exerciseName volume!" }
-                .onFailure { _syncMessage.value = it.message ?: "Failed to log lift" }
+                .onSuccess { _syncMessage.value = "Logged $exerciseName" }
+                .onFailure { _syncMessage.value = it.message ?: "Failed to log workout" }
         }
     }
 
@@ -113,28 +115,5 @@ class HomeViewModel @Inject constructor(
                 else -> "Synced ${minutesAgo / 60}h ago"
             }
         }
-    }
-
-    private fun computeSevenDayTrend(activities: List<CachedActivityEntity>): List<Float> {
-        val today = LocalDate.now()
-        val zone = ZoneId.systemDefault()
-        val buckets = MutableList(7) { 0f }
-        for (a in activities) {
-            val day = runCatching { Instant.parse(a.recordedAt).atZone(zone).toLocalDate() }.getOrNull() ?: continue
-            val daysAgo = (today.toEpochDay() - day.toEpochDay()).toInt()
-            if (daysAgo in 0..6) {
-                // Normalize diverse metrics into simple activity score for sparkline
-                val weight = when (a.metricType) {
-                    "STEPS" -> a.value / 1000.0
-                    "DISTANCE_KM" -> a.value * 2.0
-                    "VOLUME_KG" -> a.value / 500.0
-                    "ACTIVE_MINUTES" -> a.value / 10.0
-                    "CALORIES_KCAL" -> a.value / 100.0
-                    else -> a.value
-                }
-                buckets[6 - daysAgo] += weight.toFloat()
-            }
-        }
-        return buckets
     }
 }

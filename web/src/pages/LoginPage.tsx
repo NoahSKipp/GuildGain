@@ -1,13 +1,18 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Check, ChevronDown, ChevronUp, Copy, Download, Moon, Sun } from 'lucide-react';
 import { useAuth } from '../lib/auth';
 import { GuildGainMark } from '../components/Layout';
-import { ProgressRing } from '../components/ProgressRing';
 
 interface LoginPageProps {
   theme: 'dark' | 'light';
   onToggleTheme: () => void;
   returnTo?: string;
+}
+
+interface HealthState {
+  status: 'checking' | 'ok' | 'degraded' | 'unreachable';
+  db?: string;
+  redis?: string;
 }
 
 export const LoginPage: React.FC<LoginPageProps> = ({ theme, onToggleTheme, returnTo = '/' }) => {
@@ -16,9 +21,43 @@ export const LoginPage: React.FC<LoginPageProps> = ({ theme, onToggleTheme, retu
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [showDetails, setShowDetails] = useState(false);
+  const [health, setHealth] = useState<HealthState>({ status: 'checking' });
 
   const callbackUrl = `${window.location.origin}/auth/callback`;
   const apkUrl = config?.apkDownloadUrl || 'https://github.com/NoahSKipp/GuildGain/releases/latest';
+  const issuerHost = (() => {
+    if (!config?.authentikIssuerUrl) return 'Pending configuration';
+    try {
+      return new URL(config.authentikIssuerUrl).host;
+    } catch {
+      return config.authentikIssuerUrl;
+    }
+  })();
+  const isPlaceholderIssuer = Boolean(config?.authentikIssuerUrl?.includes('yourdomain.com'));
+
+  useEffect(() => {
+    let active = true;
+    fetch('/health', { headers: { Accept: 'application/json' } })
+      .then(async (res) => {
+        const data = (await res.json().catch(() => ({}))) as {
+          status?: string;
+          db?: string;
+          redis?: string;
+        };
+        if (!active) return;
+        if (res.ok && data.status === 'ok') {
+          setHealth({ status: 'ok', db: data.db ?? 'ok', redis: data.redis ?? 'ok' });
+        } else {
+          setHealth({ status: 'degraded', db: data.db, redis: data.redis });
+        }
+      })
+      .catch(() => {
+        if (active) setHealth({ status: 'unreachable' });
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   async function handleLogin() {
     setError(null);
@@ -26,7 +65,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ theme, onToggleTheme, retu
     try {
       await startLogin(returnTo);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to start Authentik login');
+      setError(err instanceof Error ? err.message : 'Unable to start Authentik sign-in.');
       setLoading(false);
     }
   }
@@ -37,81 +76,113 @@ export const LoginPage: React.FC<LoginPageProps> = ({ theme, onToggleTheme, retu
     setTimeout(() => setCopied(false), 1800);
   }
 
+  const healthDotColor =
+    health.status === 'ok'
+      ? 'bg-teal'
+      : health.status === 'checking'
+        ? 'bg-ink-muted'
+        : 'bg-error';
+
+  const healthLabel =
+    health.status === 'ok'
+      ? `API online · DB ${health.db} · Redis ${health.redis}`
+      : health.status === 'checking'
+        ? 'Checking server status…'
+        : health.status === 'degraded'
+          ? 'API degraded · check database or Redis'
+          : 'API unreachable';
+
   return (
-    <div className="login-shell">
-      <header className="login-topbar">
-        <div className="brand" style={{ padding: 0 }}>
-          <div className="brand-mark">
-            <GuildGainMark size={20} />
+    <div className="min-h-screen grid grid-cols-1 lg:grid-cols-[40%_60%] bg-canvas text-ink">
+      {/* Left 40%: Editorial Brand & Real Server Status */}
+      <aside className="bg-surface border-b lg:border-b-0 lg:border-r border-hairline flex flex-col justify-between px-7 py-8 sm:px-10 lg:px-12 lg:py-10">
+        <div className="flex items-center gap-2.5">
+          <div className="w-8 h-8 rounded-md bg-subtle border border-hairline flex items-center justify-center text-ink">
+            <GuildGainMark size={18} />
           </div>
-          <span>GuildGain</span>
+          <span className="text-base font-semibold tracking-tight">GuildGain</span>
         </div>
-        <button
-          id="theme-toggle-btn"
-          className="btn btn-ghost btn-sm"
-          onClick={onToggleTheme}
-          aria-label="Toggle theme"
-        >
-          {theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
-          <span>{theme === 'dark' ? 'Light' : 'Dark'}</span>
-        </button>
-      </header>
 
-      <main className="login-main">
-        {/* Left Calm Visual Preview */}
-        <section className="login-preview-card" aria-label="GuildGain overview">
-          <div style={{ textAlign: 'center' }}>
-            <span className="eyebrow">Today&apos;s Focus</span>
+        <div className="py-10 lg:py-0 max-w-sm space-y-6">
+          <div className="space-y-3">
+            <p className="text-xs font-medium uppercase tracking-[0.08em] text-ink-muted">
+              Self-hosted fitness utility
+            </p>
+            <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-ink leading-tight">
+              GuildGain tracks guild challenges, workout logs, and standings on your server.
+            </h1>
+            <p className="text-sm text-ink-secondary leading-relaxed">
+              Sign in with Authentik to sync Google Health Connect data from Android or record lifts directly from the browser.
+            </p>
           </div>
 
-          <ProgressRing
-            progress={0.78}
-            valueText="78%"
-            labelText="Weekly Goal"
-            size={184}
-            strokeWidth={14}
-            color="var(--primary)"
-          />
+          <dl className="divide-y divide-hairline border-y border-hairline text-xs">
+            <div className="py-2.5 flex items-center justify-between gap-4">
+              <dt className="text-ink-secondary">Identity</dt>
+              <dd className="tabular-mono text-ink font-medium">Authentik OIDC PKCE</dd>
+            </div>
+            <div className="py-2.5 flex items-center justify-between gap-4">
+              <dt className="text-ink-secondary">Mobile sync</dt>
+              <dd className="tabular-mono text-ink font-medium">Health Connect</dd>
+            </div>
+            <div className="py-2.5 flex items-center justify-between gap-4">
+              <dt className="text-ink-secondary">Scoring</dt>
+              <dd className="tabular-mono text-ink font-medium">Deterministic XP</dd>
+            </div>
+          </dl>
+        </div>
 
-          <div className="login-preview-metrics">
-            <div className="login-preview-tile">
-              <div className="eyebrow" style={{ fontSize: 10 }}>Active</div>
-              <div className="tnum" style={{ fontSize: 20, fontWeight: 700, marginTop: 4, color: 'var(--primary)' }}>
-                10K
-              </div>
-              <div className="small muted" style={{ fontSize: 11 }}>Race</div>
-            </div>
-            <div className="login-preview-tile">
-              <div className="eyebrow" style={{ fontSize: 10 }}>Guild Rank</div>
-              <div className="tnum" style={{ fontSize: 20, fontWeight: 700, marginTop: 4, color: 'var(--amber)' }}>
-                #1
-              </div>
-              <div className="small muted" style={{ fontSize: 11 }}>+480 XP</div>
-            </div>
-            <div className="login-preview-tile">
-              <div className="eyebrow" style={{ fontSize: 10 }}>Streak</div>
-              <div className="tnum" style={{ fontSize: 20, fontWeight: 700, marginTop: 4, color: 'var(--coral)' }}>
-                7d
-              </div>
-              <div className="small muted" style={{ fontSize: 11 }}>Momentum</div>
-            </div>
+        <div className="pt-4 border-t border-hairline space-y-1.5" aria-live="polite">
+          <div className="flex items-center gap-2 text-xs text-ink">
+            <span className={`w-2 h-2 rounded-full shrink-0 ${healthDotColor}`} />
+            <span className="tabular-mono">{healthLabel}</span>
           </div>
-        </section>
+          <div className="text-xs text-ink-muted tabular-mono truncate">
+            OIDC issuer: {issuerHost}
+          </div>
+        </div>
+      </aside>
 
-        {/* Right Sign-In Column */}
-        <section className="login-form-col">
-          <span className="eyebrow">Self-Hosted Social Fitness</span>
-          <h1 className="login-headline">Move together. Earn every level.</h1>
-          <p className="login-lead">
-            Private fitness competitions for your guild — synced with Google Health Connect on Android and hosted on your own homelab.
-          </p>
+      {/* Right 60%: Borderless Auth Surface */}
+      <main className="relative flex flex-col justify-between px-7 py-8 sm:px-12 lg:px-16 lg:py-10">
+        <div className="flex justify-end">
+          <button
+            id="theme-toggle-btn"
+            type="button"
+            className="gg-btn-ghost gg-btn-sm"
+            onClick={onToggleTheme}
+            aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+          >
+            {theme === 'dark' ? <Sun size={14} /> : <Moon size={14} />}
+            <span>{theme === 'dark' ? 'Light' : 'Dark'}</span>
+          </button>
+        </div>
 
-          {error && <div className="error-banner">{error}</div>}
+        <div className="w-full max-w-[400px] mx-auto py-12 lg:py-0 space-y-7">
+          <div className="space-y-2">
+            <h2 className="text-2xl font-semibold tracking-tight text-ink">Sign in</h2>
+            <p className="text-sm text-ink-secondary">
+              Authenticate via your homelab Authentik provider to access active competitions and guild standings.
+            </p>
+          </div>
 
-          <div className="stack" style={{ gap: 10, marginTop: 4 }}>
+          {isPlaceholderIssuer && (
+            <div className="px-3.5 py-2.5 text-xs rounded-md border border-hairline bg-subtle text-ink-secondary">
+              Placeholder OIDC issuer detected (<span className="tabular-mono text-ink">{issuerHost}</span>). Set <span className="tabular-mono text-ink">AUTHENTIK_ISSUER_URL</span> in your server environment before signing in.
+            </div>
+          )}
+
+          {error && (
+            <div className="gg-error-banner" role="alert">
+              {error}
+            </div>
+          )}
+
+          <div className="space-y-3">
             <button
               id="authentik-signin-btn"
-              className="btn btn-primary btn-full"
+              type="button"
+              className="gg-btn-primary w-full py-3"
               onClick={handleLogin}
               disabled={loading}
             >
@@ -122,60 +193,65 @@ export const LoginPage: React.FC<LoginPageProps> = ({ theme, onToggleTheme, retu
               href={apkUrl}
               target="_blank"
               rel="noreferrer"
-              className="btn btn-outline btn-full"
+              className="gg-btn-secondary w-full py-2.5"
             >
-              <Download size={16} />
-              Download Android Companion APK
+              <Download size={15} />
+              <span>Download Android APK</span>
             </a>
           </div>
 
-          <div className="login-disclosure">
+          <div className="pt-4 border-t border-hairline">
             <button
               id="server-details-toggle"
               type="button"
-              className="login-disclosure-btn"
+              className="w-full flex items-center justify-between text-xs font-medium text-ink-secondary hover:text-ink transition-colors duration-150 ease-out py-1"
               onClick={() => setShowDetails((prev) => !prev)}
               aria-expanded={showDetails}
+              aria-controls="oidc-details-panel"
             >
-              {showDetails ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
-              Server &amp; Authentik details
+              <span>OIDC provider details</span>
+              {showDetails ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
             </button>
 
             {showDetails && (
-              <div className="login-disclosure-panel">
-                <div className="small muted">
-                  Issuer:{' '}
-                  <span style={{ color: 'var(--text-primary)', wordBreak: 'break-all' }}>
+              <div id="oidc-details-panel" className="mt-3 space-y-3 text-xs">
+                <div className="space-y-1">
+                  <div className="text-ink-muted">Issuer URL</div>
+                  <div className="tabular-mono text-ink break-all bg-surface border border-hairline rounded-md px-3 py-2">
                     {config?.authentikIssuerUrl || 'Loading…'}
-                  </span>
+                  </div>
                 </div>
-                <div className="small muted">
-                  Client ID:{' '}
-                  <span style={{ color: 'var(--text-primary)' }}>
+                <div className="space-y-1">
+                  <div className="text-ink-muted">Client ID</div>
+                  <div className="tabular-mono text-ink bg-surface border border-hairline rounded-md px-3 py-2">
                     {config?.authentikClientId || '—'}
-                  </span>
+                  </div>
                 </div>
-                <div className="stack" style={{ gap: 6 }}>
-                  <span className="small muted">Web Redirect URI:</span>
-                  <div className="row" style={{ gap: 6 }}>
-                    <span className="code-pill" style={{ flex: 1 }}>
+                <div className="space-y-1">
+                  <div className="text-ink-muted">Web Redirect URI</div>
+                  <div className="flex items-center gap-2">
+                    <div className="tabular-mono text-ink flex-1 min-w-0 truncate bg-surface border border-hairline rounded-md px-3 py-2">
                       {callbackUrl}
-                    </span>
+                    </div>
                     <button
                       type="button"
-                      className="btn btn-ghost btn-sm"
+                      className="gg-btn-secondary gg-btn-sm py-2 px-2.5 shrink-0"
                       onClick={handleCopy}
                       title="Copy redirect URI"
                       aria-label="Copy redirect URI"
                     >
-                      {copied ? <Check size={14} /> : <Copy size={14} />}
+                      {copied ? <Check size={14} className="text-teal" /> : <Copy size={14} />}
                     </button>
                   </div>
                 </div>
               </div>
             )}
           </div>
-        </section>
+        </div>
+
+        <div className="text-xs text-ink-muted tabular-mono text-center lg:text-left">
+          {window.location.origin}
+        </div>
       </main>
     </div>
   );

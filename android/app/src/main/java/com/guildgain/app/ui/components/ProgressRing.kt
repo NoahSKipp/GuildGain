@@ -1,5 +1,6 @@
 package com.guildgain.app.ui.components
 
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -20,6 +21,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.guildgain.app.core.theme.GuildGainNumericStyles
 
 @Composable
 fun ProgressRing(
@@ -27,15 +29,15 @@ fun ProgressRing(
     valueText: String,
     labelText: String,
     modifier: Modifier = Modifier,
-    size: Dp = 84.dp,
-    strokeWidth: Dp = 8.dp,
+    size: Dp = 104.dp,
+    strokeWidth: Dp = 9.dp,
     accentColor: Color = MaterialTheme.colorScheme.primary,
     trackColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
 ) {
     val clamped = progress.coerceIn(0f, 1f)
     val animated by animateFloatAsState(
         targetValue = clamped,
-        animationSpec = tween(durationMillis = 650),
+        animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
         label = "ring_progress",
     )
 
@@ -59,26 +61,28 @@ fun ProgressRing(
                 style = Stroke(width = strokePx, cap = StrokeCap.Round),
             )
 
-            drawArc(
-                color = accentColor,
-                startAngle = -90f,
-                sweepAngle = 360f * animated,
-                useCenter = false,
-                topLeft = topLeft,
-                size = arcSize,
-                style = Stroke(width = strokePx, cap = StrokeCap.Round),
-            )
+            if (animated > 0f) {
+                drawArc(
+                    color = accentColor,
+                    startAngle = -90f,
+                    sweepAngle = 360f * animated,
+                    useCenter = false,
+                    topLeft = topLeft,
+                    size = arcSize,
+                    style = Stroke(width = strokePx, cap = StrokeCap.Round),
+                )
+            }
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
                 text = valueText,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold,
+                style = GuildGainNumericStyles.MetricMedium,
+                fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,
             )
             Text(
                 text = labelText,
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }

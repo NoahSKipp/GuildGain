@@ -38,19 +38,25 @@ export const JoinGuildPage: React.FC<JoinGuildPageProps> = ({
   }
 
   return (
-    <div className="login-shell">
-      <div className="login-card stack" style={{ textAlign: 'center' }}>
-        <h2 style={{ margin: 0 }}>{error ? 'Invite Failed' : 'Joining Guild…'}</h2>
+    <div className="min-h-screen bg-canvas text-ink flex items-center justify-center p-6">
+      <div className="w-full max-w-sm space-y-4">
+        <h1 className="text-xl font-semibold tracking-tight">
+          {error ? 'Invite failed' : 'Joining guild…'}
+        </h1>
         {error ? (
           <>
-            <div className="error-banner">{error}</div>
-            <button className="btn btn-primary" onClick={() => navigate('/guilds', { replace: true })}>
-              Go to Guilds
+            <div className="gg-error-banner" role="alert">{error}</div>
+            <button
+              type="button"
+              className="gg-btn-primary w-full"
+              onClick={() => navigate('/guilds', { replace: true })}
+            >
+              Open guilds
             </button>
           </>
         ) : (
-          <p className="muted" style={{ margin: 0 }}>
-            Redeeming invite code <strong>{inviteCode}</strong>…
+          <p className="text-sm text-ink-secondary">
+            Redeeming invite code <span className="tabular-mono text-ink font-medium">{inviteCode}</span>…
           </p>
         )}
       </div>

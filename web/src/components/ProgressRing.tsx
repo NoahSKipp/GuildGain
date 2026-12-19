@@ -13,25 +13,38 @@ export const ProgressRing: React.FC<ProgressRingProps> = ({
   progress,
   valueText,
   labelText,
-  size = 88,
+  size = 112,
   strokeWidth = 10,
-  color = 'var(--primary)',
+  color = 'var(--accent-teal-arc)',
 }) => {
   const clamped = Math.max(0, Math.min(1, progress));
   const radius = (size - strokeWidth) / 2;
   const circumference = 2 * Math.PI * radius;
   const offset = circumference * (1 - clamped);
-  const showMinArc = clamped > 0 ? Math.min(offset, circumference - 2) : circumference;
+  const dashOffset = clamped > 0 ? Math.min(offset, circumference - 2) : circumference;
 
   return (
-    <div style={{ position: 'relative', width: size, height: size, flexShrink: 0 }}>
-      <svg width={size} height={size} style={{ transform: 'rotate(-90deg)', display: 'block' }}>
+    <div
+      className="relative shrink-0"
+      style={{ width: size, height: size }}
+      role="progressbar"
+      aria-valuenow={Math.round(clamped * 100)}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-label={`${valueText} ${labelText}`}
+    >
+      <svg
+        width={size}
+        height={size}
+        className="block -rotate-90"
+        aria-hidden="true"
+      >
         <circle
           cx={size / 2}
           cy={size / 2}
           r={radius}
           fill="none"
-          stroke="var(--surface-elevated)"
+          stroke="var(--bg-subtle)"
           strokeWidth={strokeWidth}
         />
         <circle
@@ -42,28 +55,22 @@ export const ProgressRing: React.FC<ProgressRingProps> = ({
           stroke={color}
           strokeWidth={strokeWidth}
           strokeDasharray={circumference}
-          strokeDashoffset={showMinArc}
+          strokeDashoffset={dashOffset}
           strokeLinecap="round"
-          style={{ transition: 'stroke-dashoffset 0.65s cubic-bezier(0.2, 0, 0, 1)' }}
+          className="transition-[stroke-dashoffset] duration-200 ease-out"
         />
       </svg>
-      <div
-        style={{
-          position: 'absolute',
-          inset: 0,
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          justifyContent: 'center',
-          textAlign: 'center',
-          lineHeight: 1.15,
-          gap: 2,
-        }}
-      >
-        <span className="tnum" style={{ fontSize: Math.round(size * 0.21), fontWeight: 700, letterSpacing: '-0.02em' }}>
+      <div className="absolute inset-0 flex flex-col items-center justify-center text-center leading-tight gap-0.5">
+        <span
+          className="tabular-mono font-semibold tracking-tight text-ink"
+          style={{ fontSize: Math.max(15, Math.round(size * 0.21)) }}
+        >
           {valueText}
         </span>
-        <span className="muted" style={{ fontSize: Math.max(10, Math.round(size * 0.115)), fontWeight: 600 }}>
+        <span
+          className="text-ink-secondary font-medium"
+          style={{ fontSize: Math.max(11, Math.round(size * 0.105)) }}
+        >
           {labelText}
         </span>
       </div>

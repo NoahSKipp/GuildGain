@@ -2,35 +2,74 @@ package com.guildgain.app.core.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Dark Mode — Google Health / Fitbit warm sage-tinted charcoal (never pure #000000)
-val DarkBackground = Color(0xFF101413)
-val DarkSurface = Color(0xFF161B19)
-val DarkSurfaceContainer = Color(0xFF1C2320)
-val DarkSurfaceElevated = Color(0xFF252E2A)
-val DarkOutline = Color(0xFF2F3A35)
-val DarkTextPrimary = Color(0xFFECEFE9)
-val DarkTextSecondary = Color(0xFF9AA8A1)
+// Shared Cross-Platform Design Tokens — 1:1 parity with web/tailwind.config.ts & theme.css
 
-// Calm Fitbit / Google Health Accents
-val EmeraldPrimary = Color(0xFF4CD6BE)
-val EmeraldContainer = Color(0xFF123630)
-val TealSecondary = Color(0xFF70C3ED)
-val AmberXp = Color(0xFFF4C152)
-val AmberContainer = Color(0xFF3A2F13)
-val CoralBurn = Color(0xFFF28B66)
-val CoralContainer = Color(0xFF3A221A)
-// Warm olive sage for strength volume (replaces violet/purple on dark surfaces)
-val PurpleStrength = Color(0xFFA5C882)
+// Dark Mode (Primary) — Warm charcoal/slate canvas (never pure #000000)
+val DarkCanvas = Color(0xFF111315)
+val DarkSurface = Color(0xFF1A1D20)
+val DarkSurfaceSubtle = Color(0xFF22262A)
+val DarkSurfaceHover = Color(0xFF292E33)
+val DarkHairline = Color(0x14FFFFFF)      // rgba(255, 255, 255, 0.08)
+val DarkBorderStrong = Color(0x29FFFFFF)  // rgba(255, 255, 255, 0.16)
+val DarkInkPrimary = Color(0xFFF1F5F3)
+val DarkInkSecondary = Color(0xFF9BA4AC)
+val DarkInkMuted = Color(0xFF859099)
 
-// Light Mode — Calm Fitbit Mist & Pure White tonal cards
-val LightBackground = Color(0xFFF3F6F4)
-val LightSurface = Color(0xFFEBF0ED)
-val LightSurfaceContainer = Color(0xFFFFFFFF)
-val LightSurfaceElevated = Color(0xFFE3EAE6)
-val LightOutline = Color(0xFFD2DCD7)
-val LightTextPrimary = Color(0xFF141E1A)
-val LightTextSecondary = Color(0xFF53635C)
-val LightEmeraldPrimary = Color(0xFF006B5E)
-val LightEmeraldContainer = Color(0xFFD6EFEA)
-val LightAmberXp = Color(0xFFA87300)
-val LightAmberContainer = Color(0xFFFBEFD1)
+// Light Mode — Soft mineral off-white & crisp white surfaces
+val LightCanvas = Color(0xFFF6F8F7)
+val LightSurface = Color(0xFFFFFFFF)
+val LightSurfaceSubtle = Color(0xFFEDF2EF)
+val LightSurfaceHover = Color(0xFFE4EBE7)
+val LightHairline = Color(0xFFE2E8E5)
+val LightBorderStrong = Color(0xFFC8D3CE)
+val LightInkPrimary = Color(0xFF111716)
+val LightInkSecondary = Color(0xFF52605C)
+val LightInkMuted = Color(0xFF61706B)
+
+// Primary Athletic Accent — Teal / Emerald (active progress & primary actions)
+val TealActive = Color(0xFF00BFA5)
+val TealActiveAlt = Color(0xFF14B8A6)
+val TealInkDark = Color(0xFF04201C)
+val TealContainerDark = Color(0xFF0D2824)
+val TealPrimaryLight = Color(0xFF0F766E)
+val TealContainerLight = Color(0xFFDDF4F0)
+
+// Reserved STRICTLY for 1st-place rank and XP awards
+val AmberGold = Color(0xFFF59E0B)
+val AmberGoldLight = Color(0xFFB45309)
+val AmberContainerDark = Color(0xFF2E2209)
+val AmberContainerLight = Color(0xFFFEF3C7)
+
+// Status Error
+val StatusErrorDark = Color(0xFFF87171)
+val StatusErrorContainerDark = Color(0xFF2D1618)
+val StatusErrorLight = Color(0xFFB91C1C)
+val StatusErrorContainerLight = Color(0xFFFEF2F2)
+
+// Compatibility aliases mapped strictly to the disciplined palette
+val DarkBackground = DarkCanvas
+val DarkSurfaceContainer = DarkSurface
+val DarkSurfaceElevated = DarkSurfaceSubtle
+val DarkOutline = DarkBorderStrong
+val DarkTextPrimary = DarkInkPrimary
+val DarkTextSecondary = DarkInkSecondary
+
+val LightBackground = LightCanvas
+val LightSurfaceContainer = LightSurface
+val LightSurfaceElevated = LightSurfaceSubtle
+val LightOutline = LightBorderStrong
+val LightTextPrimary = LightInkPrimary
+val LightTextSecondary = LightInkSecondary
+
+val EmeraldPrimary = TealActive
+val EmeraldContainer = TealContainerDark
+val LightEmeraldPrimary = TealPrimaryLight
+val LightEmeraldContainer = TealContainerLight
+val TealSecondary = TealActiveAlt
+val AmberXp = AmberGold
+val AmberContainer = AmberContainerDark
+val LightAmberXp = AmberGoldLight
+val LightAmberContainer = AmberContainerLight
+val CoralBurn = StatusErrorDark
+val CoralContainer = StatusErrorContainerDark
+val PurpleStrength = TealActive

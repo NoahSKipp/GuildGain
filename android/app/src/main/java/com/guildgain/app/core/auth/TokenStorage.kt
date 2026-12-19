@@ -109,11 +109,19 @@ class TokenStorage @Inject constructor(
         prefs.edit().putBoolean(KEY_DARK_THEME, dark).apply()
     }
 
+    fun hasCompletedOnboarding(): Boolean =
+        prefs.getBoolean(KEY_ONBOARDING_COMPLETED, false)
+
+    fun setOnboardingCompleted(completed: Boolean) {
+        prefs.edit().putBoolean(KEY_ONBOARDING_COMPLETED, completed).apply()
+    }
+
     private companion object {
         const val PREFS_FILE = "guildgain_secure_store"
         const val KEY_AUTH_STATE = "oidc_auth_state"
         const val KEY_LAST_HEALTH_SYNC = "last_health_sync_iso"
         const val KEY_DARK_THEME = "dark_theme_preferred"
+        const val KEY_ONBOARDING_COMPLETED = "onboarding_completed"
         const val KEY_API_BASE_URL = "server_api_base_url"
         const val KEY_AUTHENTIK_ISSUER_URL = "server_authentik_issuer_url"
         const val KEY_AUTHENTIK_CLIENT_ID = "server_authentik_client_id"

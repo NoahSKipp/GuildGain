@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Plus, UserPlus, Users, X } from 'lucide-react';
+import { ChevronRight, Plus, UserPlus, X } from 'lucide-react';
 import type { FriendsResponse, GuildSummary, UserProfile } from '../lib/api';
 import { Avatar } from '../components/Avatar';
 
@@ -24,7 +24,6 @@ export const GuildsPage: React.FC<GuildsPageProps> = ({ guilds, friends, onRefre
   const navigate = useNavigate();
   const [tab, setTab] = useState<'guilds' | 'friends'>('guilds');
   const [showCreate, setShowCreate] = useState(false);
-  const [showJoin, setShowJoin] = useState(false);
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [avatarFile, setAvatarFile] = useState<File | null>(null);
@@ -33,6 +32,7 @@ export const GuildsPage: React.FC<GuildsPageProps> = ({ guilds, friends, onRefre
   const [searchResults, setSearchResults] = useState<UserProfile[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [joining, setJoining] = useState(false);
 
   useEffect(() => {
     if (searchQ.trim().length < 2) {
@@ -51,8 +51,15 @@ export const GuildsPage: React.FC<GuildsPageProps> = ({ guilds, friends, onRefre
   async function handleCreateGuild(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+    if (name.trim().length < 2) {
+      setError('Enter a guild name (at least 2 characters).');
+      return;
+    }
     try {
-      const created = await api.createGuild({ name: name.trim(), description: description.trim() || undefined });
+      const created = await api.createGuild({
+        name: name.trim(),
+        description: description.trim() || undefined,
+      });
       if (avatarFile) {
         await api.uploadGuildAvatar(created.id, avatarFile);
       }
@@ -63,224 +70,339 @@ export const GuildsPage: React.FC<GuildsPageProps> = ({ guilds, friends, onRefre
       await onRefresh();
       navigate(`/guilds/${created.id}`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to create guild');
+      setError(err instanceof Error ? err.message : 'Failed to create guild.');
     }
   }
 
   async function handleJoinGuild(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+    if (inviteCode.trim().length < 4) {
+      setError('Invite codes are at least 4 characters.');
+      return;
+    }
+    setJoining(true);
     try {
       const res = await api.joinGuild(inviteCode.trim());
       setInviteCode('');
-      setShowJoin(false);
       await onRefresh();
       navigate(`/guilds/${res.guildId}`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Invalid invite code');
+      setError(err instanceof Error ? err.message : 'Invalid invite code.');
+    } finally {
+      setJoining(false);
     }
   }
 
   return (
-    <div className="stack" style={{ gap: 20 }}>
-      <div className="page-header">
-        <div>
-          <span className="eyebrow">Community</span>
-          <h1 className="page-title">Guilds &amp; friends</h1>
+    <div className="space-y-6">
+      <header className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
+        <div className="space-y-1">
+          <div className="text-xs font-medium uppercase tracking-[0.08em] text-ink-muted">
+            Social
+          </div>
+          <h1 className="text-2xl font-semibold tracking-tight text-ink">Guilds &amp; friends</h1>
         </div>
-        <div className="row">
-          <button className="btn btn-tonal" onClick={() => setShowJoin(true)}>
-            <Users size={16} /> Join code
-          </button>
-          <button className="btn btn-primary" onClick={() => setShowCreate(true)}>
-            <Plus size={16} /> Create guild
-          </button>
-        </div>
-      </div>
+        <button type="button" className="gg-btn-primary w-fit" onClick={() => setShowCreate(true)}>
+          <Plus size={15} />
+          <span>Create guild</span>
+        </button>
+      </header>
 
-      {notice && <div className="success-banner">{notice}</div>}
-      {error && <div className="error-banner">{error}</div>}
+      {notice && <div className="gg-notice-banner" role="status">{notice}</div>}
+      {error && <div className="gg-error-banner" role="alert">{error}</div>}
 
-      <div className="tabs">
-        <button className={`tab-btn ${tab === 'guilds' ? 'active' : ''}`} onClick={() => setTab('guilds')}>
+      <div className="flex items-center gap-1 border-b border-hairline" role="tablist">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'guilds'}
+          onClick={() => setTab('guilds')}
+          className={`px-3.5 py-2.5 text-sm font-medium border-b-2 transition-colors duration-150 ease-out -mb-px ${
+            tab === 'guilds'
+              ? 'border-teal text-ink'
+              : 'border-transparent text-ink-secondary hover:text-ink'
+          }`}
+        >
           My guilds ({guilds.length})
         </button>
-        <button className={`tab-btn ${tab === 'friends' ? 'active' : ''}`} onClick={() => setTab('friends')}>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'friends'}
+          onClick={() => setTab('friends')}
+          className={`px-3.5 py-2.5 text-sm font-medium border-b-2 transition-colors duration-150 ease-out -mb-px ${
+            tab === 'friends'
+              ? 'border-teal text-ink'
+              : 'border-transparent text-ink-secondary hover:text-ink'
+          }`}
+        >
           Friends ({friends.accepted.length})
         </button>
       </div>
 
-      {tab === 'guilds' ? (
-        guilds.length === 0 ? (
-          <div className="card row-between" style={{ padding: '26px 28px' }}>
-            <div className="stack" style={{ gap: 4 }}>
-              <h3 style={{ margin: 0, fontSize: 17 }}>No guilds yet</h3>
-              <p className="small muted" style={{ margin: 0 }}>
-                Create a squad or join with an invite code to unlock guild leaderboards.
-              </p>
-            </div>
-            <button className="btn btn-primary" onClick={() => setShowCreate(true)}>Create guild</button>
-          </div>
-        ) : (
-          <div className="grid-2">
-            {guilds.map((g) => (
-              <div
-                key={g.id}
-                className="card card-clickable row"
-                style={{ gap: 16 }}
-                onClick={() => navigate(`/guilds/${g.id}`)}
-              >
-                <Avatar name={g.name} avatarUrl={g.avatarUrl} size={52} />
-                <div className="stack" style={{ flex: 1, gap: 4 }}>
-                  <div style={{ fontWeight: 700, fontSize: 16 }}>{g.name}</div>
-                  <div className="small muted">
-                    {g.memberCount} members · {g.activeCompetitionsCount} active · {g.myRole}
+      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,65fr)_minmax(0,35fr)] gap-6 items-start">
+        {/* Left 65%: Guilds or Friends Ledger */}
+        <section className="min-w-0 space-y-5">
+          {tab === 'guilds' ? (
+            guilds.length === 0 ? (
+              <div className="gg-panel p-6 space-y-2">
+                <h2 className="text-base font-semibold text-ink">No guilds joined</h2>
+                <p className="text-sm text-ink-secondary">
+                  Create a guild or enter an invite code in the sidebar to share leaderboards and challenges.
+                </p>
+                <div className="pt-1">
+                  <button
+                    type="button"
+                    className="gg-btn-primary gg-btn-sm"
+                    onClick={() => setShowCreate(true)}
+                  >
+                    Create guild
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="gg-panel overflow-hidden divide-y divide-hairline">
+                {guilds.map((g) => (
+                  <button
+                    key={g.id}
+                    type="button"
+                    onClick={() => navigate(`/guilds/${g.id}`)}
+                    className="w-full px-5 py-4 flex items-center justify-between gap-4 text-left hover:bg-hover transition-colors duration-150 ease-out"
+                  >
+                    <div className="flex items-center gap-3.5 min-w-0">
+                      <Avatar name={g.name} avatarUrl={g.avatarUrl} size={42} />
+                      <div className="min-w-0">
+                        <div className="text-sm font-semibold text-ink truncate">{g.name}</div>
+                        <div className="text-xs text-ink-secondary tabular-mono">
+                          {g.memberCount} members · {g.activeCompetitionsCount} active · {g.myRole}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-3 shrink-0">
+                      <span className="text-xs tabular-mono px-2 py-1 rounded-sm bg-subtle border border-hairline text-ink-secondary">
+                        {g.inviteCode}
+                      </span>
+                      <ChevronRight size={15} className="text-ink-muted" />
+                    </div>
+                  </button>
+                ))}
+              </div>
+            )
+          ) : (
+            <div className="space-y-4">
+              <input
+                className="gg-input"
+                placeholder="Search users by username or display name…"
+                aria-label="Search users"
+                value={searchQ}
+                onChange={(e) => setSearchQ(e.target.value)}
+              />
+
+              {searchResults.length > 0 && (
+                <div className="gg-panel overflow-hidden">
+                  <div className="px-4 py-2.5 border-b border-hairline text-xs font-medium uppercase tracking-[0.06em] text-ink-muted">
+                    Search results
+                  </div>
+                  <div className="divide-y divide-hairline">
+                    {searchResults.map((u) => (
+                      <div key={u.id} className="px-4 py-3 flex items-center justify-between gap-3">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <Avatar name={u.displayName} avatarUrl={u.avatarUrl} size={34} />
+                          <div className="min-w-0">
+                            <div className="text-sm font-medium text-ink truncate">{u.displayName}</div>
+                            <div className="text-xs text-ink-muted tabular-mono">@{u.username}</div>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          className="gg-btn-subtle gg-btn-sm shrink-0"
+                          onClick={async () => {
+                            await api.sendFriendRequest(u.username);
+                            setNotice(`Friend request sent to @${u.username}`);
+                            await onRefresh();
+                          }}
+                        >
+                          <UserPlus size={13} /> Add
+                        </button>
+                      </div>
+                    ))}
                   </div>
                 </div>
-                <span className="code-pill">{g.inviteCode}</span>
-              </div>
-            ))}
-          </div>
-        )
-      ) : (
-        <div className="stack" style={{ gap: 18 }}>
-          <input
-            className="input"
-            placeholder="Search users by username or display name…"
-            value={searchQ}
-            onChange={(e) => setSearchQ(e.target.value)}
-          />
-          {searchResults.length > 0 && (
-            <div className="stack" style={{ gap: 10 }}>
-              <div className="eyebrow">Search results</div>
-              <div className="list-group">
-                {searchResults.map((u) => (
-                  <div key={u.id} className="list-row">
-                    <div className="row" style={{ gap: 12 }}>
-                      <Avatar name={u.displayName} avatarUrl={u.avatarUrl} size={38} />
-                      <div>
-                        <div style={{ fontWeight: 600 }}>{u.displayName}</div>
-                        <div className="small muted">@{u.username}</div>
-                      </div>
-                    </div>
-                    <button
-                      className="btn btn-tonal btn-sm"
-                      onClick={async () => {
-                        await api.sendFriendRequest(u.username);
-                        setNotice(`Friend request sent to @${u.username}`);
-                        await onRefresh();
-                      }}
-                    >
-                      <UserPlus size={14} /> Add
-                    </button>
+              )}
+
+              <div className="gg-panel overflow-hidden">
+                <div className="px-4 py-2.5 border-b border-hairline text-xs font-medium uppercase tracking-[0.06em] text-ink-muted">
+                  Friends ({friends.accepted.length})
+                </div>
+                {friends.accepted.length === 0 ? (
+                  <div className="px-4 py-6 text-sm text-ink-secondary">
+                    No accepted friends yet. Search above to send a request.
                   </div>
-                ))}
+                ) : (
+                  <div className="divide-y divide-hairline">
+                    {friends.accepted.map((f) => (
+                      <div key={f.id} className="px-4 py-3 flex items-center justify-between gap-3">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <Avatar name={f.displayName} avatarUrl={f.avatarUrl} size={36} />
+                          <div className="min-w-0">
+                            <div className="text-sm font-medium text-ink truncate">{f.displayName}</div>
+                            <div className="text-xs text-ink-muted tabular-mono">
+                              Lvl {f.level} · {f.currentStreak}d streak
+                            </div>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <span className="gg-xp-chip">{f.totalXp} XP</span>
+                          <button
+                            type="button"
+                            className="gg-btn-ghost gg-btn-sm"
+                            onClick={async () => {
+                              await api.removeFriend(f.id);
+                              await onRefresh();
+                            }}
+                          >
+                            Remove
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
           )}
+        </section>
+
+        {/* Right 35%: Join Guild Inline Form & Pending Requests */}
+        <aside className="space-y-6 min-w-0">
+          <form className="gg-panel p-5 space-y-3" onSubmit={handleJoinGuild} noValidate>
+            <div className="text-xs font-medium uppercase tracking-[0.06em] text-ink-muted">
+              Join by invite code
+            </div>
+            <div>
+              <label className="gg-label" htmlFor="join-code-input">Code</label>
+              <input
+                id="join-code-input"
+                className="gg-input tabular-mono uppercase"
+                value={inviteCode}
+                onChange={(e) => setInviteCode(e.target.value.toUpperCase())}
+                placeholder="AB12CD34"
+                minLength={4}
+              />
+            </div>
+            <button type="submit" className="gg-btn-secondary w-full" disabled={joining}>
+              {joining ? 'Joining…' : 'Join guild'}
+            </button>
+          </form>
 
           {friends.incoming.length > 0 && (
-            <div className="stack" style={{ gap: 10 }}>
-              <div className="eyebrow">Pending requests</div>
-              <div className="list-group">
-                {friends.incoming.map((f) => (
-                  <div key={f.id} className="list-row">
-                    <div className="row" style={{ gap: 12 }}>
-                      <Avatar name={f.displayName} avatarUrl={f.avatarUrl} size={38} />
-                      <div>
-                        <div style={{ fontWeight: 600 }}>{f.displayName}</div>
-                        <div className="small muted">@{f.username}</div>
-                      </div>
-                    </div>
-                    <div className="row">
-                      <button className="btn btn-primary btn-sm" onClick={async () => { await api.acceptFriend(f.id); await onRefresh(); }}>Accept</button>
-                      <button className="btn btn-ghost btn-sm" onClick={async () => { await api.declineFriend(f.id); await onRefresh(); }}>Decline</button>
-                    </div>
-                  </div>
-                ))}
+            <section className="gg-panel overflow-hidden">
+              <div className="px-4 py-2.5 border-b border-hairline text-xs font-medium uppercase tracking-[0.06em] text-ink-muted">
+                Pending requests ({friends.incoming.length})
               </div>
-            </div>
-          )}
-
-          <div className="stack" style={{ gap: 10 }}>
-            <div className="eyebrow">Friends ({friends.accepted.length})</div>
-            {friends.accepted.length === 0 ? (
-              <div className="card small muted">No accepted friends yet. Search above to add friends.</div>
-            ) : (
-              <div className="list-group">
-                {friends.accepted.map((f) => (
-                  <div key={f.id} className="list-row">
-                    <div className="row" style={{ gap: 12 }}>
-                      <Avatar name={f.displayName} avatarUrl={f.avatarUrl} size={40} />
-                      <div>
-                        <div style={{ fontWeight: 600 }}>{f.displayName}</div>
-                        <div className="small muted">Level {f.level} · {f.currentStreak}d streak</div>
+              <div className="divide-y divide-hairline">
+                {friends.incoming.map((f) => (
+                  <div key={f.id} className="px-4 py-3 space-y-2.5">
+                    <div className="flex items-center gap-2.5">
+                      <Avatar name={f.displayName} avatarUrl={f.avatarUrl} size={32} />
+                      <div className="min-w-0">
+                        <div className="text-sm font-medium text-ink truncate">{f.displayName}</div>
+                        <div className="text-xs text-ink-muted tabular-mono">@{f.username}</div>
                       </div>
                     </div>
-                    <div className="row">
-                      <span className="pill pill-xp">{f.totalXp} XP</span>
+                    <div className="flex items-center gap-2">
                       <button
-                        className="btn btn-ghost btn-sm"
+                        type="button"
+                        className="gg-btn-primary gg-btn-sm flex-1"
                         onClick={async () => {
-                          await api.removeFriend(f.id);
+                          await api.acceptFriend(f.id);
                           await onRefresh();
                         }}
                       >
-                        Remove
+                        Accept
+                      </button>
+                      <button
+                        type="button"
+                        className="gg-btn-secondary gg-btn-sm flex-1"
+                        onClick={async () => {
+                          await api.declineFriend(f.id);
+                          await onRefresh();
+                        }}
+                      >
+                        Decline
                       </button>
                     </div>
                   </div>
                 ))}
               </div>
-            )}
-          </div>
-        </div>
-      )}
+            </section>
+          )}
+        </aside>
+      </div>
 
       {showCreate && (
-        <div className="modal-backdrop" onClick={() => setShowCreate(false)}>
-          <div className="modal-card" onClick={(e) => e.stopPropagation()}>
-            <div className="row-between" style={{ marginBottom: 14 }}>
-              <h2 style={{ margin: 0, fontSize: 20 }}>Create Guild</h2>
-              <button className="btn btn-ghost btn-sm" onClick={() => setShowCreate(false)}><X size={16} /></button>
+        <div
+          className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4"
+          onClick={() => setShowCreate(false)}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="create-guild-title"
+        >
+          <div className="gg-panel w-full max-w-md p-6 space-y-5" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between">
+              <h2 id="create-guild-title" className="text-lg font-semibold text-ink">
+                Create guild
+              </h2>
+              <button
+                type="button"
+                className="gg-btn-ghost gg-btn-sm p-1.5"
+                onClick={() => setShowCreate(false)}
+                aria-label="Close"
+              >
+                <X size={16} />
+              </button>
             </div>
-            <form className="stack" onSubmit={handleCreateGuild}>
-              <div className="field">
-                <label>Guild Name</label>
-                <input className="input" value={name} onChange={(e) => setName(e.target.value)} required minLength={2} />
+            <form className="space-y-4" onSubmit={handleCreateGuild} noValidate>
+              <div>
+                <label className="gg-label" htmlFor="guild-name-input">Name</label>
+                <input
+                  id="guild-name-input"
+                  className="gg-input"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="Morning Run Club"
+                  required
+                  minLength={2}
+                />
               </div>
-              <div className="field">
-                <label>Description</label>
-                <textarea className="textarea" rows={2} value={description} onChange={(e) => setDescription(e.target.value)} />
+              <div>
+                <label className="gg-label" htmlFor="guild-desc-input">Description</label>
+                <textarea
+                  id="guild-desc-input"
+                  className="gg-input"
+                  rows={2}
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                />
               </div>
-              <div className="field">
-                <label>Avatar Image (optional, PNG/JPEG/WebP)</label>
-                <input type="file" accept="image/png,image/jpeg,image/webp" onChange={(e) => setAvatarFile(e.target.files?.[0] ?? null)} />
+              <div>
+                <label className="gg-label" htmlFor="guild-avatar-input">
+                  Avatar image (optional, PNG/JPEG/WebP)
+                </label>
+                <input
+                  id="guild-avatar-input"
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  onChange={(e) => setAvatarFile(e.target.files?.[0] ?? null)}
+                  className="text-xs text-ink-secondary file:mr-3 file:px-3 file:py-1.5 file:rounded-sm file:border file:border-hairline file:bg-subtle file:text-ink file:text-xs file:font-medium"
+                />
               </div>
-              <div className="row" style={{ justifyContent: 'flex-end' }}>
-                <button type="button" className="btn btn-ghost" onClick={() => setShowCreate(false)}>Cancel</button>
-                <button type="submit" className="btn btn-primary">Create</button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {showJoin && (
-        <div className="modal-backdrop" onClick={() => setShowJoin(false)}>
-          <div className="modal-card" onClick={(e) => e.stopPropagation()}>
-            <div className="row-between" style={{ marginBottom: 14 }}>
-              <h2 style={{ margin: 0, fontSize: 20 }}>Join Guild</h2>
-              <button className="btn btn-ghost btn-sm" onClick={() => setShowJoin(false)}><X size={16} /></button>
-            </div>
-            <form className="stack" onSubmit={handleJoinGuild}>
-              <div className="field">
-                <label>Invite Code</label>
-                <input className="input" value={inviteCode} onChange={(e) => setInviteCode(e.target.value.toUpperCase())} placeholder="AB12CD34" required minLength={4} />
-              </div>
-              <div className="row" style={{ justifyContent: 'flex-end' }}>
-                <button type="button" className="btn btn-ghost" onClick={() => setShowJoin(false)}>Cancel</button>
-                <button type="submit" className="btn btn-primary">Join</button>
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <button type="button" className="gg-btn-ghost" onClick={() => setShowCreate(false)}>
+                  Cancel
+                </button>
+                <button type="submit" className="gg-btn-primary">Create guild</button>
               </div>
             </form>
           </div>

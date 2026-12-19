@@ -1,5 +1,6 @@
 package com.guildgain.app.ui.components
 
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -18,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import com.guildgain.app.core.theme.GuildGainNumericStyles
 
 @Composable
 fun HorizontalComparisonBar(
@@ -27,15 +29,16 @@ fun HorizontalComparisonBar(
     modifier: Modifier = Modifier,
     color: Color = MaterialTheme.colorScheme.primary,
 ) {
+    val clamped = fraction.coerceIn(0f, 1f)
     val animated by animateFloatAsState(
-        targetValue = fraction.coerceIn(0f, 1f),
-        animationSpec = tween(durationMillis = 500),
+        targetValue = clamped,
+        animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
         label = "bar_fraction",
     )
 
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -48,24 +51,26 @@ fun HorizontalComparisonBar(
             )
             Text(
                 text = valueText,
-                style = MaterialTheme.typography.labelMedium,
+                style = GuildGainNumericStyles.MetricSmall,
                 color = MaterialTheme.colorScheme.onSurface,
             )
         }
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(8.dp)
-                .clip(RoundedCornerShape(4.dp))
+                .height(6.dp)
+                .clip(RoundedCornerShape(3.dp))
                 .background(MaterialTheme.colorScheme.surfaceContainerHigh),
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth(animated.coerceAtLeast(if (fraction > 0f) 0.03f else 0f))
-                    .height(8.dp)
-                    .clip(RoundedCornerShape(4.dp))
-                    .background(color),
-            )
+            if (animated > 0f) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(animated.coerceAtLeast(0.025f))
+                        .height(6.dp)
+                        .clip(RoundedCornerShape(3.dp))
+                        .background(color),
+                )
+            }
         }
     }
 }

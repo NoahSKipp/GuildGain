@@ -34,6 +34,19 @@ class AuthViewModel @Inject constructor(
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error.asStateFlow()
 
+    private val _onboardingCompleted = MutableStateFlow(tokenStorage.hasCompletedOnboarding())
+    val onboardingCompleted: StateFlow<Boolean> = _onboardingCompleted.asStateFlow()
+
+    fun completeOnboarding() {
+        tokenStorage.setOnboardingCompleted(true)
+        _onboardingCompleted.value = true
+    }
+
+    fun resetOnboardingIfNeeded() {
+        tokenStorage.setOnboardingCompleted(false)
+        _onboardingCompleted.value = false
+    }
+
     fun saveServerConfig(
         apiBaseUrl: String,
         authentikIssuerUrl: String,

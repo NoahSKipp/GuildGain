@@ -1,14 +1,18 @@
 package com.guildgain.app.ui.navigation
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -17,6 +21,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -27,6 +32,7 @@ import androidx.navigation.compose.rememberNavController
 import com.guildgain.app.core.auth.AuthSessionState
 import com.guildgain.app.ui.auth.AuthViewModel
 import com.guildgain.app.ui.auth.LoginScreen
+import com.guildgain.app.ui.auth.OnboardingFlowScreen
 import com.guildgain.app.ui.competitions.CompetitionDetailScreen
 import com.guildgain.app.ui.competitions.CompetitionsScreen
 import com.guildgain.app.ui.competitions.CompetitionsViewModel
@@ -40,7 +46,7 @@ import com.guildgain.app.ui.profile.ProfileScreen
 import com.guildgain.app.ui.profile.ProfileViewModel
 
 private sealed class TabRoute(val route: String, val label: String, val icon: ImageVector) {
-    data object Home : TabRoute("home", "Home", Icons.Rounded.Home)
+    data object Home : TabRoute("home", "Today", Icons.Rounded.Home)
     data object Competitions : TabRoute("competitions", "Compete", Icons.Rounded.EmojiEvents)
     data object Guilds : TabRoute("guilds", "Guilds", Icons.Rounded.Groups)
     data object Profile : TabRoute("profile", "Profile", Icons.Rounded.Person)
@@ -55,15 +61,27 @@ fun GuildGainNavHost(
 ) {
     val authViewModel: AuthViewModel = hiltViewModel()
     val session by authViewModel.sessionState.collectAsState()
+    val onboardingCompleted by authViewModel.onboardingCompleted.collectAsState()
 
     if (session is AuthSessionState.Unauthenticated) {
         LoginScreen(viewModel = authViewModel)
         return
     }
 
+    val homeViewModel: HomeViewModel = hiltViewModel()
+    val guildsViewModel: GuildsViewModel = hiltViewModel()
+
+    if (!onboardingCompleted) {
+        OnboardingFlowScreen(
+            homeViewModel = homeViewModel,
+            guildsViewModel = guildsViewModel,
+            onComplete = { authViewModel.completeOnboarding() },
+        )
+        return
+    }
+
     val navController = rememberNavController()
     val competitionsViewModel: CompetitionsViewModel = hiltViewModel()
-    val guildsViewModel: GuildsViewModel = hiltViewModel()
     val bottomTabs = listOf(TabRoute.Home, TabRoute.Competitions, TabRoute.Guilds, TabRoute.Profile)
 
     val navBackStackEntry by navController.currentBackStackEntryAsState()
@@ -82,25 +100,39 @@ fun GuildGainNavHost(
     }
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
             if (showBottomBar) {
-                NavigationBar {
-                    bottomTabs.forEach { tab ->
-                        val selected = currentDestination?.hierarchy?.any { it.route == tab.route } == true
-                        NavigationBarItem(
-                            selected = selected,
-                            onClick = {
-                                navController.navigate(tab.route) {
-                                    popUpTo(navController.graph.findStartDestination().id) {
-                                        saveState = true
+                Column {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    NavigationBar(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                        tonalElevation = 0.dp,
+                    ) {
+                        bottomTabs.forEach { tab ->
+                            val selected = currentDestination?.hierarchy?.any { it.route == tab.route } == true
+                            NavigationBarItem(
+                                selected = selected,
+                                onClick = {
+                                    navController.navigate(tab.route) {
+                                        popUpTo(navController.graph.findStartDestination().id) {
+                                            saveState = true
+                                        }
+                                        launchSingleTop = true
+                                        restoreState = true
                                     }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
-                            },
-                            icon = { Icon(tab.icon, contentDescription = tab.label) },
-                            label = { Text(tab.label) },
-                        )
+                                },
+                                icon = { Icon(tab.icon, contentDescription = tab.label) },
+                                label = { Text(tab.label) },
+                                colors = NavigationBarItemDefaults.colors(
+                                    selectedIconColor = MaterialTheme.colorScheme.primary,
+                                    selectedTextColor = MaterialTheme.colorScheme.primary,
+                                    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                ),
+                            )
+                        }
                     }
                 }
             }
@@ -112,7 +144,6 @@ fun GuildGainNavHost(
             modifier = Modifier.padding(innerPadding),
         ) {
             composable(TabRoute.Home.route) {
-                val homeViewModel: HomeViewModel = hiltViewModel()
                 HomeScreen(
                     viewModel = homeViewModel,
                     onCreateCompetition = {

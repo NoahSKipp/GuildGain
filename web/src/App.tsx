@@ -56,40 +56,63 @@ const AppRoutes: React.FC = () => {
   const [friends, setFriends] = useState<FriendsResponse>({ accepted: [], incoming: [], outgoing: [] });
   const [activities, setActivities] = useState<ActivityLogItem[]>([]);
   const [xpHistory, setXpHistory] = useState<XpLedgerEntry[]>([]);
+  const [isInitialLoading, setIsInitialLoading] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [showQuickLog, setShowQuickLog] = useState(false);
+  const [quickLogCompId, setQuickLogCompId] = useState<string | null>(null);
+  const hasLoadedOnce = useRef(false);
 
   const refreshAll = useCallback(async () => {
     if (!tokenRef.current) return;
-    const [meRes, compsRes, tmplRes, guildsRes, friendsRes, actRes, xpRes] = await Promise.all([
-      api.getMe(),
-      api.getCompetitions(),
-      api.getTemplates(),
-      api.getGuilds(),
-      api.getFriends(),
-      api.getMyActivities(50),
-      api.getXpHistory(30),
-    ]);
-    setMe(meRes);
-    setCompetitions(compsRes.competitions);
-    setTemplates(tmplRes.templates);
-    setGuilds(guildsRes.guilds);
-    setFriends(friendsRes);
-    setActivities(actRes.activities);
-    setXpHistory(xpRes.entries);
+    if (!hasLoadedOnce.current) {
+      setIsInitialLoading(true);
+    }
+    setLoadError(null);
+    try {
+      const [meRes, compsRes, tmplRes, guildsRes, friendsRes, actRes, xpRes] = await Promise.all([
+        api.getMe(),
+        api.getCompetitions(),
+        api.getTemplates(),
+        api.getGuilds(),
+        api.getFriends(),
+        api.getMyActivities(50),
+        api.getXpHistory(30),
+      ]);
+      setMe(meRes);
+      setCompetitions(compsRes.competitions);
+      setTemplates(tmplRes.templates);
+      setGuilds(guildsRes.guilds);
+      setFriends(friendsRes);
+      setActivities(actRes.activities);
+      setXpHistory(xpRes.entries);
+      hasLoadedOnce.current = true;
+    } catch (err) {
+      setLoadError(err instanceof Error ? err.message : 'Unable to reach GuildGain API.');
+    } finally {
+      setIsInitialLoading(false);
+    }
   }, [api]);
 
   useEffect(() => {
     if (isAuthenticated) {
-      void refreshAll().catch(() => {});
+      void refreshAll();
     } else {
+      hasLoadedOnce.current = false;
       setMe(null);
+      setLoadError(null);
+      setIsInitialLoading(false);
     }
   }, [isAuthenticated, refreshAll]);
 
+  const openQuickLog = useCallback((competitionId?: string | null) => {
+    setQuickLogCompId(competitionId ?? null);
+    setShowQuickLog(true);
+  }, []);
+
   if (!isReady) {
     return (
-      <div className="login-shell">
-        <div className="muted">Loading GuildGain…</div>
+      <div className="min-h-screen bg-canvas text-ink-secondary flex items-center justify-center text-sm tabular-mono">
+        Loading GuildGain…
       </div>
     );
   }
@@ -126,7 +149,7 @@ const AppRoutes: React.FC = () => {
               <Layout
                 theme={theme}
                 onToggleTheme={toggleTheme}
-                onQuickLog={() => setShowQuickLog(true)}
+                onQuickLog={() => openQuickLog(null)}
                 onSignOut={signOut}
               />
             ) : (
@@ -140,8 +163,13 @@ const AppRoutes: React.FC = () => {
               <DashboardPage
                 me={me}
                 competitions={competitions}
+                guilds={guilds}
                 activities={activities}
-                onQuickLog={() => setShowQuickLog(true)}
+                loading={isInitialLoading}
+                error={loadError}
+                onRetry={refreshAll}
+                api={api}
+                onQuickLog={openQuickLog}
               />
             }
           />
@@ -193,6 +221,7 @@ const AppRoutes: React.FC = () => {
 
       {showQuickLog && (
         <LogActivityModal
+          competitionId={quickLogCompId}
           onClose={() => setShowQuickLog(false)}
           onSubmit={async (payload) => {
             await api.logManualActivity(payload);

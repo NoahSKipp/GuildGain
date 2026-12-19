@@ -35,84 +35,129 @@ export const LogActivityModal: React.FC<LogActivityModalProps> = ({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const parsedSets = Number(sets) || 0;
+  const parsedReps = Number(reps) || 0;
+  const parsedWeight = Number(weightKg) || 0;
   const totalVolume =
-    (Number(sets) || 0) >= 1 && (Number(reps) || 0) >= 1 && (Number(weightKg) || 0) >= 0
-      ? Number(((Number(sets) || 0) * (Number(reps) || 0) * (Number(weightKg) || 0)).toFixed(2))
+    parsedSets >= 1 && parsedReps >= 1 && parsedWeight >= 0
+      ? Number((parsedSets * parsedReps * parsedWeight).toFixed(2))
       : 0;
+  const parsedValue = Number(value) || 0;
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+    if (tab === 'strength' && (!exerciseName.trim() || totalVolume <= 0)) {
+      setError('Enter an exercise name and valid sets, reps, and weight.');
+      return;
+    }
+    if (tab === 'general' && parsedValue <= 0) {
+      setError('Enter a value greater than zero.');
+      return;
+    }
+
     setSubmitting(true);
     try {
       if (tab === 'strength') {
         await onSubmit({
           competitionId,
           metricType: 'VOLUME_KG',
-          exerciseName: exerciseName.trim() || 'Gym Lift',
-          sets: Number(sets),
-          reps: Number(reps),
-          weightKg: Number(weightKg),
+          exerciseName: exerciseName.trim(),
+          sets: parsedSets,
+          reps: parsedReps,
+          weightKg: parsedWeight,
         });
       } else {
         await onSubmit({
           competitionId,
           metricType,
-          value: Number(value),
+          value: parsedValue,
         });
       }
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to log activity');
+      setError(err instanceof Error ? err.message : 'Failed to log activity.');
     } finally {
       setSubmitting(false);
     }
   }
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal-card" onClick={(e) => e.stopPropagation()}>
-        <div className="row-between" style={{ marginBottom: 14 }}>
-          <h2 style={{ margin: 0, fontSize: 20 }}>Log Activity</h2>
-          <button className="btn btn-ghost btn-sm" onClick={onClose} aria-label="Close">
+    <div
+      className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4"
+      onClick={onClose}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="log-activity-title"
+    >
+      <div
+        className="gg-panel w-full max-w-md p-6 space-y-5"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between gap-4">
+          <h2 id="log-activity-title" className="text-lg font-semibold tracking-tight text-ink">
+            Log workout
+          </h2>
+          <button
+            type="button"
+            className="gg-btn-ghost gg-btn-sm p-1.5"
+            onClick={onClose}
+            aria-label="Close dialog"
+          >
             <X size={16} />
           </button>
         </div>
 
-        <div className="tabs">
+        <div className="grid grid-cols-2 p-1 rounded-md bg-subtle border border-hairline gap-1" role="tablist">
           <button
             type="button"
-            className={`tab-btn ${tab === 'strength' ? 'active' : ''}`}
-            onClick={() => setTab('strength')}
+            role="tab"
+            aria-selected={tab === 'strength'}
+            className={`py-1.5 text-xs font-medium rounded-sm transition-colors duration-150 ease-out ${
+              tab === 'strength' ? 'bg-surface text-ink border border-hairline' : 'text-ink-secondary hover:text-ink'
+            }`}
+            onClick={() => {
+              setError(null);
+              setTab('strength');
+            }}
           >
-            Strength Lift
+            Strength volume
           </button>
           <button
             type="button"
-            className={`tab-btn ${tab === 'general' ? 'active' : ''}`}
-            onClick={() => setTab('general')}
+            role="tab"
+            aria-selected={tab === 'general'}
+            className={`py-1.5 text-xs font-medium rounded-sm transition-colors duration-150 ease-out ${
+              tab === 'general' ? 'bg-surface text-ink border border-hairline' : 'text-ink-secondary hover:text-ink'
+            }`}
+            onClick={() => {
+              setError(null);
+              setTab('general');
+            }}
           >
-            General Metric
+            General metric
           </button>
         </div>
 
-        <form className="stack" onSubmit={handleSubmit}>
+        <form className="space-y-4" onSubmit={handleSubmit} noValidate>
           {tab === 'strength' ? (
             <>
-              <div className="field">
-                <label>Exercise Name</label>
+              <div>
+                <label className="gg-label" htmlFor="log-exercise">Exercise</label>
                 <input
-                  className="input"
+                  id="log-exercise"
+                  className="gg-input"
                   value={exerciseName}
                   onChange={(e) => setExerciseName(e.target.value)}
                   required
                 />
               </div>
-              <div className="grid-3">
-                <div className="field">
-                  <label>Sets</label>
+              <div className="grid grid-cols-3 gap-3">
+                <div>
+                  <label className="gg-label" htmlFor="log-sets">Sets</label>
                   <input
-                    className="input"
+                    id="log-sets"
+                    className="gg-input tabular-mono"
                     type="number"
                     min={1}
                     max={100}
@@ -121,10 +166,11 @@ export const LogActivityModal: React.FC<LogActivityModalProps> = ({
                     required
                   />
                 </div>
-                <div className="field">
-                  <label>Reps</label>
+                <div>
+                  <label className="gg-label" htmlFor="log-reps">Reps</label>
                   <input
-                    className="input"
+                    id="log-reps"
+                    className="gg-input tabular-mono"
                     type="number"
                     min={1}
                     max={500}
@@ -133,10 +179,11 @@ export const LogActivityModal: React.FC<LogActivityModalProps> = ({
                     required
                   />
                 </div>
-                <div className="field">
-                  <label>Weight (kg)</label>
+                <div>
+                  <label className="gg-label" htmlFor="log-weight">Weight (kg)</label>
                   <input
-                    className="input"
+                    id="log-weight"
+                    className="gg-input tabular-mono"
                     type="number"
                     min={0}
                     step="0.5"
@@ -146,40 +193,36 @@ export const LogActivityModal: React.FC<LogActivityModalProps> = ({
                   />
                 </div>
               </div>
-              <div
-                className="tonal-tile"
-                style={{
-                  background: 'var(--sage-soft)',
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  padding: '14px 18px',
-                }}
-              >
-                <span className="small" style={{ fontWeight: 600 }}>
-                  Calculated volume
-                </span>
-                <span className="tnum" style={{ color: 'var(--sage)', fontWeight: 700, fontSize: 16 }}>
+              <div className="flex items-center justify-between px-3.5 py-3 rounded-md bg-subtle border border-hairline">
+                <span className="text-xs text-ink-secondary">Calculated volume</span>
+                <span className="text-sm font-semibold text-teal tabular-mono">
                   {formatMetricValue(totalVolume, 'VOLUME_KG')}
                 </span>
               </div>
             </>
           ) : (
             <>
-              <div className="field">
-                <label>Metric Type</label>
-                <select className="select" value={metricType} onChange={(e) => setMetricType(e.target.value)}>
+              <div>
+                <label className="gg-label" htmlFor="log-metric-type">Metric type</label>
+                <select
+                  id="log-metric-type"
+                  className="gg-input"
+                  value={metricType}
+                  onChange={(e) => setMetricType(e.target.value)}
+                >
                   <option value="STEPS">Steps</option>
                   <option value="DISTANCE_KM">Distance (km)</option>
-                  <option value="ACTIVE_MINUTES">Active Minutes</option>
+                  <option value="ACTIVE_MINUTES">Active minutes</option>
                   <option value="CALORIES_KCAL">Calories (kcal)</option>
                   <option value="WORKOUT_COUNT">Workouts</option>
-                  <option value="VOLUME_KG">Strength Volume (kg)</option>
+                  <option value="VOLUME_KG">Strength volume (kg)</option>
                 </select>
               </div>
-              <div className="field">
-                <label>Value</label>
+              <div>
+                <label className="gg-label" htmlFor="log-metric-value">Value</label>
                 <input
-                  className="input"
+                  id="log-metric-value"
+                  className="gg-input tabular-mono"
                   type="number"
                   min={0.1}
                   step="any"
@@ -191,18 +234,18 @@ export const LogActivityModal: React.FC<LogActivityModalProps> = ({
             </>
           )}
 
-          {error && <div className="error-banner">{error}</div>}
+          {error && <div className="gg-error-banner" role="alert">{error}</div>}
 
-          <div className="row" style={{ justifyContent: 'flex-end', marginTop: 6 }}>
-            <button type="button" className="btn btn-ghost" onClick={onClose}>
+          <div className="flex items-center justify-end gap-2 pt-2">
+            <button type="button" className="gg-btn-ghost" onClick={onClose}>
               Cancel
             </button>
             <button
               type="submit"
-              className="btn btn-primary"
-              disabled={submitting || (tab === 'strength' ? totalVolume <= 0 : Number(value) <= 0)}
+              className="gg-btn-primary"
+              disabled={submitting}
             >
-              {submitting ? 'Saving...' : 'Save Activity'}
+              {submitting ? 'Saving…' : 'Save workout'}
             </button>
           </div>
         </form>

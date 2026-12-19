@@ -140,10 +140,12 @@ fun GuildsScreen(
                     } else {
                         items(guilds, key = { it.id }) { g ->
                             Card(
-                                shape = RoundedCornerShape(20.dp),
+                                shape = RoundedCornerShape(16.dp),
                                 colors = CardDefaults.cardColors(
                                     containerColor = MaterialTheme.colorScheme.surfaceContainer,
                                 ),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clickable { onOpenGuild(g.id) },
@@ -155,7 +157,7 @@ fun GuildsScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(14.dp),
                                 ) {
-                                    GuildAvatar(name = g.name, avatarUrl = g.avatarUrl, size = 50.dp)
+                                    GuildAvatar(name = g.name, avatarUrl = g.avatarUrl, size = 44.dp)
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
                                             text = g.name,
@@ -163,14 +165,14 @@ fun GuildsScreen(
                                             fontWeight = FontWeight.SemiBold,
                                         )
                                         Text(
-                                            text = "${g.memberCount} members • ${g.activeCompetitionsCount} active • ${g.myRole}",
-                                            style = MaterialTheme.typography.bodySmall,
+                                            text = "${g.memberCount} members · ${g.activeCompetitionsCount} active · ${g.myRole}",
+                                            style = com.guildgain.app.core.theme.GuildGainNumericStyles.MetricSmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
                                     }
                                     Text(
                                         text = g.inviteCode,
-                                        style = MaterialTheme.typography.labelSmall,
+                                        style = com.guildgain.app.core.theme.GuildGainNumericStyles.MetricSmall,
                                         color = MaterialTheme.colorScheme.primary,
                                     )
                                 }

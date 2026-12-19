@@ -38,37 +38,12 @@ export function formatWinCondition(condition: string): string {
   }
 }
 
-export function sportAccent(sport: string): string {
-  switch (sport) {
-    case 'RUNNING':
-      return 'var(--primary)';
-    case 'WALKING':
-      return 'var(--teal)';
-    case 'STRENGTH':
-      return 'var(--sage)';
-    case 'CYCLING':
-      return 'var(--coral)';
-    case 'SWIMMING':
-      return 'var(--teal)';
-    default:
-      return 'var(--amber)';
-  }
+export function sportAccent(_sport?: string): string {
+  return 'var(--accent-teal-arc)';
 }
 
-export function sportPillClass(sport: string): string {
-  switch (sport) {
-    case 'RUNNING':
-      return 'pill-primary';
-    case 'WALKING':
-    case 'SWIMMING':
-      return 'pill-teal';
-    case 'STRENGTH':
-      return 'pill-sage';
-    case 'CYCLING':
-      return 'pill-coral';
-    default:
-      return 'pill-xp';
-  }
+export function sportPillClass(_sport?: string): string {
+  return 'gg-chip';
 }
 
 export function formatRelativeTime(iso: string): string {
@@ -83,24 +58,24 @@ export function formatRelativeTime(iso: string): string {
   return new Date(iso).toLocaleDateString();
 }
 
+export function formatTimeRemaining(endIso: string): string {
+  const diffMs = new Date(endIso).getTime() - Date.now();
+  if (Number.isNaN(diffMs) || diffMs <= 0) return 'Ended';
+  const totalMinutes = Math.floor(diffMs / 60_000);
+  const days = Math.floor(totalMinutes / 1440);
+  const hours = Math.floor((totalMinutes % 1440) / 60);
+  const minutes = totalMinutes % 60;
+  if (days > 0) return `${days}d ${hours}h left`;
+  if (hours > 0) return `${hours}h ${minutes}m left`;
+  return `${Math.max(1, minutes)}m left`;
+}
+
 export function formatTodayDate(): string {
   return new Date().toLocaleDateString('en-US', {
     weekday: 'long',
     month: 'short',
     day: 'numeric',
   });
-}
-
-export function getLastSevenDayLabels(): string[] {
-  const letters = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
-  const labels: string[] = [];
-  const today = new Date();
-  for (let i = 6; i >= 0; i--) {
-    const d = new Date(today);
-    d.setDate(today.getDate() - i);
-    labels.push(letters[d.getDay()] ?? '·');
-  }
-  return labels;
 }
 
 export function resolveAvatarUrl(raw: string | null | undefined): string | null {

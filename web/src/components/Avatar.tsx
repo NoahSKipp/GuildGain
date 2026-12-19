@@ -7,15 +7,15 @@ interface AvatarProps {
   size?: number;
 }
 
-export const Avatar: React.FC<AvatarProps> = ({ name, avatarUrl, size = 42 }) => {
+export const Avatar: React.FC<AvatarProps> = ({ name, avatarUrl, size = 36 }) => {
   const resolved = resolveAvatarUrl(avatarUrl);
   if (resolved) {
     return (
       <img
         src={resolved}
         alt={name}
-        className="avatar"
-        style={{ width: size, height: size, background: 'var(--surface-elevated)' }}
+        className="rounded-full object-cover border border-hairline bg-subtle shrink-0"
+        style={{ width: size, height: size }}
       />
     );
   }
@@ -30,14 +30,13 @@ export const Avatar: React.FC<AvatarProps> = ({ name, avatarUrl, size = 42 }) =>
 
   return (
     <div
-      className="avatar"
+      className="rounded-full border border-hairline bg-subtle text-ink-secondary flex items-center justify-center shrink-0 tabular-mono font-medium select-none"
       style={{
         width: size,
         height: size,
-        background: 'var(--primary-soft)',
-        color: 'var(--primary)',
-        fontSize: Math.max(12, Math.round(size * 0.36)),
+        fontSize: Math.max(11, Math.round(size * 0.34)),
       }}
+      aria-hidden="true"
     >
       {initials}
     </div>

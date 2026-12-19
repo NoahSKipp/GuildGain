@@ -140,7 +140,7 @@ fun ProfileScreen(
 
             // Badges Section
             item {
-                Text("Badges", style = MaterialTheme.typography.titleLarge)
+                Text("Milestones", style = MaterialTheme.typography.titleLarge)
             }
             item {
                 val badges = me?.badges.orEmpty()
@@ -152,14 +152,19 @@ fun ProfileScreen(
                         ) {
                             row.forEach { b ->
                                 Card(
-                                    shape = RoundedCornerShape(16.dp),
+                                    shape = RoundedCornerShape(12.dp),
                                     colors = CardDefaults.cardColors(
                                         containerColor = if (b.unlocked) {
-                                            AmberXp.copy(alpha = 0.14f)
+                                            MaterialTheme.colorScheme.tertiaryContainer
                                         } else {
                                             MaterialTheme.colorScheme.surfaceContainer
                                         },
                                     ),
+                                    border = androidx.compose.foundation.BorderStroke(
+                                        1.dp,
+                                        MaterialTheme.colorScheme.outlineVariant,
+                                    ),
+                                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                                     modifier = Modifier.weight(1f),
                                 ) {
                                     Column(
@@ -167,9 +172,13 @@ fun ProfileScreen(
                                         verticalArrangement = Arrangement.spacedBy(4.dp),
                                     ) {
                                         Text(
-                                            text = if (b.unlocked) "★ ${b.title}" else b.title,
+                                            text = b.title,
                                             style = MaterialTheme.typography.labelLarge,
-                                            color = if (b.unlocked) AmberXp else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            color = if (b.unlocked) {
+                                                MaterialTheme.colorScheme.onTertiaryContainer
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            },
                                         )
                                         Text(
                                             text = b.description,
@@ -187,8 +196,10 @@ fun ProfileScreen(
             // Settings Card (Theme, Health Connect, Authentik)
             item {
                 Card(
-                    shape = RoundedCornerShape(20.dp),
+                    shape = RoundedCornerShape(16.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(
@@ -200,7 +211,7 @@ fun ProfileScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text("Dark Mode", style = MaterialTheme.typography.titleSmall)
+                            Text("Dark mode", style = MaterialTheme.typography.titleSmall)
                             Switch(checked = isDarkMode, onCheckedChange = onToggleDarkMode)
                         }
 
@@ -210,41 +221,49 @@ fun ProfileScreen(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("Health Connect Sync", style = MaterialTheme.typography.titleSmall)
+                                Text("Health Connect sync", style = MaterialTheme.typography.titleSmall)
                                 Text(
-                                    text = if (hasPermissions) "Connected • hourly WorkManager sync" else "Permissions needed",
+                                    text = if (hasPermissions) "Connected · hourly WorkManager sync" else "Permissions needed",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = if (hasPermissions) EmeraldPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
                             if (hasPermissions) {
-                                FilledTonalButton(onClick = { viewModel.syncHealthNow() }) { Text("Sync") }
+                                FilledTonalButton(
+                                    onClick = { viewModel.syncHealthNow() },
+                                    shape = RoundedCornerShape(10.dp),
+                                ) { Text("Sync") }
                             } else {
-                                Button(onClick = { healthPermissionLauncher.launch(viewModel.requiredHealthPermissions) }) {
+                                Button(
+                                    onClick = { healthPermissionLauncher.launch(viewModel.requiredHealthPermissions) },
+                                    shape = RoundedCornerShape(10.dp),
+                                ) {
                                     Text("Allow")
                                 }
                             }
                         }
 
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text("Authentik Account", style = MaterialTheme.typography.titleSmall)
+                            Text("Authentik account", style = MaterialTheme.typography.titleSmall)
                             val authenticated = session as? AuthSessionState.Authenticated
                             Text(
                                 text = if (authenticated != null) {
-                                    "Connected • ${authenticated.issuerUrl}"
+                                    "Connected · ${authenticated.issuerUrl}"
                                 } else {
                                     "Signed out"
                                 },
-                                style = MaterialTheme.typography.bodySmall,
+                                style = com.guildgain.app.core.theme.GuildGainNumericStyles.MetricSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
 
                         OutlinedButton(
                             onClick = onSignOut,
+                            shape = RoundedCornerShape(10.dp),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                             modifier = Modifier.fillMaxWidth(),
                         ) {
-                            Text("Sign Out")
+                            Text("Sign out")
                         }
                     }
                 }
@@ -252,12 +271,12 @@ fun ProfileScreen(
 
             // XP History
             item {
-                Text("XP History", style = MaterialTheme.typography.titleLarge)
+                Text("XP ledger", style = MaterialTheme.typography.titleLarge)
             }
             if (history.isEmpty()) {
                 item {
                     Text(
-                        text = "Win competitions to start building your XP ledger.",
+                        text = "Finish a competition in 1st or 2nd place to record XP awards.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -265,8 +284,10 @@ fun ProfileScreen(
             } else {
                 items(history, key = { it.id }) { entry ->
                     Card(
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(12.dp),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                     ) {
                         Row(
                             modifier = Modifier

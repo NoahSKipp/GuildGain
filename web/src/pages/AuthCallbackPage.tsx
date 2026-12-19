@@ -31,24 +31,30 @@ export const AuthCallbackPage: React.FC = () => {
         navigate(returnTo, { replace: true });
       })
       .catch((err) => {
-        setError(err instanceof Error ? err.message : 'Authentication failed');
+        setError(err instanceof Error ? err.message : 'Authentication failed.');
       });
   }, [searchParams, completeCallback, navigate]);
 
   return (
-    <div className="login-shell">
-      <div className="login-card stack" style={{ textAlign: 'center', gap: 16 }}>
-        <h2 style={{ margin: 0 }}>{error ? 'Sign-In Failed' : 'Signing you in…'}</h2>
+    <div className="min-h-screen bg-canvas text-ink flex items-center justify-center p-6">
+      <div className="w-full max-w-sm space-y-4">
+        <h1 className="text-xl font-semibold tracking-tight">
+          {error ? 'Sign-in failed' : 'Completing sign-in…'}
+        </h1>
         {error ? (
           <>
-            <div className="error-banner">{error}</div>
-            <button className="btn btn-primary" onClick={() => navigate('/login', { replace: true })}>
-              Back to Sign In
+            <div className="gg-error-banner" role="alert">{error}</div>
+            <button
+              type="button"
+              className="gg-btn-primary w-full"
+              onClick={() => navigate('/login', { replace: true })}
+            >
+              Back to sign in
             </button>
           </>
         ) : (
-          <p className="muted" style={{ margin: 0 }}>
-            Completing Authentik PKCE verification with your homelab server…
+          <p className="text-sm text-ink-secondary tabular-mono">
+            Verifying Authentik PKCE session…
           </p>
         )}
       </div>

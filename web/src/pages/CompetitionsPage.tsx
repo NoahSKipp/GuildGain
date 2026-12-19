@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Play, Plus, X } from 'lucide-react';
+import { ChevronRight, Play, Plus, X } from 'lucide-react';
 import type {
   CompetitionSummary,
   CompetitionTemplate,
@@ -10,8 +10,8 @@ import type {
 import {
   formatMetricValue,
   formatSportLabel,
+  formatTimeRemaining,
   formatWinCondition,
-  sportPillClass,
 } from '../lib/format';
 
 interface CompetitionsPageProps {
@@ -71,105 +71,144 @@ export const CompetitionsPage: React.FC<CompetitionsPageProps> = ({
   const filtered = competitions.filter((c) => c.status === tab);
 
   return (
-    <div className="stack" style={{ gap: 20 }}>
-      <div className="page-header">
-        <div>
-          <span className="eyebrow">Challenges</span>
-          <h1 className="page-title">Competitions</h1>
+    <div className="space-y-6">
+      <header className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
+        <div className="space-y-1">
+          <div className="text-xs font-medium uppercase tracking-[0.08em] text-ink-muted">
+            Challenges
+          </div>
+          <h1 className="text-2xl font-semibold tracking-tight text-ink">Competitions</h1>
         </div>
-        <button className="btn btn-primary" onClick={() => openBuilder(null)}>
-          <Plus size={16} />
-          Create challenge
+        <button type="button" className="gg-btn-primary w-fit" onClick={() => openBuilder(null)}>
+          <Plus size={15} />
+          <span>New challenge</span>
         </button>
-      </div>
+      </header>
 
-      <div className="tabs">
-        {(['ACTIVE', 'UPCOMING', 'COMPLETED', 'TEMPLATES'] as const).map((t) => (
-          <button
-            key={t}
-            className={`tab-btn ${tab === t ? 'active' : ''}`}
-            onClick={() => setTab(t)}
-          >
-            {t === 'TEMPLATES' ? `Templates (${templates.length})` : t.charAt(0) + t.slice(1).toLowerCase()}
-          </button>
-        ))}
+      <div
+        className="flex items-center gap-1 border-b border-hairline overflow-x-auto"
+        role="tablist"
+        aria-label="Competition views"
+      >
+        {(['ACTIVE', 'UPCOMING', 'COMPLETED', 'TEMPLATES'] as const).map((t) => {
+          const active = tab === t;
+          const label =
+            t === 'TEMPLATES'
+              ? `Templates (${templates.length})`
+              : `${t.charAt(0) + t.slice(1).toLowerCase()} (${competitions.filter((c) => c.status === t).length})`;
+          return (
+            <button
+              key={t}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => setTab(t)}
+              className={`px-3.5 py-2.5 text-sm font-medium border-b-2 transition-colors duration-150 ease-out whitespace-nowrap -mb-px ${
+                active
+                  ? 'border-teal text-ink'
+                  : 'border-transparent text-ink-secondary hover:text-ink'
+              }`}
+            >
+              {label}
+            </button>
+          );
+        })}
       </div>
 
       {tab === 'TEMPLATES' ? (
-        <div className="grid-2">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {templates.map((tmpl) => (
-            <div key={tmpl.id} className="card stack" style={{ gap: 12 }}>
-              <div className="row-between">
-                <div>
-                  <div style={{ fontWeight: 700, fontSize: 16 }}>{tmpl.name}</div>
-                  <div className="small muted">
-                    {tmpl.isSystemPreset ? 'Preset' : 'Custom template'}
+            <div key={tmpl.id} className="gg-panel p-5 flex flex-col justify-between gap-4">
+              <div className="space-y-2">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <h2 className="text-base font-semibold text-ink">{tmpl.name}</h2>
+                    <div className="text-xs text-ink-muted">
+                      {tmpl.isSystemPreset ? 'System preset' : 'Saved template'}
+                    </div>
                   </div>
+                  <button
+                    type="button"
+                    className="gg-btn-subtle gg-btn-sm shrink-0"
+                    onClick={() => openBuilder(tmpl)}
+                  >
+                    <Play size={12} />
+                    Start
+                  </button>
                 </div>
-                <button className="btn btn-tonal btn-sm" onClick={() => openBuilder(tmpl)}>
-                  <Play size={14} />
-                  Start
-                </button>
+                {tmpl.description && (
+                  <p className="text-xs text-ink-secondary leading-relaxed">{tmpl.description}</p>
+                )}
               </div>
-              {tmpl.description && <p className="small muted" style={{ margin: 0 }}>{tmpl.description}</p>}
-              <div className="row wrap" style={{ gap: 6 }}>
-                <span className={`pill ${sportPillClass(tmpl.sportCategory)}`}>
-                  {formatSportLabel(tmpl.sportCategory)}
-                </span>
-                <span className="pill pill-neutral">
-                  {formatWinCondition(tmpl.winCondition)}
-                </span>
+              <div className="flex flex-wrap items-center gap-2 text-xs text-ink-muted">
+                <span className="gg-chip">{formatSportLabel(tmpl.sportCategory)}</span>
+                <span>{formatWinCondition(tmpl.winCondition)}</span>
                 {tmpl.defaultTargetValue && (
-                  <span className="small muted tnum">
-                    {formatMetricValue(tmpl.defaultTargetValue, tmpl.metricType)}
+                  <span className="tabular-mono">
+                    · {formatMetricValue(tmpl.defaultTargetValue, tmpl.metricType)}
                   </span>
                 )}
-                <span className="small muted tnum">{tmpl.defaultDurationHours}h</span>
+                <span className="tabular-mono">· {tmpl.defaultDurationHours}h</span>
               </div>
             </div>
           ))}
         </div>
       ) : filtered.length === 0 ? (
-        <div className="card row-between" style={{ padding: '26px 28px' }}>
-          <div className="stack" style={{ gap: 4 }}>
-            <h3 style={{ margin: 0, fontSize: 17 }}>No {tab.toLowerCase()} competitions</h3>
-            <p className="small muted" style={{ margin: 0 }}>
-              Launch a preset from the template library to get moving.
+        <div className="gg-panel p-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+          <div className="space-y-1">
+            <h2 className="text-base font-semibold text-ink">
+              No {tab.toLowerCase()} competitions
+            </h2>
+            <p className="text-sm text-ink-secondary">
+              Launch a preset from the template library to start tracking standings.
             </p>
           </div>
-          <button className="btn btn-primary" onClick={() => setTab('TEMPLATES')}>
+          <button
+            type="button"
+            className="gg-btn-primary gg-btn-sm w-fit"
+            onClick={() => setTab('TEMPLATES')}
+          >
             Open templates
           </button>
         </div>
       ) : (
-        <div className="grid-2">
-          {filtered.map((comp) => (
-            <div
-              key={comp.id}
-              className="card card-clickable stack"
-              style={{ gap: 12 }}
-              onClick={() => navigate(`/competitions/${comp.id}`)}
-            >
-              <div className="row-between">
-                <span style={{ fontWeight: 700, fontSize: 16 }}>{comp.name}</span>
-                <span className="pill pill-xp">{comp.calculatedXpPool} XP</span>
-              </div>
-              <div className="row wrap" style={{ gap: 6 }}>
-                <span className={`pill ${sportPillClass(comp.sportCategory)}`}>
-                  {formatSportLabel(comp.sportCategory)}
-                </span>
-                {comp.guildName && <span className="pill pill-neutral">{comp.guildName}</span>}
-              </div>
-              <div className="row-between small muted">
-                <span>
-                  {formatWinCondition(comp.winCondition)} · {comp.participantCount} players
-                </span>
-                <span style={{ color: 'var(--primary)', fontWeight: 600 }}>
-                  {comp.joined ? (comp.myRank ? `Rank #${comp.myRank}` : 'Joined') : 'View'}
-                </span>
-              </div>
-            </div>
-          ))}
+        <div className="gg-panel overflow-hidden">
+          <div className="divide-y divide-hairline">
+            {filtered.map((comp) => (
+              <button
+                key={comp.id}
+                type="button"
+                onClick={() => navigate(`/competitions/${comp.id}`)}
+                className="w-full px-5 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 text-left hover:bg-hover transition-colors duration-150 ease-out"
+              >
+                <div className="space-y-1 min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-sm font-semibold text-ink truncate">{comp.name}</span>
+                    <span className="gg-chip">{formatSportLabel(comp.sportCategory)}</span>
+                    {comp.guildName && (
+                      <span className="text-xs text-ink-muted">{comp.guildName}</span>
+                    )}
+                  </div>
+                  <div className="text-xs text-ink-secondary tabular-mono">
+                    {formatWinCondition(comp.winCondition)} · {comp.participantCount} participants
+                    {comp.status === 'ACTIVE' ? ` · ${formatTimeRemaining(comp.endTime)}` : ''}
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-3 shrink-0">
+                  <span className="gg-xp-chip">{comp.calculatedXpPool} XP</span>
+                  <span
+                    className={`text-xs tabular-mono font-medium min-w-[56px] text-right ${
+                      comp.myRank === 1 ? 'text-amber' : 'text-ink-secondary'
+                    }`}
+                  >
+                    {comp.joined ? (comp.myRank ? `Rank #${comp.myRank}` : 'Joined') : 'View'}
+                  </span>
+                  <ChevronRight size={15} className="text-ink-muted" />
+                </div>
+              </button>
+            ))}
+          </div>
         </div>
       )}
 
@@ -241,6 +280,10 @@ const CreateCompetitionModal: React.FC<CreateModalProps> = ({
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+    if (name.trim().length < 2) {
+      setError('Enter a competition name (at least 2 characters).');
+      return;
+    }
     setSubmitting(true);
     try {
       const created = await api.createCompetition({
@@ -257,76 +300,134 @@ const CreateCompetitionModal: React.FC<CreateModalProps> = ({
       });
       await onCreated(created.id);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to create competition');
+      setError(err instanceof Error ? err.message : 'Failed to create competition.');
     } finally {
       setSubmitting(false);
     }
   }
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal-card" onClick={(e) => e.stopPropagation()}>
-        <div className="row-between" style={{ marginBottom: 14 }}>
-          <h2 style={{ margin: 0, fontSize: 20 }}>
-            {template ? `Launch: ${template.name}` : 'Create Competition'}
+    <div
+      className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4 overflow-y-auto"
+      onClick={onClose}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="create-comp-title"
+    >
+      <div
+        className="gg-panel w-full max-w-lg p-6 space-y-5 my-auto"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between gap-4">
+          <h2 id="create-comp-title" className="text-lg font-semibold text-ink">
+            {template ? `Launch ${template.name}` : 'Create competition'}
           </h2>
-          <button className="btn btn-ghost btn-sm" onClick={onClose}>
+          <button type="button" className="gg-btn-ghost gg-btn-sm p-1.5" onClick={onClose} aria-label="Close">
             <X size={16} />
           </button>
         </div>
 
-        <form className="stack" onSubmit={handleSubmit}>
-          <div className="field">
-            <label>Name</label>
-            <input className="input" value={name} onChange={(e) => setName(e.target.value)} required minLength={2} />
+        <form className="space-y-4" onSubmit={handleSubmit} noValidate>
+          <div>
+            <label className="gg-label" htmlFor="comp-name">Name</label>
+            <input
+              id="comp-name"
+              className="gg-input"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="10K Weekend Race"
+              required
+              minLength={2}
+            />
           </div>
-          <div className="field">
-            <label>Description</label>
-            <textarea className="textarea" rows={2} value={description} onChange={(e) => setDescription(e.target.value)} />
+          <div>
+            <label className="gg-label" htmlFor="comp-desc">Description</label>
+            <textarea
+              id="comp-desc"
+              className="gg-input"
+              rows={2}
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+            />
           </div>
-          <div className="grid-2">
-            <div className="field">
-              <label>Sport Category</label>
-              <select className="select" value={sportCategory} onChange={(e) => setSportCategory(e.target.value)}>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="gg-label" htmlFor="comp-sport">Sport category</label>
+              <select
+                id="comp-sport"
+                className="gg-input"
+                value={sportCategory}
+                onChange={(e) => setSportCategory(e.target.value)}
+              >
                 {['RUNNING', 'WALKING', 'STRENGTH', 'CYCLING', 'SWIMMING', 'GENERAL_FITNESS'].map((s) => (
                   <option key={s} value={s}>{formatSportLabel(s)}</option>
                 ))}
               </select>
             </div>
-            <div className="field">
-              <label>Metric Type</label>
-              <select className="select" value={metricType} onChange={(e) => setMetricType(e.target.value)}>
+            <div>
+              <label className="gg-label" htmlFor="comp-metric">Metric</label>
+              <select
+                id="comp-metric"
+                className="gg-input"
+                value={metricType}
+                onChange={(e) => setMetricType(e.target.value)}
+              >
                 <option value="DISTANCE_KM">Distance (km)</option>
                 <option value="STEPS">Steps</option>
                 <option value="VOLUME_KG">Volume (kg)</option>
-                <option value="ACTIVE_MINUTES">Active Minutes</option>
+                <option value="ACTIVE_MINUTES">Active minutes</option>
                 <option value="CALORIES_KCAL">Calories (kcal)</option>
-                <option value="WORKOUT_COUNT">Workout Count</option>
+                <option value="WORKOUT_COUNT">Workout count</option>
               </select>
             </div>
           </div>
-          <div className="grid-3">
-            <div className="field">
-              <label>Win Condition</label>
-              <select className="select" value={winCondition} onChange={(e) => setWinCondition(e.target.value)}>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label className="gg-label" htmlFor="comp-win">Win rule</label>
+              <select
+                id="comp-win"
+                className="gg-input"
+                value={winCondition}
+                onChange={(e) => setWinCondition(e.target.value)}
+              >
                 <option value="FIRST_TO_GOAL">First to Goal</option>
                 <option value="MOST_IN_TIMEFRAME">Most in Timeframe</option>
                 <option value="GOAL_COMPLETION">Goal Completion</option>
               </select>
             </div>
-            <div className="field">
-              <label>Target Value</label>
-              <input className="input" type="number" step="any" min={0} value={targetValue} onChange={(e) => setTargetValue(e.target.value)} />
+            <div>
+              <label className="gg-label" htmlFor="comp-target">Target</label>
+              <input
+                id="comp-target"
+                className="gg-input tabular-mono"
+                type="number"
+                step="any"
+                min={0}
+                value={targetValue}
+                onChange={(e) => setTargetValue(e.target.value)}
+              />
             </div>
-            <div className="field">
-              <label>Duration (hrs)</label>
-              <input className="input" type="number" min={1} value={durationHours} onChange={(e) => setDurationHours(e.target.value)} />
+            <div>
+              <label className="gg-label" htmlFor="comp-duration">Hours</label>
+              <input
+                id="comp-duration"
+                className="gg-input tabular-mono"
+                type="number"
+                min={1}
+                value={durationHours}
+                onChange={(e) => setDurationHours(e.target.value)}
+              />
             </div>
           </div>
           {guilds.length > 0 && (
-            <div className="field">
-              <label>Guild Scope (optional)</label>
-              <select className="select" value={guildId} onChange={(e) => setGuildId(e.target.value)}>
+            <div>
+              <label className="gg-label" htmlFor="comp-guild">Guild scope</label>
+              <select
+                id="comp-guild"
+                className="gg-input"
+                value={guildId}
+                onChange={(e) => setGuildId(e.target.value)}
+              >
                 <option value="">Friends / Open</option>
                 {guilds.map((g) => (
                   <option key={g.id} value={g.id}>{g.name}</option>
@@ -334,32 +435,40 @@ const CreateCompetitionModal: React.FC<CreateModalProps> = ({
               </select>
             </div>
           )}
-          <label className="row small" style={{ cursor: 'pointer' }}>
-            <input type="checkbox" checked={saveAsTemplate} onChange={(e) => setSaveAsTemplate(e.target.checked)} />
-            Save to Template Library for one-tap reuse
+          <label className="flex items-center gap-2 text-xs text-ink-secondary cursor-pointer">
+            <input
+              type="checkbox"
+              checked={saveAsTemplate}
+              onChange={(e) => setSaveAsTemplate(e.target.checked)}
+              className="accent-teal"
+            />
+            <span>Save to template library</span>
           </label>
 
           {preview && (
-            <div className="card card-compact stack" style={{ background: 'var(--surface)', boxShadow: 'none', gap: 4 }}>
-              <div className="row-between">
-                <span className="small" style={{ fontWeight: 700 }}>Estimated XP Pool (4 players)</span>
-                <span className="pill pill-xp">{preview.poolXp} XP</span>
+            <div className="p-3.5 rounded-md bg-subtle border border-hairline space-y-1">
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="text-ink-secondary font-medium">Estimated pool (4 players)</span>
+                <span className="gg-xp-chip">{preview.poolXp} XP</span>
               </div>
               {preview.ineligibleReason ? (
-                <span className="small" style={{ color: 'var(--coral)' }}>{preview.ineligibleReason}</span>
+                <div className="text-xs text-error">{preview.ineligibleReason}</div>
               ) : (
-                <span className="small muted tnum">
-                  1st: {preview.payoutPreview.firstPlaceXp} XP • 2nd: {preview.payoutPreview.secondPlaceXp} XP • Effort {preview.effortScore}×
-                </span>
+                <div className="text-xs tabular-mono text-ink-muted">
+                  1st: {preview.payoutPreview.firstPlaceXp} XP · 2nd: {preview.payoutPreview.secondPlaceXp} XP · Effort {preview.effortScore}x
+                </div>
               )}
             </div>
           )}
 
-          {error && <div className="error-banner">{error}</div>}
-          <div className="row" style={{ justifyContent: 'flex-end' }}>
-            <button type="button" className="btn btn-ghost" onClick={onClose}>Cancel</button>
-            <button type="submit" className="btn btn-primary" disabled={submitting || name.trim().length < 2}>
-              {submitting ? 'Starting…' : 'Start Competition'}
+          {error && <div className="gg-error-banner" role="alert">{error}</div>}
+
+          <div className="flex items-center justify-end gap-2 pt-2">
+            <button type="button" className="gg-btn-ghost" onClick={onClose}>
+              Cancel
+            </button>
+            <button type="submit" className="gg-btn-primary" disabled={submitting}>
+              {submitting ? 'Starting…' : 'Start competition'}
             </button>
           </div>
         </form>

@@ -143,8 +143,10 @@ private fun CompetitionListCard(
     onClick: () -> Unit,
 ) {
     Card(
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick),
@@ -171,7 +173,7 @@ private fun CompetitionListCard(
                 comp.guildName?.let { guildName ->
                     Text(
                         text = guildName,
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.align(Alignment.CenterVertically),
                     )
@@ -182,18 +184,18 @@ private fun CompetitionListCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
-                    text = "${formatWinCondition(comp.winCondition)} • ${comp.participantCount} players",
-                    style = MaterialTheme.typography.bodySmall,
+                    text = "${formatWinCondition(comp.winCondition)} · ${comp.participantCount} players",
+                    style = com.guildgain.app.core.theme.GuildGainNumericStyles.MetricSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Text(
                     text = if (comp.joined) {
                         comp.myRank?.let { "Rank #$it" } ?: "Joined"
                     } else {
-                        "Tap to join"
+                        "View"
                     },
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary,
+                    style = com.guildgain.app.core.theme.GuildGainNumericStyles.MetricSmall,
+                    color = if (comp.myRank == 1) com.guildgain.app.core.theme.AmberGold else MaterialTheme.colorScheme.primary,
                 )
             }
         }
@@ -206,8 +208,10 @@ private fun TemplateLibraryCard(
     onUse: () -> Unit,
 ) {
     Card(
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
@@ -226,14 +230,17 @@ private fun TemplateLibraryCard(
                         fontWeight = FontWeight.SemiBold,
                     )
                     Text(
-                        text = if (template.isSystemPreset) "System Preset" else "Custom Template",
-                        style = MaterialTheme.typography.labelSmall,
+                        text = if (template.isSystemPreset) "System preset" else "Saved template",
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                FilledTonalButton(onClick = onUse) {
+                FilledTonalButton(
+                    onClick = onUse,
+                    shape = RoundedCornerShape(10.dp),
+                ) {
                     Icon(Icons.Rounded.PlayArrow, contentDescription = null)
-                    Text("Use")
+                    Text("Start")
                 }
             }
             template.description?.let {
@@ -249,11 +256,11 @@ private fun TemplateLibraryCard(
                     text = buildString {
                         append(formatWinCondition(template.winCondition))
                         template.defaultTargetValue?.let {
-                            append(" • ${formatMetricValue(it, template.metricType)}")
+                            append(" · ${formatMetricValue(it, template.metricType)}")
                         }
-                        append(" • ${template.defaultDurationHours}h")
+                        append(" · ${template.defaultDurationHours}h")
                     },
-                    style = MaterialTheme.typography.bodySmall,
+                    style = com.guildgain.app.core.theme.GuildGainNumericStyles.MetricSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.align(Alignment.CenterVertically),
                 )

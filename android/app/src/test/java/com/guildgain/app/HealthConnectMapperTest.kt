@@ -1,6 +1,7 @@
 package com.guildgain.app.core.health
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -62,5 +63,33 @@ class HealthConnectMapperTest {
         assertEquals("hc:cal-5:ActiveCaloriesBurnedRecord", item!!.externalRecordId)
         assertEquals("CALORIES_KCAL", item.metricType)
         assertEquals(512.3, item.value, 0.001)
+    }
+
+    @Test
+    fun aggregatesTinyCalorieRecordsIntoOneHourlyLog() {
+        fun cal(id: String, kcal: Double, at: String) =
+            HealthConnectMapper.mapCaloriesKcal(id, kcal, Instant.parse(at), "ActiveCaloriesBurnedRecord")!!
+        val items = listOf(
+            cal("a", 1.0, "2026-12-19T19:05:00Z"),
+            cal("b", 1.0, "2026-12-19T19:10:00Z"),
+            cal("c", 1.5, "2026-12-19T19:40:00Z"),
+            cal("d", 1.0, "2026-12-19T20:02:00Z"),
+        )
+        val out = HealthConnectMapper.aggregateHourly(items)
+        assertEquals(2, out.size)
+        val firstHour = out.first { it.recordedAt.startsWith("2026-12-19T19:40") }
+        assertEquals(3.5, firstHour.value, 0.001)
+        assertTrue(firstHour.externalRecordId.startsWith("hc:agg:CALORIES_KCAL:"))
+    }
+
+    @Test
+    fun aggregationLeavesWorkoutRecordsUntouched() {
+        val sessions = HealthConnectMapper.mapExerciseSession(
+            "s1", Instant.parse("2026-12-19T10:00:00Z"), Instant.parse("2026-12-19T10:30:00Z"),
+        )
+        assertEquals(
+            sessions.map { it.externalRecordId },
+            HealthConnectMapper.aggregateHourly(sessions).map { it.externalRecordId },
+        )
     }
 }

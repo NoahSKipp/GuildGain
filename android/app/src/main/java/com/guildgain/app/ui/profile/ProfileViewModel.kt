@@ -3,6 +3,7 @@ package com.guildgain.app.ui.profile
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.guildgain.app.core.network.dto.NotificationDto
 import com.guildgain.app.core.database.CachedActivityEntity
 import com.guildgain.app.core.network.dto.MeResponseDto
 import com.guildgain.app.core.network.dto.XpLedgerEntryDto
@@ -42,8 +43,27 @@ class ProfileViewModel @Inject constructor(
         refresh()
     }
 
+    private val _notifications = MutableStateFlow<List<NotificationDto>>(emptyList())
+    val notifications: StateFlow<List<NotificationDto>> = _notifications.asStateFlow()
+
+    private val _unreadCount = MutableStateFlow(0)
+    val unreadCount: StateFlow<Int> = _unreadCount.asStateFlow()
+
+    fun markNotificationsRead() {
+        viewModelScope.launch {
+            repository.markNotificationsRead().onSuccess {
+                _unreadCount.value = 0
+                _notifications.value = _notifications.value.map { it.copy(read = true) }
+            }
+        }
+    }
+
     fun refresh() {
         viewModelScope.launch {
+            repository.getNotifications().onSuccess {
+                _notifications.value = it.notifications
+                _unreadCount.value = it.unreadCount
+            }
             repository.getMe().onSuccess { _me.value = it }
             repository.getXpHistory().onSuccess { _xpHistory.value = it }
         }

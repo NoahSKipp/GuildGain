@@ -8,6 +8,8 @@ import com.guildgain.app.core.network.dto.CompetitionTemplateDto
 import com.guildgain.app.core.network.dto.CreateCompetitionRequestDto
 import com.guildgain.app.core.network.dto.GuildSummaryDto
 import com.guildgain.app.core.network.dto.PreviewXpRequestDto
+import com.guildgain.app.core.network.dto.ProgressPhotoDto
+import com.guildgain.app.core.network.dto.StakeSuggestionDto
 import com.guildgain.app.core.network.dto.PreviewXpResponseDto
 import com.guildgain.app.core.network.toUserErrorMessage
 import com.guildgain.app.data.repository.GuildGainRepository
@@ -82,9 +84,9 @@ class CompetitionsViewModel @Inject constructor(
         }
     }
 
-    fun joinCompetition(competitionId: String) {
+    fun joinCompetition(competitionId: String, acceptStake: Boolean = false) {
         viewModelScope.launch {
-            repository.joinCompetition(competitionId)
+            repository.joinCompetition(competitionId, acceptStake)
                 .onSuccess {
                     _message.value = "Joined competition!"
                     loadDetail(competitionId)
@@ -129,8 +131,10 @@ class CompetitionsViewModel @Inject constructor(
         weightKg: Double,
     ) {
         viewModelScope.launch {
-            repository.logManualStrengthVolume(competitionId, exerciseName, sets, reps, weightKg)
+            val photoId = _pendingPhotoId.value
+            repository.logManualStrengthVolume(competitionId, exerciseName, sets, reps, weightKg, photoId)
                 .onSuccess {
+                    _pendingPhotoId.value = null
                     _message.value = "Volume logged!"
                     loadDetail(competitionId)
                     refreshAll()
@@ -158,9 +162,11 @@ class CompetitionsViewModel @Inject constructor(
                     sets = sets,
                     reps = reps,
                     weightKg = weightKg,
+                    progressPhotoId = _pendingPhotoId.value,
                 ),
             )
                 .onSuccess {
+                    _pendingPhotoId.value = null
                     _message.value = "Progress logged!"
                     loadDetail(competitionId)
                     refreshAll()
@@ -196,6 +202,69 @@ class CompetitionsViewModel @Inject constructor(
             } finally {
                 _isSubmitting.value = false
             }
+        }
+    }
+
+    // ---- Progress photos & stake suggestions ----
+    private val _pendingPhotoId = MutableStateFlow<String?>(null)
+    val pendingPhotoId: StateFlow<String?> = _pendingPhotoId.asStateFlow()
+
+    private val _progressPhotos = MutableStateFlow<List<ProgressPhotoDto>>(emptyList())
+    val progressPhotos: StateFlow<List<ProgressPhotoDto>> = _progressPhotos.asStateFlow()
+
+    private val _suggestions = MutableStateFlow<List<StakeSuggestionDto>>(emptyList())
+    val suggestions: StateFlow<List<StakeSuggestionDto>> = _suggestions.asStateFlow()
+
+    private val _isUploadingPhoto = MutableStateFlow(false)
+    val isUploadingPhoto: StateFlow<Boolean> = _isUploadingPhoto.asStateFlow()
+
+    fun loadSocial(competitionId: String) {
+        viewModelScope.launch {
+            repository.getProgressPhotos(competitionId).onSuccess { _progressPhotos.value = it }
+            repository.getSuggestions(competitionId).onSuccess { _suggestions.value = it }
+        }
+    }
+
+    fun uploadProgressPhoto(competitionId: String, uri: android.net.Uri, caption: String?) {
+        if (_isUploadingPhoto.value) return
+        viewModelScope.launch {
+            _isUploadingPhoto.value = true
+            repository.uploadPhoto(uri)
+                .onSuccess { url ->
+                    repository.createProgressPhoto(competitionId, url, caption)
+                        .onSuccess {
+                            _pendingPhotoId.value = it.id
+                            _message.value = "Progress photo added"
+                            loadDetail(competitionId)
+                            loadSocial(competitionId)
+                        }
+                        .onFailure { _message.value = it.toUserErrorMessage("Unable to save photo") }
+                }
+                .onFailure { _message.value = it.toUserErrorMessage("Unable to upload photo") }
+            _isUploadingPhoto.value = false
+        }
+    }
+
+    fun suggestStake(competitionId: String, kind: String, text: String) {
+        viewModelScope.launch {
+            repository.createSuggestion(competitionId, kind, text)
+                .onSuccess {
+                    _message.value = "Suggestion sent to the creator"
+                    loadSocial(competitionId)
+                }
+                .onFailure { _message.value = it.toUserErrorMessage("Unable to send suggestion") }
+        }
+    }
+
+    fun resolveSuggestion(competitionId: String, suggestionId: String, accept: Boolean) {
+        viewModelScope.launch {
+            repository.resolveSuggestion(competitionId, suggestionId, accept)
+                .onSuccess {
+                    _message.value = if (accept) "Suggestion added" else "Suggestion declined"
+                    loadDetail(competitionId)
+                    loadSocial(competitionId)
+                }
+                .onFailure { _message.value = it.toUserErrorMessage("Unable to respond") }
         }
     }
 

@@ -120,6 +120,12 @@ data class CompetitionSummaryDto(
     val myRank: Int? = null,
     val myXpAwarded: Int = 0,
     val leaderValue: Double = 0.0,
+    val photoPolicy: String = "NONE",
+    val stakeType: String = "XP_ONLY",
+    val prizeText: String? = null,
+    val penaltyText: String? = null,
+    val stakeAmount: Double? = null,
+    val stakeCurrency: String? = null,
 )
 
 @Serializable
@@ -144,6 +150,12 @@ data class CreateCompetitionRequestDto(
     val durationHours: Int = 168,
     val invitedUserIds: List<String> = emptyList(),
     val saveAsTemplate: Boolean = false,
+    val photoPolicy: String = "NONE",
+    val stakeType: String = "XP_ONLY",
+    val prizeText: String? = null,
+    val penaltyText: String? = null,
+    val stakeAmount: Double? = null,
+    val stakeCurrency: String? = null,
 )
 
 @Serializable
@@ -168,6 +180,7 @@ data class CompetitionParticipantDto(
     val completedPeriods: Int = 0,
     val missedPeriods: Int = 0,
     val isEliminated: Boolean = false,
+    val stakeAccepted: Boolean = false,
 )
 
 @Serializable
@@ -297,6 +310,16 @@ data class CompetitionDetailDto(
     val payoutBreakdown: PayoutBreakdownDto,
     val participants: List<CompetitionParticipantDto> = emptyList(),
     val analytics: CompetitionAnalyticsDto? = null,
+    val photoPolicy: String = "NONE",
+    val photoStatus: PhotoStatusDto? = null,
+    val stakeType: String = "XP_ONLY",
+    val prizeText: String? = null,
+    val penaltyText: String? = null,
+    val stakeAmount: Double? = null,
+    val stakeCurrency: String? = null,
+    val myStakeAccepted: Boolean = false,
+    val pendingSuggestionCount: Int = 0,
+    val settlement: List<SettlementLineDto> = emptyList(),
 )
 
 @Serializable
@@ -329,4 +352,26 @@ data class JoinCompetitionResponseDto(
     val joined: Boolean,
     val participantCount: Int,
     val calculatedXpPool: Int,
+)
+
+@Serializable
+data class JoinCompetitionRequestDto(
+    val acceptStake: Boolean = false,
+)
+
+@Serializable
+data class PhotoStatusDto(
+    val policy: String = "NONE",
+    val required: Boolean = false,
+    val satisfied: Boolean = true,
+    val windowEndsAt: String? = null,
+    val message: String = "",
+)
+
+@Serializable
+data class SettlementLineDto(
+    val fromUserId: String,
+    val toUserId: String,
+    val amount: Double,
+    val currency: String = "EUR",
 )

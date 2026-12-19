@@ -12,6 +12,17 @@ import com.guildgain.app.core.health.HealthConnectAvailability
 import com.guildgain.app.core.health.HealthConnectManager
 import com.guildgain.app.core.network.GuildGainApi
 import com.guildgain.app.core.network.dto.ActivitySyncRequestDto
+import com.guildgain.app.core.network.dto.CreateGuildPostRequestDto
+import com.guildgain.app.core.network.dto.CreateProgressPhotoRequestDto
+import com.guildgain.app.core.network.dto.CreateProgressPhotoResponseDto
+import com.guildgain.app.core.network.dto.CreateStakeSuggestionRequestDto
+import com.guildgain.app.core.network.dto.GuildPostsResponseDto
+import com.guildgain.app.core.network.dto.JoinCompetitionRequestDto
+import com.guildgain.app.core.network.dto.NotificationsResponseDto
+import com.guildgain.app.core.network.dto.PatchGuildPostRequestDto
+import com.guildgain.app.core.network.dto.ProgressPhotoDto
+import com.guildgain.app.core.network.dto.ResolveSuggestionRequestDto
+import com.guildgain.app.core.network.dto.StakeSuggestionDto
 import com.guildgain.app.core.network.dto.ActivitySyncResponseDto
 import com.guildgain.app.core.network.dto.CompetitionDetailDto
 import com.guildgain.app.core.network.dto.CompetitionSummaryDto
@@ -188,6 +199,7 @@ class GuildGainRepository @Inject constructor(
         sets: Int,
         reps: Int,
         weightKg: Double,
+        progressPhotoId: String? = null,
     ): Result<Unit> = logManualActivity(
         ManualActivityRequestDto(
             competitionId = competitionId,
@@ -197,6 +209,7 @@ class GuildGainRepository @Inject constructor(
             reps = reps,
             weightKg = weightKg,
             recordedAt = Instant.now().toString(),
+            progressPhotoId = progressPhotoId,
         ),
     )
 
@@ -246,10 +259,59 @@ class GuildGainRepository @Inject constructor(
         api.createCompetition(req).also { refreshCompetitions() }
     }
     suspend fun previewXp(req: PreviewXpRequestDto): Result<PreviewXpResponseDto> = runCatching { api.previewXp(req) }
-    suspend fun joinCompetition(id: String): Result<Unit> = runCatching {
-        api.joinCompetition(id)
+    suspend fun joinCompetition(id: String, acceptStake: Boolean = false): Result<Unit> = runCatching {
+        api.joinCompetition(id, JoinCompetitionRequestDto(acceptStake = acceptStake))
         refreshCompetitions()
     }
+
+    // Photos, board, suggestions, notifications
+    suspend fun uploadPhoto(uri: Uri): Result<String> = runCatching {
+        val part = uriToMultipart(uri) ?: error("Unable to read selected image")
+        api.uploadPhoto(part).url
+    }
+
+    suspend fun createProgressPhoto(
+        competitionId: String,
+        imageUrl: String,
+        caption: String?,
+        shareToGuild: Boolean? = null,
+    ): Result<CreateProgressPhotoResponseDto> = runCatching {
+        api.createProgressPhoto(
+            competitionId,
+            CreateProgressPhotoRequestDto(imageUrl = imageUrl, caption = caption, shareToGuild = shareToGuild),
+        )
+    }
+
+    suspend fun getProgressPhotos(competitionId: String): Result<List<ProgressPhotoDto>> =
+        runCatching { api.getProgressPhotos(competitionId).photos }
+
+    suspend fun getSuggestions(competitionId: String): Result<List<StakeSuggestionDto>> =
+        runCatching { api.getSuggestions(competitionId).suggestions }
+
+    suspend fun createSuggestion(competitionId: String, kind: String, text: String): Result<Unit> = runCatching {
+        api.createSuggestion(competitionId, CreateStakeSuggestionRequestDto(kind = kind, text = text))
+        Unit
+    }
+
+    suspend fun resolveSuggestion(competitionId: String, suggestionId: String, accept: Boolean): Result<Unit> =
+        runCatching { api.resolveSuggestion(competitionId, suggestionId, ResolveSuggestionRequestDto(accept)) }
+
+    suspend fun getGuildPosts(guildId: String): Result<GuildPostsResponseDto> =
+        runCatching { api.getGuildPosts(guildId) }
+
+    suspend fun createGuildPost(guildId: String, text: String?, imageUrl: String?): Result<Unit> = runCatching {
+        api.createGuildPost(guildId, CreateGuildPostRequestDto(text = text, imageUrl = imageUrl))
+        Unit
+    }
+
+    suspend fun setGuildPostVisible(guildId: String, postId: String, visible: Boolean): Result<Unit> =
+        runCatching { api.patchGuildPost(guildId, postId, PatchGuildPostRequestDto(visible)) }
+
+    suspend fun deleteGuildPost(guildId: String, postId: String): Result<Unit> =
+        runCatching { api.deleteGuildPost(guildId, postId) }
+
+    suspend fun getNotifications(): Result<NotificationsResponseDto> = runCatching { api.getNotifications() }
+    suspend fun markNotificationsRead(): Result<Unit> = runCatching { api.markNotificationsRead() }
     suspend fun leaveCompetition(id: String): Result<Unit> = runCatching {
         api.leaveCompetition(id)
         refreshCompetitions()

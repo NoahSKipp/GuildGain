@@ -509,6 +509,54 @@ fun SettingsScreen(
                 }
             }
 
+            // Guild board & photos
+            item {
+                val showBoard by viewModel.showGuildBoard.collectAsState()
+                val shareDefault by viewModel.shareProgressPhotos.collectAsState()
+                SettingsSectionCard(
+                    title = "Guild board & photos",
+                    subtitle = "Control what you see and what you share. You can also hide individual posts from the board.",
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Show guild board",
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                            )
+                            Text(
+                                text = "See posts and progress photos from your guilds",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(checked = showBoard, onCheckedChange = { viewModel.setShowGuildBoard(it) })
+                    }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Share progress photos to guild",
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                            )
+                            Text(
+                                text = "New challenge photos are posted to the guild board automatically",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(checked = shareDefault, onCheckedChange = { viewModel.setShareProgressPhotos(it) })
+                    }
+                }
+            }
+
             // 6. App & Storage
             item {
                 SettingsSectionCard(

@@ -89,10 +89,42 @@ class SettingsViewModel @Inject constructor(
         refresh()
     }
 
+    private val _showGuildBoard = MutableStateFlow(true)
+    val showGuildBoard: StateFlow<Boolean> = _showGuildBoard.asStateFlow()
+
+    private val _shareProgressPhotos = MutableStateFlow(true)
+    val shareProgressPhotos: StateFlow<Boolean> = _shareProgressPhotos.asStateFlow()
+
+    fun setShowGuildBoard(show: Boolean) {
+        _showGuildBoard.value = show
+        viewModelScope.launch {
+            repository.updateUserPreferences(UpdateUserPreferencesRequestDto(showGuildBoard = show))
+                .onSuccess { _message.value = if (show) "Guild board is on" else "Guild board hidden" }
+                .onFailure { _message.value = it.toUserErrorMessage("Unable to save preference") }
+        }
+    }
+
+    fun setShareProgressPhotos(share: Boolean) {
+        _shareProgressPhotos.value = share
+        viewModelScope.launch {
+            repository.updateUserPreferences(UpdateUserPreferencesRequestDto(shareProgressPhotos = share))
+                .onSuccess {
+                    _message.value = if (share) "Progress photos are shared to your guild by default" else "Progress photos stay private by default"
+                }
+                .onFailure { _message.value = it.toUserErrorMessage("Unable to save preference") }
+        }
+    }
+
     fun refresh() {
         viewModelScope.launch {
             _serverConfig.value = tokenStorage.getServerConfig()
-            repository.getMe().onSuccess { _me.value = it }
+            repository.getMe().onSuccess {
+                _me.value = it
+                it.user.preferences?.let { prefs ->
+                    _showGuildBoard.value = prefs.showGuildBoard
+                    _shareProgressPhotos.value = prefs.shareProgressPhotos
+                }
+            }
             _hasHealthPermissions.value = repository.hasAllHealthPermissions()
             updateLastSyncLabel()
         }

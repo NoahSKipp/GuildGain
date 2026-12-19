@@ -34,6 +34,7 @@ data class ManualActivityRequestDto(
     val reps: Int? = null,
     val weightKg: Double? = null,
     val recordedAt: String? = null,
+    val progressPhotoId: String? = null,
 )
 
 @Serializable

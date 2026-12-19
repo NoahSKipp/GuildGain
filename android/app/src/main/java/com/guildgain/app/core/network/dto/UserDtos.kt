@@ -9,6 +9,8 @@ data class UserPreferencesDto(
     val dailyStepsGoal: Int = 10_000,
     val dailyActiveMinutesGoal: Int = 45,
     val defaultLeaderboardScope: String = "monthly",
+    val showGuildBoard: Boolean = true,
+    val shareProgressPhotos: Boolean = true,
 )
 
 @Serializable
@@ -18,6 +20,8 @@ data class UpdateUserPreferencesRequestDto(
     val dailyStepsGoal: Int? = null,
     val dailyActiveMinutesGoal: Int? = null,
     val defaultLeaderboardScope: String? = null,
+    val showGuildBoard: Boolean? = null,
+    val shareProgressPhotos: Boolean? = null,
 )
 
 @Serializable

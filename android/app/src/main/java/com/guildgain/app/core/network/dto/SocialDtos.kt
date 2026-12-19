@@ -1,0 +1,118 @@
+package com.guildgain.app.core.network.dto
+
+import kotlinx.serialization.Serializable
+
+@Serializable
+data class PersonDto(
+    val id: String,
+    val displayName: String,
+    val username: String,
+    val avatarUrl: String? = null,
+)
+
+@Serializable
+data class PhotoUploadResponseDto(
+    val url: String,
+)
+
+@Serializable
+data class GuildPostDto(
+    val id: String,
+    val author: PersonDto,
+    val text: String? = null,
+    val imageUrl: String? = null,
+    val competitionId: String? = null,
+    val isVisible: Boolean = true,
+    val isMine: Boolean = false,
+    val createdAt: String,
+)
+
+@Serializable
+data class GuildPostsResponseDto(
+    val boardHidden: Boolean = false,
+    val posts: List<GuildPostDto> = emptyList(),
+)
+
+@Serializable
+data class CreateGuildPostRequestDto(
+    val text: String? = null,
+    val imageUrl: String? = null,
+    val competitionId: String? = null,
+)
+
+@Serializable
+data class PatchGuildPostRequestDto(
+    val isVisible: Boolean,
+)
+
+@Serializable
+data class ProgressPhotoDto(
+    val id: String,
+    val user: PersonDto? = null,
+    val imageUrl: String,
+    val caption: String? = null,
+    val createdAt: String,
+)
+
+@Serializable
+data class ProgressPhotosResponseDto(
+    val photos: List<ProgressPhotoDto> = emptyList(),
+)
+
+@Serializable
+data class CreateProgressPhotoRequestDto(
+    val imageUrl: String,
+    val caption: String? = null,
+    val shareToGuild: Boolean? = null,
+)
+
+@Serializable
+data class CreateProgressPhotoResponseDto(
+    val id: String,
+    val imageUrl: String,
+    val caption: String? = null,
+    val createdAt: String,
+    val guildPostId: String? = null,
+)
+
+@Serializable
+data class StakeSuggestionDto(
+    val id: String,
+    val kind: String,
+    val text: String,
+    val status: String,
+    val user: PersonDto? = null,
+    val createdAt: String? = null,
+)
+
+@Serializable
+data class StakeSuggestionsResponseDto(
+    val suggestions: List<StakeSuggestionDto> = emptyList(),
+)
+
+@Serializable
+data class CreateStakeSuggestionRequestDto(
+    val kind: String,
+    val text: String,
+)
+
+@Serializable
+data class ResolveSuggestionRequestDto(
+    val accept: Boolean,
+)
+
+@Serializable
+data class NotificationDto(
+    val id: String,
+    val type: String,
+    val title: String,
+    val body: String,
+    val read: Boolean = false,
+    val createdAt: String,
+)
+
+@Serializable
+data class NotificationsResponseDto(
+    val unreadCount: Int = 0,
+    val notifications: List<NotificationDto> = emptyList(),
+)

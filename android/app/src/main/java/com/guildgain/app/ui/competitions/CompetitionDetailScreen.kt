@@ -79,9 +79,11 @@ fun CompetitionDetailScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     var showLogSheet by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
+    var showStakeJoinDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(competitionId) {
         viewModel.loadDetail(competitionId)
+        viewModel.loadSocial(competitionId)
     }
 
     com.guildgain.app.ui.components.TransientSnackbarEffect(
@@ -144,6 +146,9 @@ fun CompetitionDetailScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            item {
+                CompetitionStakesPanel(comp = comp, viewModel = viewModel, viewerId = viewerId.orEmpty())
+            }
             if (analytics != null && h2h != null && leftParticipant != null && rightParticipant != null) {
                 item {
                     HeadToHeadMatchupCard(
@@ -163,7 +168,9 @@ fun CompetitionDetailScreen(
                                     }
                                 } else {
                                     Button(
-                                        onClick = { viewModel.joinCompetition(comp.id) },
+                                        onClick = {
+                                            if (comp.stakeType == "XP_ONLY") viewModel.joinCompetition(comp.id) else showStakeJoinDialog = true
+                                        },
                                         shape = RoundedCornerShape(10.dp),
                                         elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp),
                                     ) {
@@ -333,7 +340,9 @@ fun CompetitionDetailScreen(
                                         }
                                     } else {
                                         Button(
-                                            onClick = { viewModel.joinCompetition(comp.id) },
+                                            onClick = {
+                                            if (comp.stakeType == "XP_ONLY") viewModel.joinCompetition(comp.id) else showStakeJoinDialog = true
+                                        },
                                             shape = RoundedCornerShape(10.dp),
                                             elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp),
                                         ) {
@@ -546,6 +555,17 @@ fun CompetitionDetailScreen(
                 },
             )
         }
+    }
+
+    if (showStakeJoinDialog && comp != null) {
+        JoinStakeDialog(
+            comp = comp,
+            onConfirm = {
+                showStakeJoinDialog = false
+                viewModel.joinCompetition(comp.id, acceptStake = true)
+            },
+            onDismiss = { showStakeJoinDialog = false },
+        )
     }
 
     if (showDeleteDialog && comp != null) {

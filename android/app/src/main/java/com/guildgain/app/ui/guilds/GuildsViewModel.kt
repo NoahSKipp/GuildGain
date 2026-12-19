@@ -7,6 +7,7 @@ import com.guildgain.app.core.network.dto.FriendsListResponseDto
 import com.guildgain.app.core.network.dto.GuildDetailDto
 import com.guildgain.app.core.network.dto.GuildEventDto
 import com.guildgain.app.core.network.dto.GuildLeaderboardEntryDto
+import com.guildgain.app.core.network.dto.GuildPostDto
 import com.guildgain.app.core.network.dto.GuildSummaryDto
 import com.guildgain.app.core.network.dto.UserDto
 import com.guildgain.app.core.network.toUserErrorMessage
@@ -129,6 +130,65 @@ class GuildsViewModel @Inject constructor(
     fun declineFriend(requesterId: String) {
         viewModelScope.launch {
             repository.declineFriend(requesterId).onSuccess { refreshAll() }
+        }
+    }
+
+    // ---- Activity board ----
+    private val _posts = MutableStateFlow<List<GuildPostDto>>(emptyList())
+    val posts: StateFlow<List<GuildPostDto>> = _posts.asStateFlow()
+
+    private val _boardHidden = MutableStateFlow(false)
+    val boardHidden: StateFlow<Boolean> = _boardHidden.asStateFlow()
+
+    private val _isPosting = MutableStateFlow(false)
+    val isPosting: StateFlow<Boolean> = _isPosting.asStateFlow()
+
+    fun loadPosts(guildId: String) {
+        viewModelScope.launch {
+            repository.getGuildPosts(guildId).onSuccess {
+                _posts.value = it.posts
+                _boardHidden.value = it.boardHidden
+            }.onFailure { _message.value = it.toUserErrorMessage("Unable to load the board") }
+        }
+    }
+
+    fun createPost(guildId: String, text: String, imageUri: Uri?) {
+        if (_isPosting.value) return
+        viewModelScope.launch {
+            _isPosting.value = true
+            var imageUrl: String? = null
+            if (imageUri != null) {
+                val uploaded = repository.uploadPhoto(imageUri)
+                uploaded.onSuccess { imageUrl = it }
+                if (uploaded.isFailure) {
+                    _message.value = (uploaded.exceptionOrNull() ?: IllegalStateException("Upload failed")).toUserErrorMessage("Unable to upload photo")
+                    _isPosting.value = false
+                    return@launch
+                }
+            }
+            repository.createGuildPost(guildId, text.trim().ifBlank { null }, imageUrl)
+                .onSuccess { loadPosts(guildId) }
+                .onFailure { _message.value = it.toUserErrorMessage("Unable to post") }
+            _isPosting.value = false
+        }
+    }
+
+    fun setPostVisible(guildId: String, postId: String, visible: Boolean) {
+        viewModelScope.launch {
+            repository.setGuildPostVisible(guildId, postId, visible)
+                .onSuccess {
+                    _message.value = if (visible) "Post is visible to the guild" else "Post hidden from the guild"
+                    loadPosts(guildId)
+                }
+                .onFailure { _message.value = it.toUserErrorMessage("Unable to update post") }
+        }
+    }
+
+    fun deletePost(guildId: String, postId: String) {
+        viewModelScope.launch {
+            repository.deleteGuildPost(guildId, postId)
+                .onSuccess { loadPosts(guildId) }
+                .onFailure { _message.value = it.toUserErrorMessage("Unable to delete post") }
         }
     }
 

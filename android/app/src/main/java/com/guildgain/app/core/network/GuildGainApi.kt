@@ -40,6 +40,20 @@ import com.guildgain.app.core.network.dto.UpdateUserPreferencesRequestDto
 import com.guildgain.app.core.network.dto.UserPreferencesResponseDto
 import com.guildgain.app.core.network.dto.UsersSearchResponseDto
 import com.guildgain.app.core.network.dto.XpHistoryResponseDto
+import com.guildgain.app.core.network.dto.CreateGuildPostRequestDto
+import com.guildgain.app.core.network.dto.CreateProgressPhotoRequestDto
+import com.guildgain.app.core.network.dto.CreateProgressPhotoResponseDto
+import com.guildgain.app.core.network.dto.CreateStakeSuggestionRequestDto
+import com.guildgain.app.core.network.dto.GuildPostDto
+import com.guildgain.app.core.network.dto.GuildPostsResponseDto
+import com.guildgain.app.core.network.dto.JoinCompetitionRequestDto
+import com.guildgain.app.core.network.dto.NotificationsResponseDto
+import com.guildgain.app.core.network.dto.PatchGuildPostRequestDto
+import com.guildgain.app.core.network.dto.PhotoUploadResponseDto
+import com.guildgain.app.core.network.dto.ProgressPhotosResponseDto
+import com.guildgain.app.core.network.dto.ResolveSuggestionRequestDto
+import com.guildgain.app.core.network.dto.StakeSuggestionDto
+import com.guildgain.app.core.network.dto.StakeSuggestionsResponseDto
 import okhttp3.MultipartBody
 import retrofit2.http.Body
 import retrofit2.http.DELETE
@@ -200,7 +214,10 @@ interface GuildGainApi {
     suspend fun deleteCompetition(@Path("competitionId") competitionId: String)
 
     @POST("api/v1/competitions/{competitionId}/join")
-    suspend fun joinCompetition(@Path("competitionId") competitionId: String): JoinCompetitionResponseDto
+    suspend fun joinCompetition(
+        @Path("competitionId") competitionId: String,
+        @Body request: JoinCompetitionRequestDto = JoinCompetitionRequestDto(),
+    ): JoinCompetitionResponseDto
 
     @POST("api/v1/competitions/{competitionId}/leave")
     suspend fun leaveCompetition(@Path("competitionId") competitionId: String)
@@ -214,6 +231,64 @@ interface GuildGainApi {
 
     @POST("api/v1/activities/manual")
     suspend fun logManualActivity(@Body request: ManualActivityRequestDto)
+
+    // Social: photos, guild board, suggestions, notifications
+    @Multipart
+    @POST("api/v1/uploads/photo")
+    suspend fun uploadPhoto(@Part file: MultipartBody.Part): PhotoUploadResponseDto
+
+    @GET("api/v1/guilds/{guildId}/posts")
+    suspend fun getGuildPosts(@Path("guildId") guildId: String): GuildPostsResponseDto
+
+    @POST("api/v1/guilds/{guildId}/posts")
+    suspend fun createGuildPost(
+        @Path("guildId") guildId: String,
+        @Body request: CreateGuildPostRequestDto,
+    ): GuildPostDto
+
+    @PATCH("api/v1/guilds/{guildId}/posts/{postId}")
+    suspend fun patchGuildPost(
+        @Path("guildId") guildId: String,
+        @Path("postId") postId: String,
+        @Body request: PatchGuildPostRequestDto,
+    )
+
+    @DELETE("api/v1/guilds/{guildId}/posts/{postId}")
+    suspend fun deleteGuildPost(
+        @Path("guildId") guildId: String,
+        @Path("postId") postId: String,
+    )
+
+    @GET("api/v1/competitions/{competitionId}/progress-photos")
+    suspend fun getProgressPhotos(@Path("competitionId") competitionId: String): ProgressPhotosResponseDto
+
+    @POST("api/v1/competitions/{competitionId}/progress-photos")
+    suspend fun createProgressPhoto(
+        @Path("competitionId") competitionId: String,
+        @Body request: CreateProgressPhotoRequestDto,
+    ): CreateProgressPhotoResponseDto
+
+    @GET("api/v1/competitions/{competitionId}/suggestions")
+    suspend fun getSuggestions(@Path("competitionId") competitionId: String): StakeSuggestionsResponseDto
+
+    @POST("api/v1/competitions/{competitionId}/suggestions")
+    suspend fun createSuggestion(
+        @Path("competitionId") competitionId: String,
+        @Body request: CreateStakeSuggestionRequestDto,
+    ): StakeSuggestionDto
+
+    @POST("api/v1/competitions/{competitionId}/suggestions/{suggestionId}/resolve")
+    suspend fun resolveSuggestion(
+        @Path("competitionId") competitionId: String,
+        @Path("suggestionId") suggestionId: String,
+        @Body request: ResolveSuggestionRequestDto,
+    )
+
+    @GET("api/v1/notifications")
+    suspend fun getNotifications(): NotificationsResponseDto
+
+    @POST("api/v1/notifications/read")
+    suspend fun markNotificationsRead()
 
     @GET("api/v1/activities/me")
     suspend fun getMyActivities(@Query("limit") limit: Int = 50): ActivitiesListResponseDto

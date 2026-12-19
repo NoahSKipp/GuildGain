@@ -150,6 +150,12 @@ fun CreateCompetitionScreen(
     var carryOverMode by remember(template) { mutableStateOf(initRules?.carryOverMode ?: "NONE") }
     var selectedGuildId by remember { mutableStateOf<String?>(null) }
     var saveAsTemplate by remember { mutableStateOf(false) }
+    var photoPolicy by remember { mutableStateOf("NONE") }
+    var stakeType by remember { mutableStateOf("XP_ONLY") }
+    var prizeText by remember { mutableStateOf("") }
+    var penaltyText by remember { mutableStateOf("") }
+    var stakeAmountText by remember { mutableStateOf("") }
+    var stakeCurrency by remember { mutableStateOf("EUR") }
 
     val parsedTarget = targetText.trim().toDoubleOrNull()
     val parsedDuration = durationHoursText.trim().toIntOrNull() ?: 168
@@ -194,6 +200,12 @@ fun CreateCompetitionScreen(
         carryOverMode = carryOverMode,
         saveAsTemplate = saveAsTemplate,
         timezone = deviceTimezone,
+        photoPolicy = photoPolicy,
+        stakeType = stakeType,
+        prizeText = prizeText,
+        penaltyText = penaltyText,
+        stakeAmountText = stakeAmountText,
+        stakeCurrency = stakeCurrency,
     )
 
     val builtRules = remember(
@@ -692,6 +704,21 @@ fun CreateCompetitionScreen(
                 }
                 Switch(checked = saveAsTemplate, onCheckedChange = { saveAsTemplate = it })
             }
+
+            StakesAndPhotosSection(
+                photoPolicy = photoPolicy,
+                onPhotoPolicyChange = { photoPolicy = it },
+                stakeType = stakeType,
+                onStakeTypeChange = { stakeType = it },
+                prizeText = prizeText,
+                onPrizeTextChange = { prizeText = it },
+                penaltyText = penaltyText,
+                onPenaltyTextChange = { penaltyText = it },
+                stakeAmountText = stakeAmountText,
+                onStakeAmountTextChange = { stakeAmountText = it },
+                stakeCurrency = stakeCurrency,
+                onStakeCurrencyChange = { stakeCurrency = it },
+            )
 
             xpPreview?.let { preview ->
                 HairlineSectionCard {

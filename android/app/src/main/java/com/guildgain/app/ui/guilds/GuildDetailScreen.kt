@@ -242,6 +242,7 @@ fun GuildDetailScreen(
                 Tab(selected = tabIndex == 1, onClick = { tabIndex = 1 }, text = { Text("Feed") })
                 Tab(selected = tabIndex == 2, onClick = { tabIndex = 2 }, text = { Text("Members") })
                 Tab(selected = tabIndex == 3, onClick = { tabIndex = 3 }, text = { Text("Roles") })
+                Tab(selected = tabIndex == 4, onClick = { tabIndex = 4 }, text = { Text("Board") })
             }
 
             when (tabIndex) {
@@ -388,6 +389,10 @@ fun GuildDetailScreen(
                             }
                         }
                     }
+                }
+
+                4 -> {
+                    GuildBoardTab(guildId = guildId, viewModel = viewModel)
                 }
 
                 else -> {

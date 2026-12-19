@@ -20,6 +20,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -69,6 +74,9 @@ fun ProfileScreen(
     val history by viewModel.xpHistory.collectAsState()
     val cachedActivities by viewModel.cachedActivities.collectAsState()
     val message by viewModel.message.collectAsState()
+    val notifications by viewModel.notifications.collectAsState()
+    val unreadCount by viewModel.unreadCount.collectAsState()
+    var showNotifications by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
 
     val chartAccent = if (isAppDarkTheme()) CobaltChartDark else CobaltChartLight
@@ -105,11 +113,52 @@ fun ProfileScreen(
         onConsumed = viewModel::clearMessage,
     )
 
+    if (showNotifications) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { showNotifications = false },
+            title = { Text("Notifications") },
+            text = {
+                if (notifications.isEmpty()) {
+                    Text("Nothing yet.")
+                } else {
+                    androidx.compose.foundation.lazy.LazyColumn(
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.heightIn(max = 360.dp),
+                    ) {
+                        items(notifications.size) { index ->
+                            val n = notifications[index]
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(n.title, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
+                                Text(n.body, style = MaterialTheme.typography.bodyMedium)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = { showNotifications = false }) { Text("Close") }
+            },
+        )
+    }
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets(0),
         topBar = {
             AppTopBar(title = "Profile") {
+                IconButton(
+                    onClick = {
+                        showNotifications = true
+                        viewModel.markNotificationsRead()
+                    },
+                ) {
+                    Icon(
+                        imageVector = if (unreadCount > 0) Icons.Rounded.NotificationsActive else Icons.Rounded.Notifications,
+                        contentDescription = "Notifications",
+                        tint = if (unreadCount > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
                 IconButton(onClick = onOpenSettings) {
                     Icon(
                         imageVector = Icons.Rounded.Settings,

@@ -33,6 +33,12 @@ data class CreateCompetitionFormInput(
     val carryOverMode: String = "NONE",
     val saveAsTemplate: Boolean = false,
     val timezone: String = "UTC",
+    val photoPolicy: String = "NONE",
+    val stakeType: String = "XP_ONLY",
+    val prizeText: String = "",
+    val penaltyText: String = "",
+    val stakeAmountText: String = "",
+    val stakeCurrency: String = "EUR",
 )
 
 sealed interface CreateCompetitionFormResult {
@@ -159,6 +165,14 @@ fun buildCreateCompetitionRequest(input: CreateCompetitionFormInput): CreateComp
         }
     }
 
+    val stakeAmount = input.stakeAmountText.trim().toDoubleOrNull()?.takeIf { it > 0.0 }
+    if (input.stakeType == "MONEY" && stakeAmount == null) {
+        return CreateCompetitionFormResult.Invalid("Enter the amount each player agrees to pay (greater than 0).")
+    }
+    if (input.stakeType == "CUSTOM" && input.prizeText.isBlank() && input.penaltyText.isBlank()) {
+        return CreateCompetitionFormResult.Invalid("Add a prize and/or a penalty for your custom stakes.")
+    }
+
     val rulesConfig = buildRulesConfigForForm(input, baseTarget = resolvedBaseTarget)
 
     return CreateCompetitionFormResult.Valid(
@@ -177,6 +191,12 @@ fun buildCreateCompetitionRequest(input: CreateCompetitionFormInput): CreateComp
             endTime = endTimeIso,
             durationHours = durationHours,
             saveAsTemplate = input.saveAsTemplate,
+            photoPolicy = input.photoPolicy,
+            stakeType = input.stakeType,
+            prizeText = if (input.stakeType == "CUSTOM") input.prizeText.trim().ifBlank { null } else null,
+            penaltyText = if (input.stakeType == "CUSTOM") input.penaltyText.trim().ifBlank { null } else null,
+            stakeAmount = if (input.stakeType == "MONEY") stakeAmount else null,
+            stakeCurrency = if (input.stakeType == "MONEY") input.stakeCurrency.trim().ifBlank { "EUR" } else null,
         ),
     )
 }

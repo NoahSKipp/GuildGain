@@ -22,9 +22,8 @@ import {
   computeCompetitionStandingInsight,
   computeDailyHealthSummary,
 } from '../lib/insights';
-import { DailyHealthCockpit, DailyHealthPanel } from '../components/DailyHealthPanel';
+import { DailyHealthPanel } from '../components/DailyHealthPanel';
 import {
-  OrganicWaveDivider,
   PunchCardDotGrid,
   type PunchCardCell,
 } from '../components/ExpressiveVisuals';
@@ -36,7 +35,6 @@ import {
   HeadToHeadMatchupCard,
   ProportionalRaceTrack,
 } from '../components/CompetitionVisuals';
-import { ProgressRing } from '../components/ProgressRing';
 import { DashboardSkeleton, LedgerRowSkeleton } from '../components/Skeleton';
 
 interface DashboardPageProps {
@@ -178,56 +176,42 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
 
   return (
     <div className="space-y-6">
-      {/* Pine Canopy Expressive Cockpit */}
-      <section className="rounded-[24px] overflow-hidden bg-canopy" aria-label="Today cockpit">
-        <div className="p-6 space-y-5">
-          <header className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
-            <div className="space-y-1">
-              <div className="text-xs font-medium text-ink-secondary">
-                {formatTodayDate()}
-              </div>
-              <div className="flex flex-wrap items-center gap-3">
-                <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-ink">
-                  {me?.user.displayName ? `Hey, ${me.user.displayName.split(' ')[0]}` : 'Today'}
-                </h1>
-                {me && (
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-surface/60 text-xs font-semibold tabular-mono text-ink">
-                    L{me.levelProgress.level} ·{' '}
-                    <span className="text-amber">{me.user.totalXp.toLocaleString()} XP</span> ·{' '}
-                    <span className="text-ink-secondary">{me.user.currentStreak}d streak</span>
-                  </span>
-                )}
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                className="gg-btn text-white hover:opacity-90"
-                style={{ backgroundColor: 'var(--accent-cobalt)' }}
-                onClick={() => onQuickLog(featured?.id ?? null)}
-              >
-                <Plus size={15} />
-                <span>Log</span>
-              </button>
-              <button
-                type="button"
-                className="gg-btn-primary"
-                onClick={() => navigate('/competitions?new=1')}
-              >
-                New challenge
-              </button>
-            </div>
-          </header>
-
-          <DailyHealthCockpit summary={healthSummary} />
+      {/* Compact GuildGain Arena Header */}
+      <header className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-2">
+        <div className="space-y-1">
+          <div className="text-xs font-medium text-ink-muted">{formatTodayDate()}</div>
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-ink">
+              {me?.user.displayName ? `Hey, ${me.user.displayName.split(' ')[0]}` : 'Today'}
+            </h1>
+            {me && (
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-surface border border-hairline/70 text-xs font-semibold tabular-mono text-ink">
+                L{me.levelProgress.level} ·{' '}
+                <span className="text-amber">{me.user.totalXp.toLocaleString()} XP</span> ·{' '}
+                <span className="text-ink-secondary">{me.user.currentStreak}d streak</span>
+              </span>
+            )}
+          </div>
         </div>
-        <OrganicWaveDivider
-          topColor="var(--bg-canopy)"
-          bottomColor="var(--bg-canvas)"
-          label={featured ? 'Active challenge' : 'Challenges'}
-        />
-      </section>
+
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            className="gg-btn-primary"
+            onClick={() => onQuickLog(featured?.id ?? null)}
+          >
+            <Plus size={15} />
+            <span>Log progress</span>
+          </button>
+          <button
+            type="button"
+            className="gg-btn-secondary"
+            onClick={() => navigate('/competitions?new=1')}
+          >
+            New challenge
+          </button>
+        </div>
+      </header>
 
       {error && (
         <div className="gg-error-banner flex items-center justify-between gap-4" role="alert">
@@ -241,10 +225,23 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
 
       {/* Asymmetric 65% / 35% Split */}
       <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,65fr)_minmax(0,35fr)] gap-6 items-start">
-        {/* Left 65%: Featured Competition Anchor + Weekly Bars + Other Active Ledger */}
+        {/* Left 65%: Featured Challenge Stage + 2x2 Daily Pulse + Weekly Rhythm + Other Active */}
         <div className="space-y-6 min-w-0">
           {featured ? (
             <section className="gg-panel overflow-hidden" aria-label="Featured active competition">
+              {/* Bold colored top accent stripe */}
+              <div
+                className="h-1 w-full"
+                style={{
+                  backgroundColor:
+                    featured.myRank === 1 && featured.participantCount >= 2
+                      ? 'var(--accent-amber-arc)'
+                      : featured.winCondition === 'DAILY_QUOTA_STREAK' ||
+                          featured.winCondition === 'LAST_STANDING'
+                        ? 'var(--cap-coral-ink)'
+                        : 'var(--accent-teal-arc)',
+                }}
+              />
               {activeComps.length > 1 && (
                 <div className="px-5 py-2.5 border-b border-hairline flex items-center gap-1.5 overflow-x-auto">
                   {activeComps.map((c) => {
@@ -379,21 +376,25 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                     });
                   })();
 
+                  const playerCount = Math.max(
+                    featured.participantCount,
+                    matchingDetail?.participants.length ?? 0,
+                    featured.joined ? 1 : 0,
+                  );
+                  const stripeColor =
+                    isFirst && playerCount >= 2
+                      ? 'var(--accent-amber-arc)'
+                      : isDailyRule
+                        ? 'var(--cap-coral-ink)'
+                        : 'var(--accent-teal-arc)';
+
                   return (
                     <>
-                      <div className="flex flex-col sm:flex-row sm:items-center gap-6">
-                        <ProgressRing
-                          progress={progress}
-                          valueText={`${Math.round(progress * 100)}%`}
-                          labelText={featured.myRank ? `Rank #${featured.myRank}` : 'Open'}
-                          size={124}
-                          strokeWidth={10}
-                          color={isFirst ? 'var(--accent-amber-arc)' : 'var(--accent-teal-arc)'}
-                        />
-                        <div className="flex-1 min-w-0 space-y-3">
+                      <div className="space-y-3">
+                        <div className="flex items-end justify-between gap-4 flex-wrap">
                           <div className="space-y-1">
                             <div className="flex items-baseline flex-wrap gap-x-2">
-                              <span className="text-3xl font-bold tabular-mono tracking-tight text-ink">
+                              <span className="text-3xl font-extrabold tabular-mono tracking-tight text-ink">
                                 {formatMetricValue(featured.myCurrentValue, featured.metricType, featured.unitLabel)}
                               </span>
                               {featured.targetValue && (
@@ -403,29 +404,49 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                               )}
                             </div>
                             <p className="text-xs text-ink-secondary tabular-mono">
-                              {featured.participantCount} participants · Leader at{' '}
+                              {playerCount === 1 ? '1 player' : `${playerCount} players`} · Leader at{' '}
                               {formatMetricValue(featured.leaderValue, featured.metricType, featured.unitLabel)}
                             </p>
                           </div>
 
-                          <div className="flex flex-wrap items-center gap-2">
-                            <button
-                              type="button"
-                              className="gg-btn-primary gg-btn-sm"
-                              onClick={() => onQuickLog(featured.id)}
-                            >
-                              <Plus size={14} />
-                              Log progress
-                            </button>
-                            <button
-                              type="button"
-                              className="gg-btn-secondary gg-btn-sm"
-                              onClick={() => navigate(`/competitions/${featured.id}`)}
-                            >
-                              Standings
-                              <ChevronRight size={14} />
-                            </button>
-                          </div>
+                          <span
+                            className="px-3 py-1 rounded-full text-xs font-bold tabular-mono"
+                            style={{
+                              backgroundColor: `color-mix(in srgb, ${stripeColor} 16%, transparent)`,
+                              color: stripeColor,
+                            }}
+                          >
+                            {Math.round(progress * 100)}%
+                          </span>
+                        </div>
+
+                        <div className="h-2 w-full rounded-full bg-hover overflow-hidden">
+                          <div
+                            className="h-full rounded-full transition-[width] duration-200 ease-out"
+                            style={{
+                              width: `${progress > 0 ? Math.max(3, Math.round(progress * 100)) : 0}%`,
+                              backgroundColor: stripeColor,
+                            }}
+                          />
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2 pt-1">
+                          <button
+                            type="button"
+                            className="gg-btn-primary gg-btn-sm"
+                            onClick={() => onQuickLog(featured.id)}
+                          >
+                            <Plus size={14} />
+                            Log {featured.unitLabel ?? 'progress'}
+                          </button>
+                          <button
+                            type="button"
+                            className="gg-btn-secondary gg-btn-sm"
+                            onClick={() => navigate(`/competitions/${featured.id}`)}
+                          >
+                            Standings
+                            <ChevronRight size={14} />
+                          </button>
                         </div>
                       </div>
 

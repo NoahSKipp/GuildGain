@@ -521,119 +521,282 @@ fun SportPosterCard(
             .clip(RoundedCornerShape(24.dp))
             .clickable(onClick = onStart),
         shape = RoundedCornerShape(24.dp),
-        color = palette.container,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = androidx.compose.foundation.BorderStroke(
+            1.dp,
+            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+        ),
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
     ) {
-        Box(modifier = Modifier.fillMaxWidth()) {
-            // Subtle geometric motif in top-right corner
-            Canvas(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .size(72.dp),
-            ) {
-                val motifColor = palette.ink.copy(alpha = 0.14f)
-                when (template.sportCategory.uppercase()) {
-                    "RUNNING" -> {
-                        drawRoundRect(motifColor, Offset(18.dp.toPx(), 10.dp.toPx()), Size(44.dp.toPx(), 9.dp.toPx()), CornerRadius(5.dp.toPx()))
-                        drawRoundRect(motifColor, Offset(28.dp.toPx(), 25.dp.toPx()), Size(36.dp.toPx(), 9.dp.toPx()), CornerRadius(5.dp.toPx()))
-                        drawRoundRect(motifColor, Offset(10.dp.toPx(), 40.dp.toPx()), Size(48.dp.toPx(), 9.dp.toPx()), CornerRadius(5.dp.toPx()))
-                    }
-                    "STRENGTH" -> {
-                        drawCircle(motifColor, radius = 16.dp.toPx(), center = Offset(44.dp.toPx(), 22.dp.toPx()), style = Stroke(width = 5.dp.toPx()))
-                        drawCircle(motifColor, radius = 6.dp.toPx(), center = Offset(44.dp.toPx(), 22.dp.toPx()))
-                        drawCircle(motifColor, radius = 10.dp.toPx(), center = Offset(22.dp.toPx(), 46.dp.toPx()), style = Stroke(width = 3.dp.toPx()))
-                    }
-                    "CYCLING", "SWIMMING" -> {
-                        val path = Path().apply {
-                            moveTo(8.dp.toPx(), 42.dp.toPx())
-                            cubicTo(24.dp.toPx(), 18.dp.toPx(), 44.dp.toPx(), 54.dp.toPx(), 64.dp.toPx(), 20.dp.toPx())
-                        }
-                        drawPath(path, motifColor, style = Stroke(width = 5.dp.toPx(), cap = StrokeCap.Round))
-                    }
-                    else -> {
-                        drawCircle(motifColor, radius = 10.dp.toPx(), center = Offset(46.dp.toPx(), 18.dp.toPx()))
-                        drawCircle(motifColor, radius = 6.dp.toPx(), center = Offset(26.dp.toPx(), 28.dp.toPx()))
-                        drawCircle(motifColor, radius = 8.dp.toPx(), center = Offset(50.dp.toPx(), 42.dp.toPx()))
-                    }
-                }
-            }
-
-            Column(
+        Column(modifier = Modifier.fillMaxWidth()) {
+            // Bold colored top-edge accent stripe
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                val dark = isAppDarkTheme()
-                val medallionBg = if (dark) Color.Black.copy(alpha = 0.24f) else palette.ink.copy(alpha = 0.14f)
-                Box(
+                    .height(4.dp)
+                    .background(palette.ink),
+            )
+            Box(modifier = Modifier.fillMaxWidth()) {
+                // Subtle geometric motif in top-right corner
+                Canvas(
                     modifier = Modifier
-                        .size(52.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(medallionBg),
-                    contentAlignment = Alignment.Center,
+                        .align(Alignment.TopEnd)
+                        .size(72.dp),
                 ) {
-                    Icon(
-                        imageVector = sportIcon(template.sportCategory),
-                        contentDescription = null,
-                        tint = palette.ink,
-                        modifier = Modifier.size(28.dp),
-                    )
-                }
-
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        text = template.name,
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = buildString {
-                            append(formatWinCondition(template.winCondition))
-                            template.defaultTargetValue?.let {
-                                append(" · ${formatMetricValue(it, template.metricType, template.unitLabel)}")
+                    val motifColor = palette.ink.copy(alpha = 0.10f)
+                    when (template.sportCategory.uppercase()) {
+                        "RUNNING" -> {
+                            drawRoundRect(motifColor, Offset(18.dp.toPx(), 10.dp.toPx()), Size(44.dp.toPx(), 9.dp.toPx()), CornerRadius(5.dp.toPx()))
+                            drawRoundRect(motifColor, Offset(28.dp.toPx(), 25.dp.toPx()), Size(36.dp.toPx(), 9.dp.toPx()), CornerRadius(5.dp.toPx()))
+                            drawRoundRect(motifColor, Offset(10.dp.toPx(), 40.dp.toPx()), Size(48.dp.toPx(), 9.dp.toPx()), CornerRadius(5.dp.toPx()))
+                        }
+                        "STRENGTH" -> {
+                            drawCircle(motifColor, radius = 16.dp.toPx(), center = Offset(44.dp.toPx(), 22.dp.toPx()), style = Stroke(width = 5.dp.toPx()))
+                            drawCircle(motifColor, radius = 6.dp.toPx(), center = Offset(44.dp.toPx(), 22.dp.toPx()))
+                            drawCircle(motifColor, radius = 10.dp.toPx(), center = Offset(22.dp.toPx(), 46.dp.toPx()), style = Stroke(width = 3.dp.toPx()))
+                        }
+                        "CYCLING", "SWIMMING" -> {
+                            val path = Path().apply {
+                                moveTo(8.dp.toPx(), 42.dp.toPx())
+                                cubicTo(24.dp.toPx(), 18.dp.toPx(), 44.dp.toPx(), 54.dp.toPx(), 64.dp.toPx(), 20.dp.toPx())
                             }
-                        },
-                        style = GuildGainNumericStyles.MetricSmall.copy(fontSize = 11.sp),
-                        color = palette.ink,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                            drawPath(path, motifColor, style = Stroke(width = 5.dp.toPx(), cap = StrokeCap.Round))
+                        }
+                        else -> {
+                            drawCircle(motifColor, radius = 10.dp.toPx(), center = Offset(46.dp.toPx(), 18.dp.toPx()))
+                            drawCircle(motifColor, radius = 6.dp.toPx(), center = Offset(26.dp.toPx(), 28.dp.toPx()))
+                            drawCircle(motifColor, radius = 8.dp.toPx(), center = Offset(50.dp.toPx(), 42.dp.toPx()))
+                        }
+                    }
                 }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Text(
-                        text = "${template.defaultDurationHours}h",
-                        style = GuildGainNumericStyles.MetricSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Button(
-                        onClick = onStart,
-                        shape = RoundedCornerShape(999.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = palette.ink,
-                            contentColor = if (isAppDarkTheme()) Color(0xFF0D1012) else Color.White,
-                        ),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                        elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp),
-                        modifier = Modifier.height(30.dp),
+                    Box(
+                        modifier = Modifier
+                            .size(52.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(palette.ink.copy(alpha = 0.14f)),
+                        contentAlignment = Alignment.Center,
                     ) {
-                        Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(14.dp))
-                        Spacer(modifier = Modifier.width(2.dp))
-                        Text("Start", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold))
+                        Icon(
+                            imageVector = sportIcon(template.sportCategory),
+                            contentDescription = null,
+                            tint = palette.ink,
+                            modifier = Modifier.size(28.dp),
+                        )
+                    }
+
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            text = template.name,
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = buildString {
+                                append(formatWinCondition(template.winCondition))
+                                template.defaultTargetValue?.let {
+                                    append(" · ${formatMetricValue(it, template.metricType, template.unitLabel)}")
+                                }
+                            },
+                            style = GuildGainNumericStyles.MetricSmall.copy(fontSize = 11.sp),
+                            color = palette.ink,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "${template.defaultDurationHours}h",
+                            style = GuildGainNumericStyles.MetricSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Button(
+                            onClick = onStart,
+                            shape = RoundedCornerShape(999.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = palette.ink,
+                                contentColor = if (isAppDarkTheme()) Color(0xFF0C0F13) else Color.White,
+                            ),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                            elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp),
+                            modifier = Modifier.height(30.dp),
+                        ) {
+                            Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(14.dp))
+                            Spacer(modifier = Modifier.width(2.dp))
+                            Text("Start", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold))
+                        }
                     }
                 }
             }
         }
     }
 }
+
+/**
+ * GuildGain's original 2x2 Daily Pulse tile: elevated surface, bold 44dp tinted squircle icon badge
+ * with crisp 24dp vector icon, large tabular value, and optional bottom 4dp accent progress bar.
+ */
+@Composable
+fun DailyVitalTile(
+    icon: ImageVector,
+    label: String,
+    value: String,
+    tone: CapsuleTone,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    progress: Float? = null,
+    selected: Boolean = false,
+    onClick: (() -> Unit)? = null,
+) {
+    val palette = capsulePalette(tone)
+    val borderColor = if (selected) {
+        palette.ink.copy(alpha = 0.72f)
+    } else {
+        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+    }
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+        shape = RoundedCornerShape(20.dp),
+        color = if (selected) {
+            MaterialTheme.colorScheme.surfaceContainerHigh
+        } else {
+            MaterialTheme.colorScheme.surfaceContainer
+        },
+        border = androidx.compose.foundation.BorderStroke(if (selected) 1.5.dp else 1.dp, borderColor),
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(palette.ink.copy(alpha = 0.14f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = palette.ink,
+                        modifier = Modifier.size(24.dp),
+                    )
+                }
+                if (selected) {
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(palette.ink),
+                    )
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
+                Text(
+                    text = value,
+                    style = GuildGainNumericStyles.MetricMedium.copy(
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = (-0.4).sp,
+                    ),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (!subtitle.isNullOrBlank()) {
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+
+            if (progress != null) {
+                val clamped = progress.coerceIn(0f, 1f)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(4.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)),
+                ) {
+                    if (clamped > 0f) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(clamped.coerceAtLeast(0.05f))
+                                .height(4.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(palette.ink),
+                        )
+                    }
+                }
+            } else {
+                Spacer(modifier = Modifier.height(4.dp))
+            }
+        }
+    }
+}
+
+@Composable
+fun ArenaSectionHeader(
+    title: String,
+    modifier: Modifier = Modifier,
+    trailing: @Composable (() -> Unit)? = null,
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = title.uppercase(),
+            style = GuildGainNumericStyles.Eyebrow.copy(
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 1.sp,
+            ),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        trailing?.invoke()
+    }
+}
+
 
 /**
  * Shared metric-aware quick-log sheet used by both Today and Competition Detail screens.

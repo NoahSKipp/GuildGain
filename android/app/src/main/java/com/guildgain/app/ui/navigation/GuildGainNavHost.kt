@@ -102,6 +102,7 @@ fun GuildGainNavHost(
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
         bottomBar = {
             if (showBottomBar) {
                 Column {
@@ -112,16 +113,6 @@ fun GuildGainNavHost(
                     ) {
                         bottomTabs.forEach { tab ->
                             val selected = currentDestination?.hierarchy?.any { it.route == tab.route } == true
-                            val activePillColor = if (isDarkMode) {
-                                com.guildgain.app.core.theme.CobaltActionDark
-                            } else {
-                                com.guildgain.app.core.theme.CobaltActionLight
-                            }
-                            val activeContentColor = if (isDarkMode) {
-                                com.guildgain.app.core.theme.CapsuleCobaltInkDark
-                            } else {
-                                com.guildgain.app.core.theme.CobaltActionLight
-                            }
                             NavigationBarItem(
                                 selected = selected,
                                 onClick = {
@@ -137,14 +128,14 @@ fun GuildGainNavHost(
                                     Icon(
                                         imageVector = tab.icon,
                                         contentDescription = tab.label,
-                                        modifier = androidx.compose.ui.Modifier.size(24.dp),
+                                        modifier = Modifier.size(24.dp),
                                     )
                                 },
                                 label = { Text(tab.label) },
                                 colors = NavigationBarItemDefaults.colors(
-                                    selectedIconColor = androidx.compose.ui.graphics.Color.White,
-                                    selectedTextColor = activeContentColor,
-                                    indicatorColor = activePillColor,
+                                    selectedIconColor = MaterialTheme.colorScheme.primary,
+                                    selectedTextColor = MaterialTheme.colorScheme.primary,
+                                    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
                                     unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
                                     unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
                                 ),
@@ -158,7 +149,7 @@ fun GuildGainNavHost(
         NavHost(
             navController = navController,
             startDestination = TabRoute.Home.route,
-            modifier = Modifier.padding(innerPadding),
+            modifier = Modifier.padding(bottom = innerPadding.calculateBottomPadding()),
         ) {
             composable(TabRoute.Home.route) {
                 HomeScreen(

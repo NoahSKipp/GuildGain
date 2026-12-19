@@ -308,76 +308,157 @@ export const SportPosterCard: React.FC<{
     <button
       type="button"
       onClick={onStart}
-      className="relative overflow-hidden rounded-[24px] p-5 text-left flex flex-col justify-between gap-4 transition-transform duration-150 hover:scale-[1.01] active:scale-[0.99]"
-      style={{ backgroundColor: palette.bg }}
+      className="relative overflow-hidden rounded-[24px] bg-surface border border-hairline/70 text-left flex flex-col justify-between transition-colors duration-150 hover:border-border-strong"
     >
-      {/* Subtle geometric motif */}
-      <svg
-        width="84"
-        height="84"
-        viewBox="0 0 84 84"
-        className="absolute -top-2 -right-2 pointer-events-none"
-        aria-hidden="true"
-      >
-        {template.sportCategory === 'RUNNING' ? (
-          <g fill={palette.ink} fillOpacity={0.14}>
-            <rect x="22" y="14" width="52" height="10" rx="5" />
-            <rect x="34" y="31" width="42" height="10" rx="5" />
-            <rect x="14" y="48" width="58" height="10" rx="5" />
-          </g>
-        ) : template.sportCategory === 'STRENGTH' ? (
-          <g stroke={palette.ink} strokeOpacity={0.16} fill="none">
-            <circle cx="54" cy="28" r="18" strokeWidth="6" />
-            <circle cx="54" cy="28" r="6" fill={palette.ink} fillOpacity={0.16} stroke="none" />
-            <circle cx="28" cy="54" r="10" strokeWidth="4" />
-          </g>
-        ) : (
-          <g fill={palette.ink} fillOpacity={0.14}>
-            <circle cx="54" cy="22" r="11" />
-            <circle cx="32" cy="36" r="7" />
-            <circle cx="58" cy="52" r="9" />
-          </g>
-        )}
-      </svg>
+      {/* Bold colored top-edge accent stripe */}
+      <div className="h-1 w-full" style={{ backgroundColor: palette.ink }} />
+      <div className="relative p-5 flex flex-col justify-between gap-4 flex-1 w-full">
+        {/* Subtle geometric motif */}
+        <svg
+          width="84"
+          height="84"
+          viewBox="0 0 84 84"
+          className="absolute -top-1 -right-2 pointer-events-none"
+          aria-hidden="true"
+        >
+          {template.sportCategory === 'RUNNING' ? (
+            <g fill={palette.ink} fillOpacity={0.1}>
+              <rect x="22" y="14" width="52" height="10" rx="5" />
+              <rect x="34" y="31" width="42" height="10" rx="5" />
+              <rect x="14" y="48" width="58" height="10" rx="5" />
+            </g>
+          ) : template.sportCategory === 'STRENGTH' ? (
+            <g stroke={palette.ink} strokeOpacity={0.12} fill="none">
+              <circle cx="54" cy="28" r="18" strokeWidth="6" />
+              <circle cx="54" cy="28" r="6" fill={palette.ink} fillOpacity={0.12} stroke="none" />
+              <circle cx="28" cy="54" r="10" strokeWidth="4" />
+            </g>
+          ) : (
+            <g fill={palette.ink} fillOpacity={0.1}>
+              <circle cx="54" cy="22" r="11" />
+              <circle cx="32" cy="36" r="7" />
+              <circle cx="58" cy="52" r="9" />
+            </g>
+          )}
+        </svg>
 
-      <div className="space-y-3 relative z-10">
+        <div className="space-y-3 relative z-10">
+          <div
+            className="w-[52px] h-[52px] rounded-[16px] flex items-center justify-center"
+            style={{
+              backgroundColor: `color-mix(in srgb, ${palette.ink} 15%, transparent)`,
+              color: palette.ink,
+            }}
+          >
+            <SportIcon sport={template.sportCategory} className="w-7 h-7" strokeWidth={2.2} />
+          </div>
+          <div className="space-y-1">
+            <h2 className="text-base font-bold text-ink leading-snug">{template.name}</h2>
+            <p className="text-xs font-medium tabular-mono" style={{ color: palette.ink }}>
+              {formatWinCondition(template.winCondition)}
+              {template.defaultTargetValue != null
+                ? ` · ${formatMetricValue(template.defaultTargetValue, template.metricType, template.unitLabel)}`
+                : ''}
+            </p>
+            {template.description && (
+              <p className="text-xs text-ink-secondary line-clamp-2 pt-0.5">{template.description}</p>
+            )}
+          </div>
+        </div>
+
+        <div className="flex items-center justify-between gap-2 relative z-10 pt-1">
+          <span className="text-xs tabular-mono text-ink-secondary">
+            {template.defaultDurationHours >= 72
+              ? `${Math.round(template.defaultDurationHours / 24)}d`
+              : `${template.defaultDurationHours}h`}
+          </span>
+          <span
+            className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold"
+            style={{ backgroundColor: palette.ink, color: 'var(--bg-canvas)' }}
+          >
+            <Play size={11} />
+            Start
+          </span>
+        </div>
+      </div>
+    </button>
+  );
+};
+
+interface DailyVitalTileProps {
+  icon: React.ReactNode;
+  label: string;
+  value: string;
+  subtitle?: string;
+  progress?: number | null;
+  tone: CapsuleTone;
+  selected?: boolean;
+  onClick?: () => void;
+}
+
+export const DailyVitalTile: React.FC<DailyVitalTileProps> = ({
+  icon,
+  label,
+  value,
+  subtitle,
+  progress = null,
+  tone,
+  selected = false,
+  onClick,
+}) => {
+  const palette = TONE_STYLES[tone];
+  const Wrapper = onClick ? 'button' : 'div';
+  return (
+    <Wrapper
+      type={onClick ? 'button' : undefined}
+      onClick={onClick}
+      className={`w-full rounded-[20px] p-4 flex flex-col gap-3 text-left transition-colors duration-150 ${
+        selected ? 'bg-subtle' : 'bg-surface hover:bg-subtle/60'
+      } ${onClick ? 'cursor-pointer' : ''}`}
+      style={{
+        border: selected
+          ? `1.5px solid color-mix(in srgb, ${palette.ink} 70%, transparent)`
+          : '1px solid color-mix(in srgb, var(--border-hairline) 75%, transparent)',
+      }}
+    >
+      <div className="flex items-center justify-between gap-2">
         <div
-          className="w-[52px] h-[52px] rounded-[16px] flex items-center justify-center"
+          className="w-11 h-11 rounded-[14px] flex items-center justify-center shrink-0"
           style={{
-            backgroundColor: `color-mix(in srgb, ${palette.ink} 14%, rgba(0, 0, 0, 0.16))`,
+            backgroundColor: `color-mix(in srgb, ${palette.ink} 15%, transparent)`,
             color: palette.ink,
           }}
         >
-          <SportIcon sport={template.sportCategory} className="w-7 h-7" strokeWidth={2.2} />
+          {icon}
         </div>
-        <div className="space-y-1">
-          <h2 className="text-base font-bold text-ink leading-snug">{template.name}</h2>
-          <p className="text-xs font-medium tabular-mono" style={{ color: palette.ink }}>
-            {formatWinCondition(template.winCondition)}
-            {template.defaultTargetValue != null
-              ? ` · ${formatMetricValue(template.defaultTargetValue, template.metricType, template.unitLabel)}`
-              : ''}
-          </p>
-          {template.description && (
-            <p className="text-xs text-ink-secondary line-clamp-2 pt-0.5">{template.description}</p>
-          )}
-        </div>
+        {selected && (
+          <span className="w-2 h-2 rounded-full" style={{ backgroundColor: palette.ink }} />
+        )}
       </div>
 
-      <div className="flex items-center justify-between gap-2 relative z-10 pt-1">
-        <span className="text-xs tabular-mono text-ink-secondary">
-          {template.defaultDurationHours >= 72
-            ? `${Math.round(template.defaultDurationHours / 24)}d`
-            : `${template.defaultDurationHours}h`}
-        </span>
-        <span
-          className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold"
-          style={{ backgroundColor: palette.ink, color: 'var(--bg-canvas)' }}
-        >
-          <Play size={11} />
-          Start
-        </span>
+      <div className="space-y-0.5 min-w-0">
+        <div className="text-xs font-medium text-ink-secondary">{label}</div>
+        <div className="text-xl font-bold tabular-mono tracking-tight text-ink truncate">
+          {value}
+        </div>
+        {subtitle && (
+          <div className="text-[11px] tabular-mono text-ink-muted truncate">{subtitle}</div>
+        )}
       </div>
-    </button>
+
+      {progress !== null ? (
+        <div className="h-1 w-full rounded-full bg-hover overflow-hidden">
+          <div
+            className="h-full rounded-full transition-[width] duration-200 ease-out"
+            style={{
+              width: `${progress > 0 ? Math.max(5, Math.min(100, Math.round(progress * 100))) : 0}%`,
+              backgroundColor: palette.ink,
+            }}
+          />
+        </div>
+      ) : (
+        <div className="h-1 w-full" aria-hidden="true" />
+      )}
+    </Wrapper>
   );
 };

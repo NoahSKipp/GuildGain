@@ -4,37 +4,37 @@
 
 :root,
 [data-theme="dark"] {
-  --bg-canopy: #10211e;
-  --bg-canvas: #0d1012;
-  --bg-surface: #171b1f;
-  --bg-subtle: #20252b;
-  --bg-hover: #292e33;
+  --bg-canopy: #151b23;
+  --bg-canvas: #0c0f13;
+  --bg-surface: #141920;
+  --bg-subtle: #1d232c;
+  --bg-hover: #252c36;
 
   --border-hairline: rgba(255, 255, 255, 0.08);
   --border-strong: rgba(255, 255, 255, 0.16);
 
-  --text-primary: #f1f5f3;
-  --text-secondary: #9ba4ac;
-  --text-muted: #859099;
+  --text-primary: #f3f6f8;
+  --text-secondary: #9ba7b4;
+  --text-muted: #7e8b98;
 
-  --accent-teal: #00bfa5;
+  --accent-teal: #00d1b2;
   --accent-teal-hover: #14b8a6;
-  --accent-teal-arc: #00bfa5;
-  --accent-teal-ink: #04201c;
-  --accent-teal-soft: rgba(0, 191, 165, 0.14);
-  --accent-teal-border: rgba(0, 191, 165, 0.35);
+  --accent-teal-arc: #00d1b2;
+  --accent-teal-ink: #031f1b;
+  --accent-teal-soft: rgba(0, 209, 178, 0.15);
+  --accent-teal-border: rgba(0, 209, 178, 0.35);
 
-  /* Expressive cockpit accents & color-drenched capsules */
-  --accent-cobalt: #0d5487;
-  --accent-cobalt-bright: #2e9aff;
-  --cap-emerald: #0f4439;
-  --cap-emerald-ink: #5eead4;
-  --cap-violet: #35205c;
-  --cap-violet-ink: #d8b4fe;
-  --cap-cobalt: #133156;
-  --cap-cobalt-ink: #7dd3fc;
-  --cap-coral: #4a231b;
-  --cap-coral-ink: #fdba74;
+  /* GuildGain Arena icon accents & subtle tinted badges */
+  --accent-cobalt: #0b6299;
+  --accent-cobalt-bright: #38bdf8;
+  --cap-emerald: #112926;
+  --cap-emerald-ink: #2dd4bf;
+  --cap-violet: #231936;
+  --cap-violet-ink: #c084fc;
+  --cap-cobalt: #122338;
+  --cap-cobalt-ink: #38bdf8;
+  --cap-coral: #2e1b16;
+  --cap-coral-ink: #ff7a59;
 
   /* Reserved strictly for 1st-place rank and XP awards */
   --accent-amber: #f59e0b;
@@ -54,37 +54,37 @@
 }
 
 [data-theme="light"] {
-  --bg-canopy: #e5f2ee;
-  --bg-canvas: #f5f7f6;
+  --bg-canopy: #ecf1f4;
+  --bg-canvas: #f6f8fa;
   --bg-surface: #ffffff;
-  --bg-subtle: #eaf0ed;
-  --bg-hover: #e1e8e4;
+  --bg-subtle: #edf1f5;
+  --bg-hover: #e2e8ee;
 
-  --border-hairline: #e2e8e5;
-  --border-strong: #c8d3ce;
+  --border-hairline: #e1e6ec;
+  --border-strong: #c5ced8;
 
-  --text-primary: #111716;
-  --text-secondary: #52605c;
-  --text-muted: #61706b;
+  --text-primary: #0f1720;
+  --text-secondary: #4e5b68;
+  --text-muted: #637180;
 
   --accent-teal: #0f766e;
   --accent-teal-hover: #0d665f;
-  --accent-teal-arc: #00bfa5;
+  --accent-teal-arc: #00d1b2;
   --accent-teal-ink: #ffffff;
-  --accent-teal-soft: #ddf4f0;
+  --accent-teal-soft: #ddf5f0;
   --accent-teal-border: rgba(15, 118, 110, 0.28);
 
-  /* Expressive cockpit accents & color-drenched capsules */
+  /* GuildGain Arena icon accents & subtle tinted badges */
   --accent-cobalt: #0b5a94;
   --accent-cobalt-bright: #0284c7;
-  --cap-emerald: #d6f2ea;
-  --cap-emerald-ink: #0f6b5c;
-  --cap-violet: #ece3fb;
-  --cap-violet-ink: #6d28d9;
-  --cap-cobalt: #ddeeff;
-  --cap-cobalt-ink: #075985;
-  --cap-coral: #fde8dc;
-  --cap-coral-ink: #b45309;
+  --cap-emerald: #ddf5f0;
+  --cap-emerald-ink: #0f766e;
+  --cap-violet: #f0e8fc;
+  --cap-violet-ink: #7c3aed;
+  --cap-cobalt: #e0f2fe;
+  --cap-cobalt-ink: #0284c7;
+  --cap-coral: #feeae4;
+  --cap-coral-ink: #d94826;
 
   /* Reserved strictly for 1st-place rank and XP awards */
   --accent-amber: #b45309;

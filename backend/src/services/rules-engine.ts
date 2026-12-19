@@ -51,6 +51,8 @@ export const competitionRulesConfigSchema = z.object({
   dailyCap: nullToUndefined(z.number().positive().max(10_000_000).optional()),
   gracePeriods: nullToUndefined(z.number().int().min(0).max(30).default(0)),
   eliminateOnMiss: nullToUndefined(z.boolean().default(false)),
+  maxMissedDays: nullToUndefined(z.number().int().min(1).max(365).optional()),
+  missCountMode: nullToUndefined(z.enum(['TOTAL', 'CONSECUTIVE']).default('TOTAL')),
   weekendMultiplier: nullToUndefined(z.number().min(0.1).max(10).optional()),
   metricWeights: nullToUndefined(z.array(metricWeightSchema).min(1).max(12).optional()),
 });
@@ -97,6 +99,8 @@ export interface ParticipantRuleEvaluation {
   totalScore: number;
   completedPeriods: number;
   missedPeriods: number;
+  consecutiveMissedPeriods: number;
+  maxConsecutiveMissedPeriods: number;
   isEliminated: boolean;
   currentPeriodIndex: number | null;
   currentPeriodNumber: number | null;
@@ -124,6 +128,37 @@ export function parseRulesConfig(raw: unknown): CompetitionRulesConfig | null {
   if (!raw || typeof raw !== 'object') return null;
   const parsed = competitionRulesConfigSchema.safeParse(raw);
   return parsed.success ? parsed.data : null;
+}
+
+export function getDisqualificationThreshold(
+  winCondition: WinCondition,
+  rules: CompetitionRulesConfig | null | undefined,
+): number | null {
+  if (!rules) return winCondition === 'LAST_STANDING' ? 1 : null;
+  if (rules.maxMissedDays != null) return rules.maxMissedDays;
+  if (winCondition === 'LAST_STANDING' || rules.eliminateOnMiss) {
+    return (rules.gracePeriods ?? 0) + 1;
+  }
+  return null;
+}
+
+export function formatDisqualificationSummary(
+  winCondition: WinCondition,
+  rules: CompetitionRulesConfig | null | undefined,
+): string | null {
+  const threshold = getDisqualificationThreshold(winCondition, rules);
+  if (threshold == null) return null;
+  const isPeriod =
+    rules != null &&
+    rules.cadence !== 'NONE' &&
+    rules.cadence !== 'DAILY';
+  const unitSingular = isPeriod ? (rules?.cadence === 'WEEKLY' ? 'week' : 'period') : 'day';
+  const unitPlural = `${unitSingular}s`;
+  if (threshold === 1) {
+    return `DQ on 1st missed ${unitSingular}`;
+  }
+  const modeSuffix = rules?.missCountMode === 'CONSECUTIVE' ? 'in a row' : 'total';
+  return `DQ after ${threshold} missed ${unitPlural} ${modeSuffix}`;
 }
 
 export function getLocalDateKey(date: Date, timeZone: string): string {
@@ -268,12 +303,19 @@ export function generatePeriodSchedule(
 
 function buildSummaryText(
   rules: CompetitionRulesConfig | null | undefined,
+  winCondition: WinCondition,
   totalPeriods: number,
   cumulativeTarget: number,
   unit: string,
 ): string {
+  const dqSummary = formatDisqualificationSummary(winCondition, rules);
+  const dqSuffix = dqSummary ? ` · ${dqSummary}` : '';
+
   if (!rules || rules.cadence === 'NONE' || totalPeriods === 0) {
-    return unit ? `Total target: ${cumulativeTarget.toLocaleString('en-US')} ${unit}` : 'Single timeframe challenge';
+    const base = unit
+      ? `Total target: ${cumulativeTarget.toLocaleString('en-US')} ${unit}`
+      : 'Single timeframe challenge';
+    return `${base}${dqSuffix}`;
   }
   const unitSuffix = unit ? ` ${unit}` : '';
   const cadenceLabel =
@@ -287,24 +329,24 @@ function buildSummaryText(
 
   const prog = rules.progression;
   if (!prog) {
-    return `${cadenceLabel} · ${cumulativeTarget.toLocaleString('en-US')}${unitSuffix} total`;
+    return `${cadenceLabel} · ${cumulativeTarget.toLocaleString('en-US')}${unitSuffix} total${dqSuffix}`;
   }
 
   if (prog.type === 'LINEAR') {
     const inc = prog.increment ?? 0;
     const sign = inc >= 0 ? '+' : '';
-    return `${cadenceLabel} · starts at ${prog.baseTarget}${unitSuffix}, ${sign}${inc}/period (${cumulativeTarget.toLocaleString('en-US')}${unitSuffix} total)`;
+    return `${cadenceLabel} · starts at ${prog.baseTarget}${unitSuffix}, ${sign}${inc}/period (${cumulativeTarget.toLocaleString('en-US')}${unitSuffix} total)${dqSuffix}`;
   }
   if (prog.type === 'STEP_UP') {
-    return `${cadenceLabel} · starts at ${prog.baseTarget}${unitSuffix}, +${prog.increment ?? 0} every ${prog.everyNPeriods ?? 7} periods`;
+    return `${cadenceLabel} · starts at ${prog.baseTarget}${unitSuffix}, +${prog.increment ?? 0} every ${prog.everyNPeriods ?? 7} periods${dqSuffix}`;
   }
   if (prog.type === 'MULTIPLICATIVE') {
-    return `${cadenceLabel} · starts at ${prog.baseTarget}${unitSuffix}, ×${prog.multiplier ?? 1.05}/period`;
+    return `${cadenceLabel} · starts at ${prog.baseTarget}${unitSuffix}, ×${prog.multiplier ?? 1.05}/period${dqSuffix}`;
   }
   if (prog.type === 'FIXED') {
-    return `${cadenceLabel} · ${prog.baseTarget.toLocaleString('en-US')}${unitSuffix} per period`;
+    return `${cadenceLabel} · ${prog.baseTarget.toLocaleString('en-US')}${unitSuffix} per period${dqSuffix}`;
   }
-  return `${cadenceLabel} · custom schedule (${cumulativeTarget.toLocaleString('en-US')}${unitSuffix} total)`;
+  return `${cadenceLabel} · custom schedule (${cumulativeTarget.toLocaleString('en-US')}${unitSuffix} total)${dqSuffix}`;
 }
 
 export function previewCompetitionSchedule(params: {
@@ -323,7 +365,7 @@ export function previewCompetitionSchedule(params: {
       totalPeriods: 0,
       cumulativeTarget: total,
       checkpoints: total > 0 ? [{ periodNumber: 1, label: 'Target', target: total }] : [],
-      summaryText: buildSummaryText(params.rulesConfig, 0, total, unit),
+      summaryText: buildSummaryText(params.rulesConfig, params.winCondition, 0, total, unit),
     };
   }
 
@@ -360,7 +402,13 @@ export function previewCompetitionSchedule(params: {
     totalPeriods: periods.length,
     cumulativeTarget,
     checkpoints,
-    summaryText: buildSummaryText(params.rulesConfig, periods.length, cumulativeTarget, unit),
+    summaryText: buildSummaryText(
+      params.rulesConfig,
+      params.winCondition,
+      periods.length,
+      cumulativeTarget,
+      unit,
+    ),
   };
 }
 
@@ -477,11 +525,75 @@ export function evaluateParticipantLogs(params: {
       }
     }
 
+    const dqThreshold = getDisqualificationThreshold(winCondition, rules);
+    let completedDays = 0;
+    let missedDays = 0;
+    let consecutiveMissed = 0;
+    let maxConsecutiveMissed = 0;
+    let isEliminated = false;
+
+    if (dqThreshold != null && rules != null) {
+      const startKey = getLocalDateKey(startTime, tz);
+      const endKey = getLocalDateKey(endTime, tz);
+      const startMs = dateKeyToUtcMs(startKey);
+      const endMs = dateKeyToUtcMs(endKey);
+      const activeSet =
+        rules.activeDaysOfWeek && rules.activeDaysOfWeek.length > 0
+          ? new Set(rules.activeDaysOfWeek)
+          : null;
+      const stopAtGoalFinish =
+        (winCondition === 'FIRST_TO_GOAL' || winCondition === 'GOAL_COMPLETION') &&
+        goalCompletedAt != null;
+      const goalCompletedKey = stopAtGoalFinish ? getLocalDateKey(goalCompletedAt!, tz) : null;
+      const missMode = rules.missCountMode ?? 'TOTAL';
+
+      let dayCount = 0;
+      for (
+        let cursorMs = startMs;
+        cursorMs <= endMs && dayCount < MAX_PERIODS;
+        cursorMs += MS_PER_DAY
+      ) {
+        const dateKey = utcMsToDateKey(cursorMs);
+        if (goalCompletedKey != null && dateKey > goalCompletedKey) {
+          break;
+        }
+        if (activeSet && !activeSet.has(isoWeekdayFromDateKey(dateKey))) {
+          continue;
+        }
+        dayCount++;
+
+        const isClosed = finalizeAllPeriods || dateKey < todayKey;
+        const hasContribution = (dailyTotals.get(dateKey) ?? 0) > 0;
+
+        if (hasContribution) {
+          completedDays++;
+          consecutiveMissed = 0;
+        } else if (isClosed) {
+          missedDays++;
+          consecutiveMissed++;
+          if (consecutiveMissed > maxConsecutiveMissed) {
+            maxConsecutiveMissed = consecutiveMissed;
+          }
+          const countToCheck = missMode === 'CONSECUTIVE' ? maxConsecutiveMissed : missedDays;
+          if (countToCheck >= dqThreshold) {
+            isEliminated = true;
+            // Eliminated before reaching goal date: nullify retroactive completion
+            if (goalCompletedKey != null && dateKey < goalCompletedKey) {
+              goalCompletedAt = null;
+            }
+            break;
+          }
+        }
+      }
+    }
+
     return {
       totalScore,
-      completedPeriods: 0,
-      missedPeriods: 0,
-      isEliminated: false,
+      completedPeriods: completedDays,
+      missedPeriods: missedDays,
+      consecutiveMissedPeriods: consecutiveMissed,
+      maxConsecutiveMissedPeriods: maxConsecutiveMissed,
+      isEliminated,
       currentPeriodIndex: null,
       currentPeriodNumber: null,
       totalPeriods: 0,
@@ -496,12 +608,15 @@ export function evaluateParticipantLogs(params: {
 
   const periods = generatePeriodSchedule(startTime, endTime, rules, targetValue);
   const cumulativeTarget = round2(periods.reduce((sum, p) => sum + p.target, 0));
-  const eliminateEnabled = winCondition === 'LAST_STANDING' || rules.eliminateOnMiss;
+  const dqThreshold = getDisqualificationThreshold(winCondition, rules);
+  const missMode = rules.missCountMode ?? 'TOTAL';
 
   let bank = 0;
   let deficit = 0;
   let completedPeriods = 0;
   let missedPeriods = 0;
+  let consecutiveMissed = 0;
+  let maxConsecutiveMissed = 0;
   let isEliminated = false;
 
   let currentPeriodIndex: number | null = null;
@@ -548,6 +663,7 @@ export function evaluateParticipantLogs(params: {
 
     if (metQuota) {
       completedPeriods++;
+      consecutiveMissed = 0;
       if (rules.carryOverMode === 'BANK_SURPLUS') {
         bank = round2(available - effectiveTarget);
       }
@@ -556,14 +672,21 @@ export function evaluateParticipantLogs(params: {
       }
     } else if (isClosed) {
       missedPeriods++;
+      consecutiveMissed++;
+      if (consecutiveMissed > maxConsecutiveMissed) {
+        maxConsecutiveMissed = consecutiveMissed;
+      }
       if (rules.carryOverMode === 'BANK_SURPLUS') {
         bank = 0;
       }
       if (rules.carryOverMode === 'ROLLOVER_DEFICIT') {
         deficit = round2(Math.max(0, effectiveTarget - periodValue));
       }
-      if (eliminateEnabled && missedPeriods > rules.gracePeriods) {
-        isEliminated = true;
+      if (dqThreshold != null) {
+        const countToCheck = missMode === 'CONSECUTIVE' ? maxConsecutiveMissed : missedPeriods;
+        if (countToCheck >= dqThreshold) {
+          isEliminated = true;
+        }
       }
     } else if (isCurrent) {
       // Open period not yet met: don't count as missed while still in progress
@@ -585,12 +708,14 @@ export function evaluateParticipantLogs(params: {
   }
 
   const goalCompletedAt =
-    cumulativeTarget > 0 && totalScore + 1e-6 >= cumulativeTarget ? now : null;
+    !isEliminated && cumulativeTarget > 0 && totalScore + 1e-6 >= cumulativeTarget ? now : null;
 
   return {
     totalScore,
     completedPeriods,
     missedPeriods,
+    consecutiveMissedPeriods: consecutiveMissed,
+    maxConsecutiveMissedPeriods: maxConsecutiveMissed,
     isEliminated,
     currentPeriodIndex,
     currentPeriodNumber,

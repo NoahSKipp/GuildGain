@@ -258,14 +258,27 @@ export function computeCompetitionStandingInsight(
     ? detail?.analytics?.participants.find((p) => p.userId === currentUserId)
     : undefined;
 
+  const isEliminated = Boolean(me?.isEliminated ?? comp.myIsEliminated);
+  const rulesConfig = detail?.rulesConfig ?? comp.rulesConfig;
+  const dqThreshold =
+    rulesConfig?.maxMissedDays ??
+    (rulesConfig?.eliminateOnMiss || comp.winCondition === 'LAST_STANDING'
+      ? (rulesConfig?.gracePeriods ?? 0) + 1
+      : null);
+  const myMissed = me?.missedPeriods ?? comp.myMissedPeriods ?? 0;
+
   let secondaryMetricTitle: string | null = null;
   let secondaryMetricValue: string | null = null;
 
   if (comp.status === 'ACTIVE') {
-    if (comp.winCondition === 'DAILY_QUOTA_STREAK' || comp.winCondition === 'LAST_STANDING') {
+    if (isEliminated) {
+      secondaryMetricTitle = 'Status';
+      secondaryMetricValue =
+        dqThreshold != null ? `Disqualified (${myMissed}/${dqThreshold} missed)` : 'Disqualified';
+    } else if (comp.winCondition === 'DAILY_QUOTA_STREAK' || comp.winCondition === 'LAST_STANDING') {
       const graceSuffix =
-        comp.winCondition === 'LAST_STANDING' && (detail?.rulesConfig?.gracePeriods ?? 0) > 0
-          ? ` · ${Math.max(0, (detail?.rulesConfig?.gracePeriods ?? 0) - (me?.missedPeriods ?? 0))} grace`
+        dqThreshold != null
+          ? ` · ${Math.max(0, dqThreshold - 1 - myMissed)} left`
           : '';
       if (currentPeriod) {
         const effTarget = currentPeriod.effectiveTarget;
@@ -275,7 +288,7 @@ export function computeCompetitionStandingInsight(
             ? `Cleared · ${fmt(effTarget)}${graceSuffix}`
             : `${fmt(currentPeriod.myValue)} / ${fmt(effTarget)}${graceSuffix}`;
       } else {
-        const baseTarget = detail?.rulesConfig?.progression?.baseTarget;
+        const baseTarget = rulesConfig?.progression?.baseTarget;
         if (baseTarget != null && baseTarget > 0) {
           secondaryMetricTitle = "Today's quota";
           secondaryMetricValue = `${fmt(0)} / ${fmt(baseTarget)}${graceSuffix}`;
@@ -304,11 +317,17 @@ export function computeCompetitionStandingInsight(
     } else if ((myAnalytics?.todayValue ?? 0) > 0) {
       secondaryMetricTitle = 'Logged today';
       secondaryMetricValue = fmt(myAnalytics!.todayValue);
+    } else if (dqThreshold != null) {
+      const modeLabel = rulesConfig?.missCountMode === 'CONSECUTIVE' ? 'in a row' : 'total';
+      secondaryMetricTitle = 'Miss limit';
+      secondaryMetricValue = `${myMissed}/${dqThreshold} missed (${modeLabel})`;
     }
   }
 
   let headline = 'Every session counts';
-  if (comp.status !== 'ACTIVE') {
+  if (isEliminated) {
+    headline = 'Disqualified — missed day limit reached';
+  } else if (comp.status !== 'ACTIVE') {
     headline = 'Final standing';
   } else if (
     (comp.winCondition === 'DAILY_QUOTA_STREAK' || comp.winCondition === 'LAST_STANDING') &&
@@ -320,7 +339,7 @@ export function computeCompetitionStandingInsight(
         ? `${currentPeriod.label} cleared — streak alive`
         : `${fmt(Math.max(0, remainingToday))} left for ${currentPeriod.label}`;
   } else if (comp.winCondition === 'DAILY_QUOTA_STREAK' || comp.winCondition === 'LAST_STANDING') {
-    const baseTarget = detail?.rulesConfig?.progression?.baseTarget;
+    const baseTarget = rulesConfig?.progression?.baseTarget;
     headline =
       baseTarget != null && baseTarget > 0
         ? `${fmt(baseTarget)} on the board today`
@@ -353,7 +372,9 @@ export function computeCompetitionStandingInsight(
   let inPayoutZone = false;
   let payoutLabel = 'No payout';
 
-  if (participantCount < 2) {
+  if (isEliminated) {
+    payoutLabel = 'Disqualified · 0 XP';
+  } else if (participantCount < 2) {
     payoutLabel = '2+ players required';
   } else if (rank === 1 && firstPlaceXp > 0) {
     projectedXp = firstPlaceXp;

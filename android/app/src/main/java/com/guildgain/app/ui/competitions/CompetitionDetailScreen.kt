@@ -295,6 +295,26 @@ fun CompetitionDetailScreen(
                                 )
                             }
 
+                            val dqThreshold = comp.rulesConfig?.maxMissedDays
+                                ?: if (comp.rulesConfig?.eliminateOnMiss == true || comp.winCondition == "LAST_STANDING") {
+                                    (comp.rulesConfig?.gracePeriods ?: 0) + 1
+                                } else {
+                                    null
+                                }
+                            if (dqThreshold != null) {
+                                val modeText = if (comp.rulesConfig?.missCountMode == "CONSECUTIVE") "in a row" else "total"
+                                val dqText = if (dqThreshold == 1) {
+                                    "DQ on 1st missed day"
+                                } else {
+                                    "DQ after $dqThreshold missed days $modeText"
+                                }
+                                Text(
+                                    text = dqText,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                            }
+
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 if (comp.status != "COMPLETED" && comp.status != "CANCELLED") {
                                     if (comp.joined) {
@@ -371,6 +391,12 @@ fun CompetitionDetailScreen(
                             modifier = Modifier.padding(16.dp),
                         )
                     } else {
+                        val dqThreshold = comp.rulesConfig?.maxMissedDays
+                            ?: if (comp.rulesConfig?.eliminateOnMiss == true || comp.winCondition == "LAST_STANDING") {
+                                (comp.rulesConfig?.gracePeriods ?: 0) + 1
+                            } else {
+                                null
+                            }
                         comp.participants.forEach { p ->
                             val isFirst = p.rank == 1 && !p.isEliminated
                             val isMe = viewerId != null && p.userId == viewerId
@@ -378,8 +404,25 @@ fun CompetitionDetailScreen(
                             val goalFrac = pStats?.let { (it.goalPct / 100.0).toFloat() }
                                 ?: (p.currentValue / leaderMax).toFloat()
                             val subLabel = when {
-                                p.isEliminated -> "Eliminated"
-                                isPeriodRule -> "${p.completedPeriods} cleared${if (p.missedPeriods > 0) " · ${p.missedPeriods} missed" else ""}"
+                                p.isEliminated -> if (dqThreshold != null) {
+                                    "Disqualified · ${p.missedPeriods}/$dqThreshold missed"
+                                } else {
+                                    "Disqualified"
+                                }
+                                isPeriodRule -> buildString {
+                                    append("${p.completedPeriods} cleared")
+                                    if (dqThreshold != null) {
+                                        append(" · ${p.missedPeriods}/$dqThreshold missed")
+                                    } else if (p.missedPeriods > 0) {
+                                        append(" · ${p.missedPeriods} missed")
+                                    }
+                                }
+                                dqThreshold != null -> buildString {
+                                    append("${p.missedPeriods}/$dqThreshold missed")
+                                    if (pStats != null && pStats.todayValue > 0.0) {
+                                        append(" · Today +${formatMetricValue(pStats.todayValue, comp.metricType, comp.unitLabel)}")
+                                    }
+                                }
                                 pStats != null && pStats.todayValue > 0.0 -> "Today +${formatMetricValue(pStats.todayValue, comp.metricType, comp.unitLabel)}"
                                 else -> "Lvl ${p.level} · @${p.username}"
                             }
@@ -420,10 +463,29 @@ fun CompetitionDetailScreen(
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
-                                        Text(
-                                            text = if (isMe) "${p.displayName} (You)" else p.displayName,
-                                            style = MaterialTheme.typography.titleSmall,
-                                        )
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            modifier = Modifier.weight(1f),
+                                        ) {
+                                            Text(
+                                                text = if (isMe) "${p.displayName} (You)" else p.displayName,
+                                                style = MaterialTheme.typography.titleSmall,
+                                            )
+                                            if (p.isEliminated) {
+                                                Surface(
+                                                    shape = RoundedCornerShape(6.dp),
+                                                    color = MaterialTheme.colorScheme.errorContainer,
+                                                ) {
+                                                    Text(
+                                                        text = "DQ",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.onErrorContainer,
+                                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                                    )
+                                                }
+                                            }
+                                        }
                                         if (p.xpAwarded > 0) {
                                             XpPill(p.xpAwarded)
                                         }

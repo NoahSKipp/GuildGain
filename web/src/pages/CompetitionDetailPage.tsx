@@ -208,13 +208,32 @@ export const CompetitionDetailPage: React.FC<CompetitionDetailPageProps> = ({
                 {detail.participants.map((p) => {
                   const isFirst = p.rank === 1 && !p.isEliminated;
                   const pStats = statsByUserId.get(p.userId);
+                  const dqThreshold =
+                    detail.rulesConfig?.maxMissedDays ??
+                    (detail.rulesConfig?.eliminateOnMiss || detail.winCondition === 'LAST_STANDING'
+                      ? (detail.rulesConfig?.gracePeriods ?? 0) + 1
+                      : null);
                   const statusTag = p.isEliminated
-                    ? 'Eliminated'
+                    ? dqThreshold != null
+                      ? `Disqualified · ${p.missedPeriods ?? 0}/${dqThreshold} missed`
+                      : 'Disqualified'
                     : isPeriodRule
-                      ? `${p.completedPeriods ?? 0} cleared${(p.missedPeriods ?? 0) > 0 ? ` · ${p.missedPeriods} missed` : ''}`
-                      : pStats && pStats.todayValue > 0
-                        ? `Today +${formatMetricValue(pStats.todayValue, detail.metricType, detail.unitLabel)}`
-                        : `Lvl ${p.level} · @${p.username}`;
+                      ? `${p.completedPeriods ?? 0} cleared${
+                          dqThreshold != null
+                            ? ` · ${p.missedPeriods ?? 0}/${dqThreshold} missed`
+                            : (p.missedPeriods ?? 0) > 0
+                              ? ` · ${p.missedPeriods} missed`
+                              : ''
+                        }`
+                      : dqThreshold != null
+                        ? `${p.missedPeriods ?? 0}/${dqThreshold} missed${
+                            pStats && pStats.todayValue > 0
+                              ? ` · Today +${formatMetricValue(pStats.todayValue, detail.metricType, detail.unitLabel)}`
+                              : ''
+                          }`
+                        : pStats && pStats.todayValue > 0
+                          ? `Today +${formatMetricValue(pStats.todayValue, detail.metricType, detail.unitLabel)}`
+                          : `Lvl ${p.level} · @${p.username}`;
                   const goalPct = pStats ? pStats.goalPct / 100 : p.currentValue / leaderMax;
                   return (
                     <div key={p.userId} className="px-5 py-3.5 flex items-center gap-3.5">
@@ -250,7 +269,7 @@ export const CompetitionDetailPage: React.FC<CompetitionDetailPageProps> = ({
                             </span>
                             {p.isEliminated && (
                               <span className="px-1.5 py-0.5 rounded-sm text-[11px] bg-subtle border border-hairline text-error">
-                                Out
+                                Disqualified
                               </span>
                             )}
                           </div>
@@ -297,12 +316,26 @@ export const CompetitionDetailPage: React.FC<CompetitionDetailPageProps> = ({
                 <dd className="text-ink font-medium">{detail.rulesConfig.exerciseFilter}</dd>
               </div>
             )}
-            {detail.rulesConfig?.gracePeriods != null && detail.rulesConfig.gracePeriods > 0 && (
-              <div className="py-2.5 flex items-center justify-between gap-3">
-                <dt className="text-ink-secondary">Grace periods</dt>
-                <dd className="tabular-mono text-ink font-medium">{detail.rulesConfig.gracePeriods}</dd>
-              </div>
-            )}
+            {(() => {
+              const rules = detail.rulesConfig;
+              const dqThreshold =
+                rules?.maxMissedDays ??
+                (rules?.eliminateOnMiss || detail.winCondition === 'LAST_STANDING'
+                  ? (rules?.gracePeriods ?? 0) + 1
+                  : null);
+              if (dqThreshold == null) return null;
+              const modeLabel = rules?.missCountMode === 'CONSECUTIVE' ? 'in a row' : 'total';
+              const valueText =
+                dqThreshold === 1
+                  ? '1st missed day'
+                  : `${dqThreshold} missed days ${modeLabel}`;
+              return (
+                <div className="py-2.5 flex items-center justify-between gap-3">
+                  <dt className="text-ink-secondary">Disqualification</dt>
+                  <dd className="tabular-mono text-ink font-medium">{valueText}</dd>
+                </div>
+              );
+            })()}
             {detail.rulesConfig?.dailyCap != null && (
               <div className="py-2.5 flex items-center justify-between gap-3">
                 <dt className="text-ink-secondary">Daily cap</dt>

@@ -3,10 +3,12 @@ import type { Redis } from 'ioredis';
 import { invalidateGuildLeaderboardCache } from '../lib/redis.js';
 import {
   evaluateParticipantLogs,
+  getDisqualificationThreshold,
   parseRulesConfig,
   previewCompetitionSchedule,
   type CompetitionRulesConfig,
   type CurrentPeriodInfo,
+  type EvaluatableLog,
 } from './rules-engine.js';
 import {
   calculateXpPool,
@@ -34,8 +36,114 @@ function usesRulesEvaluation(winCondition: WinCondition, rawRules: unknown): boo
       rules.exerciseFilter ||
       rules.dailyCap != null ||
       rules.weekendMultiplier != null ||
-      rules.metricWeights?.length,
+      rules.metricWeights?.length ||
+      getDisqualificationThreshold(winCondition, rules) != null,
   );
+}
+
+export async function refreshActiveCompetitionRulesIfNeeded(
+  prisma: PrismaClient,
+  competition: {
+    id: string;
+    status: string;
+    metricType: MetricType;
+    winCondition: WinCondition;
+    targetValue: number | null;
+    startTime: Date;
+    endTime: Date;
+    rulesConfig: unknown;
+    participants: Array<{
+      userId: string;
+      currentValue: number;
+      completedPeriods: number;
+      missedPeriods: number;
+      isEliminated: boolean;
+      goalCompletedAt: Date | null;
+    }>;
+  },
+  prefetchedLogs?: Array<EvaluatableLog & { userId: string }>,
+  now = new Date(),
+): Promise<void> {
+  if (competition.status !== 'ACTIVE' || competition.participants.length === 0) return;
+
+  const rules = parseRulesConfig(competition.rulesConfig);
+  const needsLiveRefresh =
+    getDisqualificationThreshold(competition.winCondition, rules) != null ||
+    (rules != null && rules.cadence !== 'NONE');
+  if (!needsLiveRefresh) return;
+
+  const participantIds = competition.participants.map((p) => p.userId);
+  const logs =
+    prefetchedLogs ??
+    (await prisma.activityLog.findMany({
+      where: {
+        userId: { in: participantIds },
+        recordedAt: { gte: competition.startTime, lte: competition.endTime },
+        OR: [{ competitionId: null }, { competitionId: competition.id }],
+      },
+      select: {
+        userId: true,
+        metricType: true,
+        value: true,
+        recordedAt: true,
+        metadata: true,
+        competitionId: true,
+      },
+    }));
+
+  const logsByUser = new Map<string, EvaluatableLog[]>();
+  for (const log of logs) {
+    const arr = logsByUser.get(log.userId);
+    if (arr) {
+      arr.push(log);
+    } else {
+      logsByUser.set(log.userId, [log]);
+    }
+  }
+
+  for (const participant of competition.participants) {
+    const userLogs = logsByUser.get(participant.userId) ?? [];
+    const evaluated = evaluateParticipantLogs({
+      logs: userLogs,
+      competitionId: competition.id,
+      metricType: competition.metricType,
+      winCondition: competition.winCondition,
+      targetValue: competition.targetValue,
+      startTime: competition.startTime,
+      endTime: competition.endTime,
+      rules,
+      now,
+      finalizeAllPeriods: false,
+    });
+
+    const changed =
+      participant.currentValue !== evaluated.totalScore ||
+      participant.completedPeriods !== evaluated.completedPeriods ||
+      participant.missedPeriods !== evaluated.missedPeriods ||
+      participant.isEliminated !== evaluated.isEliminated;
+
+    if (changed) {
+      participant.currentValue = evaluated.totalScore;
+      participant.completedPeriods = evaluated.completedPeriods;
+      participant.missedPeriods = evaluated.missedPeriods;
+      participant.isEliminated = evaluated.isEliminated;
+
+      await prisma.competitionParticipant.update({
+        where: {
+          competitionId_userId: {
+            competitionId: competition.id,
+            userId: participant.userId,
+          },
+        },
+        data: {
+          currentValue: evaluated.totalScore,
+          completedPeriods: evaluated.completedPeriods,
+          missedPeriods: evaluated.missedPeriods,
+          isEliminated: evaluated.isEliminated,
+        },
+      });
+    }
+  }
 }
 
 export async function activateDueCompetitions(prisma: PrismaClient, now = new Date()): Promise<number> {
@@ -256,8 +364,9 @@ export async function settleCompetition(
       })),
     });
 
-    const winner = payouts.find((p) => p.finalRank === 1 && p.xpAwarded > 0) ?? payouts[0] ?? null;
-    const winnerUserId = winner && winner.isActive ? winner.userId : null;
+    const winner =
+      payouts.find((p) => p.finalRank === 1 && p.isActive && !p.isEliminated) ?? null;
+    const winnerUserId = winner ? winner.userId : null;
 
     await tx.competition.update({
       where: { id: competitionId },
@@ -479,7 +588,9 @@ export async function recalculateParticipantProgress(
     }
 
     const nextGoalCompletedAt =
-      reachedGoal && !participation.goalCompletedAt ? now : participation.goalCompletedAt;
+      !isEliminated && reachedGoal && !participation.goalCompletedAt
+        ? now
+        : participation.goalCompletedAt;
 
     await prisma.competitionParticipant.update({
       where: {
@@ -520,14 +631,20 @@ export async function recalculateParticipantProgress(
       });
     }
 
-    // Early settlement for FIRST_TO_GOAL once all paying slots are clinched
-    if (comp.winCondition === 'FIRST_TO_GOAL' && comp.targetValue != null && reachedGoal) {
+    // Early settlement for FIRST_TO_GOAL once all paying slots are clinched by non-disqualified players
+    if (
+      comp.winCondition === 'FIRST_TO_GOAL' &&
+      comp.targetValue != null &&
+      reachedGoal &&
+      !isEliminated
+    ) {
       const totalParticipants = comp.participants.length;
       if (totalParticipants >= 2) {
         const finishersCount = await prisma.competitionParticipant.count({
           where: {
             competitionId: comp.id,
             goalCompletedAt: { not: null },
+            isEliminated: false,
           },
         });
         const requiredFinishers = totalParticipants >= 4 ? 2 : 1;

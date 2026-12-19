@@ -27,6 +27,9 @@ data class CreateCompetitionFormInput(
     val baseTargetText: String = "1",
     val incrementText: String = "1",
     val graceText: String = "0",
+    val dqEnabled: Boolean = false,
+    val maxMissedDaysText: String = "3",
+    val missCountMode: String = "TOTAL",
     val carryOverMode: String = "NONE",
     val saveAsTemplate: Boolean = false,
     val timezone: String = "UTC",
@@ -47,7 +50,8 @@ internal fun buildRulesConfigForForm(
     val showCadenceRules = usesCadenceRules(input.winCondition, input.cadence)
     val isMulti = input.winCondition == "MULTI_METRIC_POINTS"
     val effectiveCadence = if (showCadenceRules && input.cadence == "NONE") "DAILY" else input.cadence
-    val hasExtras = input.unitLabel.isNotBlank() || input.exerciseFilter.isNotBlank()
+    val effectiveDqEnabled = input.winCondition == "LAST_STANDING" || input.dqEnabled
+    val hasExtras = input.unitLabel.isNotBlank() || input.exerciseFilter.isNotBlank() || effectiveDqEnabled
     if (!showCadenceRules && !isMulti && !hasExtras) {
         return null
     }
@@ -56,6 +60,14 @@ internal fun buildRulesConfigForForm(
         .coerceAtLeast(0.1)
     val inc = input.incrementText.trim().toDoubleOrNull() ?: 0.0
     val safeTimezone = input.timezone.trim().ifBlank { "UTC" }
+    val resolvedMaxMissed = if (effectiveDqEnabled) {
+        input.maxMissedDaysText.trim().toIntOrNull()?.coerceIn(1, 365) ?: 3
+    } else {
+        null
+    }
+    val resolvedGrace = resolvedMaxMissed?.let { (it - 1).coerceIn(0, 30) }
+        ?: (input.graceText.trim().toIntOrNull()?.coerceIn(0, 30) ?: 0)
+    val resolvedMissMode = if (input.missCountMode == "CONSECUTIVE") "CONSECUTIVE" else "TOTAL"
 
     return CompetitionRulesConfigDto(
         version = 1,
@@ -75,8 +87,10 @@ internal fun buildRulesConfigForForm(
             null
         },
         carryOverMode = input.carryOverMode,
-        gracePeriods = input.graceText.trim().toIntOrNull()?.coerceIn(0, 30) ?: 0,
-        eliminateOnMiss = input.winCondition == "LAST_STANDING",
+        gracePeriods = resolvedGrace,
+        eliminateOnMiss = effectiveDqEnabled,
+        maxMissedDays = resolvedMaxMissed,
+        missCountMode = resolvedMissMode,
         metricWeights = if (isMulti) {
             listOf(
                 MetricWeightConfigDto("DISTANCE_KM", pointsPerUnit = 10.0),
@@ -136,6 +150,13 @@ fun buildCreateCompetitionRequest(input: CreateCompetitionFormInput): CreateComp
             }
         }
         resolvedTargetValue = parsedTarget
+    }
+
+    if (input.dqEnabled || input.winCondition == "LAST_STANDING") {
+        val maxMissed = input.maxMissedDaysText.trim().toIntOrNull()
+        if (maxMissed == null || maxMissed !in 1..365) {
+            return CreateCompetitionFormResult.Invalid("Enter a missed-day disqualification limit between 1 and 365.")
+        }
     }
 
     val rulesConfig = buildRulesConfigForForm(input, baseTarget = resolvedBaseTarget)

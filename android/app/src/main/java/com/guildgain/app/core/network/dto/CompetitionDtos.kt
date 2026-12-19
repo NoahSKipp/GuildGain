@@ -35,6 +35,8 @@ data class CompetitionRulesConfigDto(
     val dailyCap: Double? = null,
     val gracePeriods: Int = 0,
     val eliminateOnMiss: Boolean = false,
+    val maxMissedDays: Int? = null,
+    val missCountMode: String = "TOTAL",
     val weekendMultiplier: Double? = null,
     val metricWeights: List<MetricWeightConfigDto>? = null,
 )

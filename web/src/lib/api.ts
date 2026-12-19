@@ -155,6 +155,8 @@ export interface CompetitionRulesConfig {
   dailyCap?: number;
   gracePeriods: number;
   eliminateOnMiss: boolean;
+  maxMissedDays?: number;
+  missCountMode?: 'TOTAL' | 'CONSECUTIVE';
   weekendMultiplier?: number;
   metricWeights?: MetricWeightConfig[];
 }

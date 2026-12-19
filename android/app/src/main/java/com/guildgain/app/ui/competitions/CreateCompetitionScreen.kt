@@ -133,6 +133,21 @@ fun CreateCompetitionScreen(
     var graceText by remember(template) {
         mutableStateOf((initRules?.gracePeriods ?: 0).toString())
     }
+    val initDqThreshold = initRules?.maxMissedDays
+        ?: if (initRules?.eliminateOnMiss == true || template?.winCondition == "LAST_STANDING") {
+            (initRules?.gracePeriods ?: 0) + 1
+        } else {
+            null
+        }
+    var dqEnabled by remember(template) {
+        mutableStateOf(initDqThreshold != null || template?.winCondition == "LAST_STANDING")
+    }
+    var maxMissedDaysText by remember(template) {
+        mutableStateOf((initDqThreshold ?: 3).toString())
+    }
+    var missCountMode by remember(template) {
+        mutableStateOf(initRules?.missCountMode ?: "TOTAL")
+    }
     var carryOverMode by remember(template) { mutableStateOf(initRules?.carryOverMode ?: "NONE") }
     var selectedGuildId by remember { mutableStateOf<String?>(null) }
     var saveAsTemplate by remember { mutableStateOf(false) }
@@ -174,6 +189,9 @@ fun CreateCompetitionScreen(
         baseTargetText = baseTargetText,
         incrementText = incrementText,
         graceText = graceText,
+        dqEnabled = dqEnabled,
+        maxMissedDaysText = maxMissedDaysText,
+        missCountMode = missCountMode,
         carryOverMode = carryOverMode,
         saveAsTemplate = saveAsTemplate,
         timezone = deviceTimezone,
@@ -181,7 +199,8 @@ fun CreateCompetitionScreen(
 
     val builtRules = remember(
         cadence, winCondition, unitLabel, exerciseFilter, progType,
-        baseTargetText, incrementText, graceText, carryOverMode, deviceTimezone,
+        baseTargetText, incrementText, graceText, dqEnabled, maxMissedDaysText,
+        missCountMode, carryOverMode, deviceTimezone,
     ) {
         buildRulesConfigForForm(currentFormInput)
     }
@@ -326,6 +345,9 @@ fun CreateCompetitionScreen(
                         baseTargetText = "1"
                         incrementText = "1"
                         graceText = "3"
+                        dqEnabled = false
+                        maxMissedDaysText = "4"
+                        missCountMode = "TOTAL"
                         durationHoursText = "8736"
                         startDateText = "2027-01-01"
                     },
@@ -346,6 +368,9 @@ fun CreateCompetitionScreen(
                         baseTargetText = "10"
                         incrementText = "5"
                         graceText = "1"
+                        dqEnabled = true
+                        maxMissedDaysText = "2"
+                        missCountMode = "TOTAL"
                         durationHoursText = "696"
                         startDateText = ""
                     },
@@ -530,14 +555,6 @@ fun CreateCompetitionScreen(
                                     modifier = Modifier.weight(1f),
                                 )
                             }
-                            OutlinedTextField(
-                                value = graceText,
-                                onValueChange = { graceText = it.filter(Char::isDigit) },
-                                label = { Text("Grace") },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                singleLine = true,
-                                modifier = Modifier.weight(0.8f),
-                            )
                         }
                         Row(
                             modifier = Modifier.horizontalScroll(rememberScrollState()),
@@ -551,6 +568,101 @@ fun CreateCompetitionScreen(
                                 )
                             }
                         }
+                    }
+                }
+            }
+
+            // Unified Disqualification / Missed-Day Rule (available for ALL win conditions)
+            val dqLockedOn = winCondition == "LAST_STANDING"
+            val effectiveDqOn = dqLockedOn || dqEnabled
+            val unitWordSingular = if (showCadenceRules && cadence == "WEEKLY") "week" else "day"
+            val unitWordPlural = if (showCadenceRules && cadence == "WEEKLY") "weeks" else "days"
+            val parsedLimit = maxMissedDaysText.trim().toIntOrNull()?.coerceIn(1, 365) ?: 3
+            HairlineSectionCard {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Disqualification rule", style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                text = if (dqLockedOn) {
+                                    "Required for Last Standing challenges"
+                                } else {
+                                    "Disqualify after missed $unitWordPlural without contribution"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(
+                            checked = effectiveDqOn,
+                            enabled = !dqLockedOn,
+                            onCheckedChange = { dqEnabled = it },
+                        )
+                    }
+
+                    if (effectiveDqOn) {
+                        Text(
+                            text = "Missed $unitWordPlural limit",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            listOf("1", "2", "3", "5", "7").forEach { preset ->
+                                FilterChip(
+                                    selected = maxMissedDaysText.trim() == preset,
+                                    onClick = { maxMissedDaysText = preset },
+                                    label = { Text(preset) },
+                                )
+                            }
+                        }
+                        OutlinedTextField(
+                            value = maxMissedDaysText,
+                            onValueChange = { maxMissedDaysText = it.filter(Char::isDigit) },
+                            label = { Text("Missed $unitWordPlural before DQ (1–365)") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true,
+                            textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilterChip(
+                                selected = missCountMode == "TOTAL",
+                                onClick = { missCountMode = "TOTAL" },
+                                label = { Text("Total") },
+                            )
+                            FilterChip(
+                                selected = missCountMode == "CONSECUTIVE",
+                                onClick = { missCountMode = "CONSECUTIVE" },
+                                label = { Text("In a row") },
+                            )
+                        }
+                        val modePhrase = if (missCountMode == "CONSECUTIVE") "in a row" else "total"
+                        val explanation = when {
+                            parsedLimit == 1 && showCadenceRules ->
+                                "Missing 1 $unitWordSingular quota disqualifies the player (0 misses allowed)."
+                            parsedLimit == 1 ->
+                                "1 closed day with zero contribution disqualifies the player."
+                            showCadenceRules ->
+                                "Missing $parsedLimit $unitWordPlural $modePhrase disqualifies the player (up to ${parsedLimit - 1} allowed)."
+                            else ->
+                                "$parsedLimit closed days $modePhrase with zero contribution disqualifies the player (up to ${parsedLimit - 1} allowed)."
+                        }
+                        Text(
+                            text = explanation,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
             }

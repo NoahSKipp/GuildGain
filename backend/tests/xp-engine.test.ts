@@ -255,6 +255,56 @@ describe('XP Engine — Payout Distribution & Ties', () => {
     expect(payouts.find((p) => p.userId === 'u2')?.xpAwarded).toBe(0);
     expect(payouts.find((p) => p.userId === 'u4')?.isActive).toBe(false);
   });
+
+  it('ranks disqualified highest scorer last with 0 XP in MOST_IN_TIMEFRAME', () => {
+    const payouts = rankAndDistributeXp({
+      poolXp: 600,
+      winCondition: 'MOST_IN_TIMEFRAME',
+      metricType: 'STEPS',
+      participants: [
+        { userId: 'u-dq', currentValue: 25_000, isEliminated: true },
+        { userId: 'u1', currentValue: 18_000, isEliminated: false },
+        { userId: 'u2', currentValue: 12_000, isEliminated: false },
+      ],
+    });
+
+    expect(payouts.map((p) => [p.userId, p.finalRank, p.xpAwarded])).toEqual([
+      ['u1', 1, 600],
+      ['u2', 2, 0],
+      ['u-dq', 3, 0],
+    ]);
+  });
+
+  it('awards 100% to sole survivor in 4-player competition and 0 XP if everyone is disqualified', () => {
+    const soleSurvivor = rankAndDistributeXp({
+      poolXp: 1000,
+      winCondition: 'MOST_IN_TIMEFRAME',
+      metricType: 'DISTANCE_KM',
+      participants: [
+        { userId: 'u1', currentValue: 12, isEliminated: false },
+        { userId: 'u2', currentValue: 20, isEliminated: true },
+        { userId: 'u3', currentValue: 15, isEliminated: true },
+        { userId: 'u4', currentValue: 10, isEliminated: true },
+      ],
+    });
+
+    expect(soleSurvivor.find((p) => p.userId === 'u1')).toMatchObject({
+      finalRank: 1,
+      xpAwarded: 1000,
+    });
+    expect(soleSurvivor.filter((p) => p.userId !== 'u1').every((p) => p.xpAwarded === 0)).toBe(true);
+
+    const allDq = rankAndDistributeXp({
+      poolXp: 1000,
+      winCondition: 'MOST_IN_TIMEFRAME',
+      metricType: 'DISTANCE_KM',
+      participants: [
+        { userId: 'u1', currentValue: 12, isEliminated: true },
+        { userId: 'u2', currentValue: 20, isEliminated: true },
+      ],
+    });
+    expect(allDq.every((p) => p.xpAwarded === 0)).toBe(true);
+  });
 });
 
 describe('XP Engine — Level Curve & Strength Volume', () => {

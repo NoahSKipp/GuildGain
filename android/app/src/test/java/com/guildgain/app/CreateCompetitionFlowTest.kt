@@ -146,6 +146,73 @@ class CreateCompetitionFlowTest {
     }
 
     @Test
+    fun `buildCreateCompetitionRequest emits missed-day disqualification rules for all challenge types`() {
+        val mostWithConsecutiveDq = buildCreateCompetitionRequest(
+            CreateCompetitionFormInput(
+                name = "30-Day Step War",
+                sportCategory = "WALKING",
+                metricType = "STEPS",
+                winCondition = "MOST_IN_TIMEFRAME",
+                durationHoursText = "720",
+                dqEnabled = true,
+                maxMissedDaysText = "3",
+                missCountMode = "CONSECUTIVE",
+            ),
+        )
+        assertTrue(mostWithConsecutiveDq is CreateCompetitionFormResult.Valid)
+        val rulesMost = (mostWithConsecutiveDq as CreateCompetitionFormResult.Valid).request.rulesConfig
+        assertNotNull(rulesMost)
+        assertEquals(true, rulesMost?.eliminateOnMiss)
+        assertEquals(3, rulesMost?.maxMissedDays)
+        assertEquals("CONSECUTIVE", rulesMost?.missCountMode)
+        assertEquals(2, rulesMost?.gracePeriods)
+
+        val cadenceWithTotalDq = buildCreateCompetitionRequest(
+            CreateCompetitionFormInput(
+                name = "Daily Squats",
+                sportCategory = "STRENGTH",
+                metricType = "REPS",
+                winCondition = "DAILY_QUOTA_STREAK",
+                cadence = "DAILY",
+                baseTargetText = "20",
+                dqEnabled = true,
+                maxMissedDaysText = "5",
+                missCountMode = "TOTAL",
+            ),
+        )
+        assertTrue(cadenceWithTotalDq is CreateCompetitionFormResult.Valid)
+        val rulesCadence = (cadenceWithTotalDq as CreateCompetitionFormResult.Valid).request.rulesConfig
+        assertEquals(true, rulesCadence?.eliminateOnMiss)
+        assertEquals(5, rulesCadence?.maxMissedDays)
+        assertEquals("TOTAL", rulesCadence?.missCountMode)
+        assertEquals(4, rulesCadence?.gracePeriods)
+
+        val invalidZero = buildCreateCompetitionRequest(
+            CreateCompetitionFormInput(
+                name = "Strict Steps",
+                sportCategory = "WALKING",
+                metricType = "STEPS",
+                winCondition = "MOST_IN_TIMEFRAME",
+                dqEnabled = true,
+                maxMissedDaysText = "0",
+            ),
+        )
+        assertTrue(invalidZero is CreateCompetitionFormResult.Invalid)
+
+        val invalidText = buildCreateCompetitionRequest(
+            CreateCompetitionFormInput(
+                name = "Strict Steps",
+                sportCategory = "WALKING",
+                metricType = "STEPS",
+                winCondition = "MOST_IN_TIMEFRAME",
+                dqEnabled = true,
+                maxMissedDaysText = "abc",
+            ),
+        )
+        assertTrue(invalidText is CreateCompetitionFormResult.Invalid)
+    }
+
+    @Test
     fun `CompetitionsViewModel createCompetition submits, refreshes, and invokes onCreated`() = runTest {
         val repo = mockk<GuildGainRepository>()
         val created = CompetitionSummaryDto(

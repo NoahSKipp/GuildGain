@@ -128,8 +128,18 @@ export const ChallengeBuilderModal: React.FC<ChallengeBuilderModalProps> = ({
   const [carryOverMode, setCarryOverMode] = useState<'NONE' | 'BANK_SURPLUS' | 'ROLLOVER_DEFICIT'>(
     initRules?.carryOverMode ?? 'NONE',
   );
-  const [gracePeriods, setGracePeriods] = useState(String(initRules?.gracePeriods ?? 0));
-  const [eliminateOnMiss, setEliminateOnMiss] = useState(Boolean(initRules?.eliminateOnMiss));
+  const initDqThreshold =
+    initRules?.maxMissedDays ??
+    (initRules?.eliminateOnMiss || template?.winCondition === 'LAST_STANDING'
+      ? (initRules?.gracePeriods ?? 0) + 1
+      : null);
+  const [dqEnabled, setDqEnabled] = useState(
+    initDqThreshold != null || template?.winCondition === 'LAST_STANDING',
+  );
+  const [maxMissedDays, setMaxMissedDays] = useState(String(initDqThreshold ?? 3));
+  const [missCountMode, setMissCountMode] = useState<'TOTAL' | 'CONSECUTIVE'>(
+    initRules?.missCountMode ?? 'TOTAL',
+  );
   const [dailyCap, setDailyCap] = useState(
     initRules?.dailyCap != null ? String(initRules.dailyCap) : '',
   );
@@ -168,8 +178,9 @@ export const ChallengeBuilderModal: React.FC<ChallengeBuilderModalProps> = ({
       setIncrement('1');
       setMaxTarget('');
       setCarryOverMode('NONE');
-      setGracePeriods('3');
-      setEliminateOnMiss(false);
+      setDqEnabled(false);
+      setMaxMissedDays('4');
+      setMissCountMode('TOTAL');
     } else if (kind === 'burpeeSurvival') {
       setName('Burpee Survival Ladder');
       setDescription('10 burpees Day 1, +5/day. Exceed 1 grace day and you are out.');
@@ -187,8 +198,9 @@ export const ChallengeBuilderModal: React.FC<ChallengeBuilderModalProps> = ({
       setIncrement('5');
       setMaxTarget('');
       setCarryOverMode('NONE');
-      setGracePeriods('1');
-      setEliminateOnMiss(true);
+      setDqEnabled(true);
+      setMaxMissedDays('2');
+      setMissCountMode('TOTAL');
     } else {
       setName('All-Sport Guild Decathlon');
       setDescription('Mix running, steps, lifting, and reps with 1.5x weekends and 250 pt cap.');
@@ -201,6 +213,9 @@ export const ChallengeBuilderModal: React.FC<ChallengeBuilderModalProps> = ({
       setDurationHours('336');
       setTargetValue('1500');
       setCadence('NONE');
+      setDqEnabled(false);
+      setMaxMissedDays('3');
+      setMissCountMode('TOTAL');
       setDailyCap('250');
       setWeekendMultiplier('1.5');
       setMetricWeights([
@@ -232,16 +247,21 @@ export const ChallengeBuilderModal: React.FC<ChallengeBuilderModalProps> = ({
       winCondition === 'DAILY_QUOTA_STREAK' ||
       winCondition === 'LAST_STANDING';
     const hasWeights = winCondition === 'MULTI_METRIC_POINTS';
+    const effectiveDq = winCondition === 'LAST_STANDING' || dqEnabled;
     const hasExtras = Boolean(
       unitLabel.trim() ||
         exerciseFilter.trim() ||
         dailyCap.trim() ||
-        weekendMultiplier.trim(),
+        weekendMultiplier.trim() ||
+        effectiveDq,
     );
     if (!usesCadence && !hasWeights && !hasExtras) return null;
 
     const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
     const effectiveCadence = usesCadence && cadence === 'NONE' ? 'DAILY' : cadence;
+    const resolvedMaxMissed = effectiveDq
+      ? Math.max(1, Math.min(365, Math.floor(Number(maxMissedDays) || 3)))
+      : undefined;
 
     return {
       version: 1,
@@ -275,8 +295,11 @@ export const ChallengeBuilderModal: React.FC<ChallengeBuilderModalProps> = ({
           : undefined,
       carryOverMode,
       dailyCap: Number(dailyCap) > 0 ? Number(dailyCap) : undefined,
-      gracePeriods: Math.max(0, Math.min(30, Number(gracePeriods) || 0)),
-      eliminateOnMiss: winCondition === 'LAST_STANDING' || eliminateOnMiss,
+      gracePeriods:
+        resolvedMaxMissed != null ? Math.max(0, Math.min(30, resolvedMaxMissed - 1)) : 0,
+      eliminateOnMiss: effectiveDq,
+      maxMissedDays: resolvedMaxMissed,
+      missCountMode,
       weekendMultiplier:
         Number(weekendMultiplier) > 0 ? Number(weekendMultiplier) : undefined,
       metricWeights: hasWeights
@@ -298,8 +321,9 @@ export const ChallengeBuilderModal: React.FC<ChallengeBuilderModalProps> = ({
     maxTarget,
     carryOverMode,
     dailyCap,
-    gracePeriods,
-    eliminateOnMiss,
+    dqEnabled,
+    maxMissedDays,
+    missCountMode,
     weekendMultiplier,
     metricWeights,
   ]);
@@ -811,18 +835,6 @@ export const ChallengeBuilderModal: React.FC<ChallengeBuilderModalProps> = ({
                         </select>
                       </div>
                       <div>
-                        <label className="gg-label" htmlFor="cb-grace">Grace periods</label>
-                        <input
-                          id="cb-grace"
-                          type="number"
-                          min={0}
-                          max={30}
-                          className="gg-input tabular-mono"
-                          value={gracePeriods}
-                          onChange={(e) => setGracePeriods(e.target.value)}
-                        />
-                      </div>
-                      <div>
                         <label className="gg-label" htmlFor="cb-max">Max cap / period</label>
                         <input
                           id="cb-max"
@@ -834,21 +846,129 @@ export const ChallengeBuilderModal: React.FC<ChallengeBuilderModalProps> = ({
                         />
                       </div>
                     </div>
-
-                    {winCondition !== 'LAST_STANDING' && (
-                      <label className="flex items-center gap-2 text-xs text-ink-secondary cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={eliminateOnMiss}
-                          onChange={(e) => setEliminateOnMiss(e.target.checked)}
-                          className="accent-teal"
-                        />
-                        <span>Eliminate participants after exceeding grace periods</span>
-                      </label>
-                    )}
                   </>
                 )}
               </div>
+
+              {/* Inactivity / Missed-Day Disqualification (available for ALL win conditions) */}
+              {(() => {
+                const lockedOn = winCondition === 'LAST_STANDING';
+                const activeDq = lockedOn || dqEnabled;
+                const parsedLimit = Math.max(1, Math.min(365, Math.floor(Number(maxMissedDays) || 3)));
+                const allowedBefore = Math.max(0, parsedLimit - 1);
+                const isPeriodUnit = cadence === 'WEEKLY' || cadence === 'CUSTOM_DAYS';
+                const unitLabelShort =
+                  cadence === 'WEEKLY' ? 'weeks' : cadence === 'CUSTOM_DAYS' ? 'periods' : 'days';
+                const unitSingular =
+                  cadence === 'WEEKLY' ? 'week' : cadence === 'CUSTOM_DAYS' ? 'period' : 'day';
+                return (
+                  <div className="p-3.5 rounded-md bg-subtle border border-hairline space-y-3">
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <div className="text-xs font-medium text-ink">
+                          Disqualification (missed {unitLabelShort})
+                        </div>
+                        <p className="text-[11px] text-ink-muted mt-0.5">
+                          {lockedOn
+                            ? 'Required for Last Standing challenges.'
+                            : 'Optionally disqualify players who miss too many days without logging.'}
+                        </p>
+                      </div>
+                      <label className="inline-flex items-center gap-2 text-xs text-ink-secondary cursor-pointer shrink-0">
+                        <input
+                          type="checkbox"
+                          checked={activeDq}
+                          disabled={lockedOn}
+                          onChange={(e) => setDqEnabled(e.target.checked)}
+                          className="accent-teal"
+                        />
+                        <span>{activeDq ? 'Enabled' : 'Off'}</span>
+                      </label>
+                    </div>
+
+                    {activeDq && (
+                      <div className="space-y-3 pt-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-xs text-ink-secondary mr-1">Missed limit:</span>
+                          {[1, 2, 3, 5, 7].map((n) => {
+                            const selected = String(n) === maxMissedDays;
+                            return (
+                              <button
+                                key={n}
+                                type="button"
+                                onClick={() => setMaxMissedDays(String(n))}
+                                className={`px-2.5 py-1 rounded-sm text-xs font-medium tabular-mono border ${
+                                  selected
+                                    ? 'bg-teal-soft text-teal border-teal-border'
+                                    : 'bg-surface text-ink-secondary border-hairline hover:text-ink'
+                                }`}
+                              >
+                                {n}
+                              </button>
+                            );
+                          })}
+                          <input
+                            id="cb-max-missed"
+                            type="number"
+                            min={1}
+                            max={365}
+                            aria-label="Custom missed days limit"
+                            className="gg-input tabular-mono w-20 py-1 text-xs"
+                            value={maxMissedDays}
+                            onChange={(e) => setMaxMissedDays(e.target.value)}
+                          />
+                        </div>
+
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs text-ink-secondary mr-1">Count mode:</span>
+                          <div className="inline-flex rounded-sm border border-hairline overflow-hidden bg-surface">
+                            <button
+                              type="button"
+                              onClick={() => setMissCountMode('TOTAL')}
+                              className={`px-3 py-1.5 text-xs font-medium transition-colors ${
+                                missCountMode === 'TOTAL'
+                                  ? 'bg-teal-soft text-teal'
+                                  : 'text-ink-secondary hover:text-ink'
+                              }`}
+                            >
+                              Total
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setMissCountMode('CONSECUTIVE')}
+                              className={`px-3 py-1.5 text-xs font-medium border-l border-hairline transition-colors ${
+                                missCountMode === 'CONSECUTIVE'
+                                  ? 'bg-teal-soft text-teal'
+                                  : 'text-ink-secondary hover:text-ink'
+                              }`}
+                            >
+                              In a row
+                            </button>
+                          </div>
+                        </div>
+
+                        <p className="text-[11px] text-ink-muted leading-relaxed">
+                          {showCadencePanel && isPeriodUnit
+                            ? `Missing ${parsedLimit} ${parsedLimit === 1 ? unitSingular : unitLabelShort} ${
+                                missCountMode === 'CONSECUTIVE' ? 'in a row' : 'total'
+                              } disqualifies the player.`
+                            : parsedLimit === 1
+                              ? showCadencePanel
+                                ? 'Missing 1 daily quota disqualifies the player (0 misses allowed).'
+                                : '1 closed day with zero contribution disqualifies the player.'
+                              : showCadencePanel
+                                ? `Missing ${parsedLimit} daily quotas ${
+                                    missCountMode === 'CONSECUTIVE' ? 'in a row' : 'total'
+                                  } disqualifies the player (up to ${allowedBefore} allowed).`
+                                : `${parsedLimit} closed days ${
+                                    missCountMode === 'CONSECUTIVE' ? 'in a row' : 'total'
+                                  } with zero contribution disqualifies the player (up to ${allowedBefore} allowed).`}
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
 
               {/* Multi-Metric Scoring Weights */}
               {winCondition === 'MULTI_METRIC_POINTS' && (

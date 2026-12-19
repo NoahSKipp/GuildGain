@@ -268,4 +268,60 @@ class TodayInsightsTest {
         assertEquals("2d 0h left", formatTimeRemaining("2026-12-21T12:00:00Z", fixedNow))
         assertEquals("Ended", formatTimeRemaining("2026-12-19T11:00:00Z", fixedNow))
     }
+
+    @Test
+    fun `disqualified participant sees DQ headline and 0 XP payout`() {
+        val comp = CachedCompetitionEntity(
+            id = "comp-dq",
+            guildId = "g1",
+            guildName = "Northside",
+            name = "Step Streak",
+            sportCategory = "WALKING",
+            metricType = "STEPS",
+            winCondition = "MOST_IN_TIMEFRAME",
+            targetValue = null,
+            startTime = "2026-12-15T00:00:00Z",
+            endTime = "2026-12-25T00:00:00Z",
+            status = "ACTIVE",
+            calculatedXpPool = 500,
+            participantCount = 2,
+            joined = true,
+            myCurrentValue = 12000.0,
+            myRank = 2,
+            myXpAwarded = 0,
+            leaderValue = 15000.0,
+        )
+        val detail = CompetitionDetailDto(
+            id = "comp-dq",
+            creatorId = "maya",
+            name = "Step Streak",
+            sportCategory = "WALKING",
+            metricType = "STEPS",
+            winCondition = "MOST_IN_TIMEFRAME",
+            rulesConfig = com.guildgain.app.core.network.dto.CompetitionRulesConfigDto(
+                cadence = "NONE",
+                eliminateOnMiss = true,
+                maxMissedDays = 2,
+                missCountMode = "CONSECUTIVE",
+            ),
+            startTime = "2026-12-15T00:00:00Z",
+            endTime = "2026-12-25T00:00:00Z",
+            status = "ACTIVE",
+            calculatedXpPool = 500,
+            joined = true,
+            payoutBreakdown = PayoutBreakdownDto("WINNER_TAKES_ALL_100", 500, 0, 0),
+            participants = listOf(
+                CompetitionParticipantDto("maya", "maya", "Maya", null, 9, 15000.0, 1, missedPeriods = 0, isEliminated = false),
+                CompetitionParticipantDto("noah", "noah", "Noah", null, 8, 12000.0, 2, missedPeriods = 2, isEliminated = true),
+            ),
+        )
+
+        val insight = computeCompetitionStandingInsight(comp, detail, "noah", fixedNow)
+        assertEquals("Disqualified — missed day limit reached", insight.headline)
+        assertEquals("Disqualified · 0 XP", insight.payoutLabel)
+        assertFalse(insight.inPayoutZone)
+        assertEquals(0, insight.projectedXp)
+        assertEquals("Status", insight.secondaryMetricTitle)
+        assertEquals("Disqualified (2/2 missed)", insight.secondaryMetricValue)
+    }
 }

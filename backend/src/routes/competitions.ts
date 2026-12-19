@@ -16,6 +16,7 @@ import {
 import {
   getCurrentPeriodForUser,
   previewCompetitionXp,
+  refreshActiveCompetitionRulesIfNeeded,
   type CompetitionSchedulerHooks,
 } from '../services/competition-service.js';
 import { computeCompetitionAnalytics } from '../services/competition-analytics.js';
@@ -124,6 +125,7 @@ export const competitionRoutes: FastifyPluginAsync<CompetitionRoutesOptions> = a
 
     const summaries = await Promise.all(
       competitions.map(async (c) => {
+        await refreshActiveCompetitionRulesIfNeeded(opts.prisma, c);
         const myEntry = c.participants.find((p) => p.userId === request.user.id);
         const sortedLive = [...c.participants].sort((a, b) =>
           compareParticipantsForCondition(a, b, c.winCondition),
@@ -409,6 +411,30 @@ export const competitionRoutes: FastifyPluginAsync<CompetitionRoutesOptions> = a
       }
     }
 
+    const participantIds = competition.participants.map((p) => p.userId);
+    const analyticsLogs =
+      participantIds.length > 0
+        ? await opts.prisma.activityLog.findMany({
+            where: {
+              userId: { in: participantIds },
+              recordedAt: { gte: competition.startTime, lte: competition.endTime },
+              OR: [{ competitionId: null }, { competitionId: competition.id }],
+            },
+            select: {
+              id: true,
+              userId: true,
+              metricType: true,
+              value: true,
+              source: true,
+              metadata: true,
+              recordedAt: true,
+              competitionId: true,
+            },
+          })
+        : [];
+
+    await refreshActiveCompetitionRulesIfNeeded(opts.prisma, competition, analyticsLogs);
+
     const sorted = [...competition.participants].sort((a, b) => {
       if (a.finalRank != null && b.finalRank != null) return a.finalRank - b.finalRank;
       return compareParticipantsForCondition(a, b, competition.winCondition);
@@ -458,28 +484,6 @@ export const competitionRoutes: FastifyPluginAsync<CompetitionRoutesOptions> = a
       goalCompletedAt: p.goalCompletedAt?.toISOString() ?? null,
       joinedAt: p.joinedAt.toISOString(),
     }));
-
-    const participantIds = participantDtos.map((p) => p.userId);
-    const analyticsLogs =
-      participantIds.length > 0
-        ? await opts.prisma.activityLog.findMany({
-            where: {
-              userId: { in: participantIds },
-              recordedAt: { gte: competition.startTime, lte: competition.endTime },
-              OR: [{ competitionId: null }, { competitionId: competition.id }],
-            },
-            select: {
-              id: true,
-              userId: true,
-              metricType: true,
-              value: true,
-              source: true,
-              metadata: true,
-              recordedAt: true,
-              competitionId: true,
-            },
-          })
-        : [];
 
     const analytics = computeCompetitionAnalytics({
       competition: {

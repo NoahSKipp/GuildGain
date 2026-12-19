@@ -196,10 +196,11 @@ export function compareParticipantsForCondition<
     isEliminated?: boolean;
   },
 >(a: T, b: T, winCondition: WinCondition): number {
+  const aElim = Boolean(a.isEliminated);
+  const bElim = Boolean(b.isEliminated);
+  if (aElim !== bElim) return aElim ? 1 : -1;
+
   if (winCondition === 'LAST_STANDING') {
-    const aElim = Boolean(a.isEliminated);
-    const bElim = Boolean(b.isEliminated);
-    if (aElim !== bElim) return aElim ? 1 : -1;
     const cpDiff = (b.completedPeriods ?? 0) - (a.completedPeriods ?? 0);
     if (cpDiff !== 0) return cpDiff;
   } else if (winCondition === 'DAILY_QUOTA_STREAK') {
@@ -226,8 +227,9 @@ function areParticipantsTied(
   b: ParticipantScore,
   winCondition: WinCondition,
 ): boolean {
+  if (Boolean(a.isEliminated) !== Boolean(b.isEliminated)) return false;
+
   if (winCondition === 'LAST_STANDING') {
-    if (Boolean(a.isEliminated) !== Boolean(b.isEliminated)) return false;
     if ((a.completedPeriods ?? 0) !== (b.completedPeriods ?? 0)) return false;
   } else if (winCondition === 'DAILY_QUOTA_STREAK') {
     if ((a.completedPeriods ?? 0) !== (b.completedPeriods ?? 0)) return false;
@@ -293,30 +295,31 @@ export function rankAndDistributeXp(params: {
     });
   }
 
-  const activeIndices = results
-    .map((r, idx) => (r.isActive ? idx : -1))
+  const activeCount = results.filter((r) => r.isActive).length;
+  const eligibleIndices = results
+    .map((r, idx) => (r.isActive && !r.isEliminated ? idx : -1))
     .filter((idx) => idx >= 0);
 
-  const activeCount = activeIndices.length;
-  if (poolXp <= 0 || activeCount < MIN_ACTIVE_PARTICIPANTS) {
+  if (poolXp <= 0 || activeCount < MIN_ACTIVE_PARTICIPANTS || eligibleIndices.length === 0) {
     return results;
   }
 
-  // Payout slot weights: 2-3 active => [1.0]; 4+ active => [0.75, 0.25]
-  const slotWeights = activeCount >= 4 ? [0.75, 0.25] : [1.0];
-  const exactFirstSlot = activeCount >= 4 ? Math.round(poolXp * 0.75) : poolXp;
-  const exactSecondSlot = activeCount >= 4 ? poolXp - exactFirstSlot : 0;
-  const exactSlots = activeCount >= 4 ? [exactFirstSlot, exactSecondSlot] : [poolXp];
+  // Payout slot weights: sole survivor gets 100%; 2-3 active => [1.0]; 4+ active => [0.75, 0.25]
+  const useTopHeavy = eligibleIndices.length > 1 && activeCount >= 4;
+  const slotWeights = useTopHeavy ? [0.75, 0.25] : [1.0];
+  const exactFirstSlot = useTopHeavy ? Math.round(poolXp * 0.75) : poolXp;
+  const exactSecondSlot = useTopHeavy ? poolXp - exactFirstSlot : 0;
+  const exactSlots = useTopHeavy ? [exactFirstSlot, exactSecondSlot] : [poolXp];
 
-  // Distribute XP across active participants grouped by tie rank
+  // Distribute XP across eligible (active & non-disqualified) participants grouped by tie rank
   let pos = 0;
-  while (pos < activeIndices.length) {
-    const groupStartIdx = activeIndices[pos]!;
+  while (pos < eligibleIndices.length) {
+    const groupStartIdx = eligibleIndices[pos]!;
     const groupRank = results[groupStartIdx]!.finalRank;
     let groupEnd = pos;
     while (
-      groupEnd + 1 < activeIndices.length &&
-      results[activeIndices[groupEnd + 1]!]!.finalRank === groupRank
+      groupEnd + 1 < eligibleIndices.length &&
+      results[eligibleIndices[groupEnd + 1]!]!.finalRank === groupRank
     ) {
       groupEnd++;
     }
@@ -336,7 +339,7 @@ export function rankAndDistributeXp(params: {
       }
       const perPlayerXp = combinedWeight > 0 ? Math.floor((poolXp * combinedWeight) / tieCount) : 0;
       for (let slot = pos; slot <= groupEnd; slot++) {
-        results[activeIndices[slot]!]!.xpAwarded = perPlayerXp;
+        results[eligibleIndices[slot]!]!.xpAwarded = perPlayerXp;
       }
     }
 

@@ -326,6 +326,8 @@ describe('Complex Competition Rules Engine', () => {
       dailyCap: null,
       gracePeriods: null,
       eliminateOnMiss: null,
+      maxMissedDays: null,
+      missCountMode: null,
       weekendMultiplier: null,
       metricWeights: null,
     });
@@ -337,9 +339,191 @@ describe('Complex Competition Rules Engine', () => {
       expect(parsed.data.carryOverMode).toBe('NONE');
       expect(parsed.data.gracePeriods).toBe(0);
       expect(parsed.data.eliminateOnMiss).toBe(false);
+      expect(parsed.data.maxMissedDays).toBeUndefined();
+      expect(parsed.data.missCountMode).toBe('TOTAL');
       expect(parsed.data.progression?.increment).toBe(2);
       expect(parsed.data.progression?.everyNPeriods).toBeUndefined();
     }
+  });
+
+  it('disqualifies non-cadence MOST_IN_TIMEFRAME on CONSECUTIVE vs TOTAL missed days', () => {
+    const start = new Date('2027-01-01T00:00:00Z');
+    const end = new Date('2027-01-05T23:59:59Z');
+    const now = new Date('2027-01-05T12:00:00Z'); // Days 1..4 are closed; Day 5 is open
+
+    const alternatingLogs = [
+      { metricType: MetricType.STEPS, value: 4000, recordedAt: new Date('2027-01-01T10:00:00Z') },
+      // Day 2 missed
+      { metricType: MetricType.STEPS, value: 4500, recordedAt: new Date('2027-01-03T10:00:00Z') },
+      // Day 4 missed
+    ];
+
+    const consecutiveSafe = evaluateParticipantLogs({
+      logs: alternatingLogs,
+      competitionId: 'dq-1',
+      metricType: MetricType.STEPS,
+      winCondition: WinCondition.MOST_IN_TIMEFRAME,
+      targetValue: null,
+      startTime: start,
+      endTime: end,
+      rules: competitionRulesConfigSchema.parse({
+        cadence: 'NONE',
+        timezone: 'UTC',
+        eliminateOnMiss: true,
+        maxMissedDays: 2,
+        missCountMode: 'CONSECUTIVE',
+      }),
+      now,
+      finalizeAllPeriods: false,
+    });
+    expect(consecutiveSafe.missedPeriods).toBe(2);
+    expect(consecutiveSafe.maxConsecutiveMissedPeriods).toBe(1);
+    expect(consecutiveSafe.isEliminated).toBe(false);
+
+    const twoInARowLogs = [
+      { metricType: MetricType.STEPS, value: 4000, recordedAt: new Date('2027-01-01T10:00:00Z') },
+      // Day 2 missed
+      // Day 3 missed
+      { metricType: MetricType.STEPS, value: 5000, recordedAt: new Date('2027-01-04T10:00:00Z') },
+    ];
+    const consecutiveDq = evaluateParticipantLogs({
+      logs: twoInARowLogs,
+      competitionId: 'dq-1',
+      metricType: MetricType.STEPS,
+      winCondition: WinCondition.MOST_IN_TIMEFRAME,
+      targetValue: null,
+      startTime: start,
+      endTime: end,
+      rules: competitionRulesConfigSchema.parse({
+        cadence: 'NONE',
+        timezone: 'UTC',
+        eliminateOnMiss: true,
+        maxMissedDays: 2,
+        missCountMode: 'CONSECUTIVE',
+      }),
+      now,
+      finalizeAllPeriods: false,
+    });
+    expect(consecutiveDq.maxConsecutiveMissedPeriods).toBe(2);
+    expect(consecutiveDq.isEliminated).toBe(true);
+
+    const totalDq = evaluateParticipantLogs({
+      logs: alternatingLogs,
+      competitionId: 'dq-1',
+      metricType: MetricType.STEPS,
+      winCondition: WinCondition.MOST_IN_TIMEFRAME,
+      targetValue: null,
+      startTime: start,
+      endTime: end,
+      rules: competitionRulesConfigSchema.parse({
+        cadence: 'NONE',
+        timezone: 'UTC',
+        eliminateOnMiss: true,
+        maxMissedDays: 2,
+        missCountMode: 'TOTAL',
+      }),
+      now,
+      finalizeAllPeriods: false,
+    });
+    expect(totalDq.missedPeriods).toBe(2);
+    expect(totalDq.isEliminated).toBe(true);
+  });
+
+  it('does not disqualify FIRST_TO_GOAL finishers after they finish', () => {
+    const start = new Date('2027-01-01T00:00:00Z');
+    const end = new Date('2027-01-06T23:59:59Z');
+    const finishTime = new Date('2027-01-01T15:00:00Z');
+
+    const res = evaluateParticipantLogs({
+      logs: [{ metricType: MetricType.DISTANCE_KM, value: 10, recordedAt: finishTime }],
+      competitionId: 'race-1',
+      metricType: MetricType.DISTANCE_KM,
+      winCondition: WinCondition.FIRST_TO_GOAL,
+      targetValue: 10,
+      startTime: start,
+      endTime: end,
+      rules: competitionRulesConfigSchema.parse({
+        cadence: 'NONE',
+        timezone: 'UTC',
+        eliminateOnMiss: true,
+        maxMissedDays: 2,
+        missCountMode: 'TOTAL',
+      }),
+      now: new Date('2027-01-06T12:00:00Z'),
+      finalizeAllPeriods: true,
+    });
+    expect(res.isEliminated).toBe(false);
+    expect(res.goalCompletedAt).toEqual(finishTime);
+    expect(res.missedPeriods).toBe(0);
+  });
+
+  it('supports CONSECUTIVE vs TOTAL and legacy gracePeriods on cadence challenges', () => {
+    const start = new Date('2027-01-01T00:00:00Z');
+    const end = new Date('2027-01-04T23:59:59Z');
+    const logs = [
+      { metricType: MetricType.REPS, value: 20, recordedAt: new Date('2027-01-01T10:00:00Z') },
+      // Day 2 missed
+      { metricType: MetricType.REPS, value: 20, recordedAt: new Date('2027-01-03T10:00:00Z') },
+      // Day 4 missed
+    ];
+
+    const legacy = evaluateParticipantLogs({
+      logs,
+      competitionId: 'cad-1',
+      metricType: MetricType.REPS,
+      winCondition: WinCondition.LAST_STANDING,
+      targetValue: null,
+      startTime: start,
+      endTime: end,
+      rules: competitionRulesConfigSchema.parse({
+        cadence: 'DAILY',
+        timezone: 'UTC',
+        progression: { type: 'FIXED', baseTarget: 15 },
+        gracePeriods: 1,
+        eliminateOnMiss: true,
+      }),
+      now: new Date('2027-01-05T12:00:00Z'),
+      finalizeAllPeriods: true,
+    });
+    // Legacy default is TOTAL: 2 misses > gracePeriods(1) => eliminated
+    expect(legacy.missedPeriods).toBe(2);
+    expect(legacy.isEliminated).toBe(true);
+
+    const consecutive = evaluateParticipantLogs({
+      logs,
+      competitionId: 'cad-1',
+      metricType: MetricType.REPS,
+      winCondition: WinCondition.DAILY_QUOTA_STREAK,
+      targetValue: null,
+      startTime: start,
+      endTime: end,
+      rules: competitionRulesConfigSchema.parse({
+        cadence: 'DAILY',
+        timezone: 'UTC',
+        progression: { type: 'FIXED', baseTarget: 15 },
+        maxMissedDays: 2,
+        missCountMode: 'CONSECUTIVE',
+      }),
+      now: new Date('2027-01-05T12:00:00Z'),
+      finalizeAllPeriods: true,
+    });
+    expect(consecutive.missedPeriods).toBe(2);
+    expect(consecutive.maxConsecutiveMissedPeriods).toBe(1);
+    expect(consecutive.isEliminated).toBe(false);
+
+    const preview = previewCompetitionSchedule({
+      startTime: start,
+      endTime: end,
+      metricType: MetricType.STEPS,
+      winCondition: WinCondition.MOST_IN_TIMEFRAME,
+      targetValue: 50000,
+      rulesConfig: competitionRulesConfigSchema.parse({
+        cadence: 'NONE',
+        maxMissedDays: 3,
+        missCountMode: 'CONSECUTIVE',
+      }),
+    });
+    expect(preview.summaryText).toContain('DQ after 3 missed days in a row');
   });
 });
 

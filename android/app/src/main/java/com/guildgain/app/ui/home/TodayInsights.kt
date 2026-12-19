@@ -220,15 +220,30 @@ fun computeCompetitionStandingInsight(
         detail?.analytics?.participants?.find { it.userId == id }
     }
 
+    val isEliminated = me?.isEliminated ?: false
+    val rulesConfig = detail?.rulesConfig
+    val dqThreshold = rulesConfig?.maxMissedDays
+        ?: if (rulesConfig?.eliminateOnMiss == true || comp.winCondition == "LAST_STANDING") {
+            (rulesConfig?.gracePeriods ?: 0) + 1
+        } else {
+            null
+        }
+    val myMissed = me?.missedPeriods ?: 0
+
     var secondaryMetricTitle: String? = null
     var secondaryMetricValue: String? = null
     if (comp.status == "ACTIVE") {
-        when (comp.winCondition) {
+        if (isEliminated) {
+            secondaryMetricTitle = "Status"
+            secondaryMetricValue = if (dqThreshold != null) {
+                "Disqualified ($myMissed/$dqThreshold missed)"
+            } else {
+                "Disqualified"
+            }
+        } else when (comp.winCondition) {
             "DAILY_QUOTA_STREAK", "LAST_STANDING" -> {
-                val graceSuffix = if (comp.winCondition == "LAST_STANDING") {
-                    val allowed = detail?.rulesConfig?.gracePeriods ?: 0
-                    val missed = me?.missedPeriods ?: 0
-                    if (allowed > 0) " · ${(allowed - missed).coerceAtLeast(0)} grace" else ""
+                val graceSuffix = if (dqThreshold != null) {
+                    " · ${(dqThreshold - 1 - myMissed).coerceAtLeast(0)} left"
                 } else {
                     ""
                 }
@@ -241,7 +256,7 @@ fun computeCompetitionStandingInsight(
                         "${fmt(currentPeriod.myValue)} / ${fmt(effTarget)}$graceSuffix"
                     }
                 } else {
-                    val baseTarget = detail?.rulesConfig?.progression?.baseTarget
+                    val baseTarget = rulesConfig?.progression?.baseTarget
                     if (baseTarget != null && baseTarget > 0.0) {
                         secondaryMetricTitle = "Today's quota"
                         secondaryMetricValue = "${fmt(0.0)} / ${fmt(baseTarget)}$graceSuffix"
@@ -282,12 +297,17 @@ fun computeCompetitionStandingInsight(
                 if (todayVal > 0.0) {
                     secondaryMetricTitle = "Logged today"
                     secondaryMetricValue = fmt(todayVal)
+                } else if (dqThreshold != null) {
+                    val modeLabel = if (rulesConfig?.missCountMode == "CONSECUTIVE") "in a row" else "total"
+                    secondaryMetricTitle = "Miss limit"
+                    secondaryMetricValue = "$myMissed/$dqThreshold missed ($modeLabel)"
                 }
             }
         }
     }
 
     val headline = when {
+        isEliminated -> "Disqualified — missed day limit reached"
         comp.status != "ACTIVE" -> "Final standing"
         (comp.winCondition == "DAILY_QUOTA_STREAK" || comp.winCondition == "LAST_STANDING") && currentPeriod != null -> {
             val remainingToday = currentPeriod.effectiveTarget - currentPeriod.myValue
@@ -298,7 +318,7 @@ fun computeCompetitionStandingInsight(
             }
         }
         (comp.winCondition == "DAILY_QUOTA_STREAK" || comp.winCondition == "LAST_STANDING") -> {
-            val baseTarget = detail?.rulesConfig?.progression?.baseTarget
+            val baseTarget = rulesConfig?.progression?.baseTarget
             if (baseTarget != null && baseTarget > 0.0) {
                 "${fmt(baseTarget)} on the board today"
             } else {
@@ -339,6 +359,7 @@ fun computeCompetitionStandingInsight(
     var projectedXp = 0
     var inPayoutZone = false
     val payoutLabel = when {
+        isEliminated -> "Disqualified · 0 XP"
         participantCount < 2 -> "2+ players required"
         rank == 1 && firstPlaceXp > 0 -> {
             projectedXp = firstPlaceXp

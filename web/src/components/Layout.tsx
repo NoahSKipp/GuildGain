@@ -18,19 +18,21 @@ const baseNavItems = [
 ];
 
 export const GuildGainMark: React.FC<{ size?: number }> = ({ size = 20 }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+  <svg width={size} height={size} viewBox="20 20 68 68" fill="none" aria-hidden="true">
     <path
-      d="M12 2.5L19.5 6V12.2C19.5 16.9 16.2 20.1 12 21.5C7.8 20.1 4.5 16.9 4.5 12.2V6L12 2.5Z"
-      stroke="currentColor"
-      strokeWidth="1.75"
+      d="M65.39 34.49 A23 23 0 1 0 76.14 55.60 L56.80 55.60"
+      stroke="var(--accent-teal)"
+      strokeWidth="8.6"
+      strokeLinecap="round"
       strokeLinejoin="round"
     />
     <path
-      d="M8.75 12.25H15.25M12 9V15.5"
-      stroke="var(--accent-teal)"
-      strokeWidth="1.75"
+      d="M49.31 42.02 A12.6 12.6 0 1 0 57.51 65.84"
+      stroke="currentColor"
+      strokeWidth="6.0"
       strokeLinecap="round"
     />
+    <circle cx="73.87" cy="43.92" r="4.8" fill="#FFB800" />
   </svg>
 );
 

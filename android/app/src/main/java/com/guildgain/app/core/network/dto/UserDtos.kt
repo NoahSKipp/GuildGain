@@ -3,6 +3,29 @@ package com.guildgain.app.core.network.dto
 import kotlinx.serialization.Serializable
 
 @Serializable
+data class UserPreferencesDto(
+    val weekStartsOn: String = "MONDAY",
+    val unitSystem: String = "METRIC",
+    val dailyStepsGoal: Int = 10_000,
+    val dailyActiveMinutesGoal: Int = 45,
+    val defaultLeaderboardScope: String = "monthly",
+)
+
+@Serializable
+data class UpdateUserPreferencesRequestDto(
+    val weekStartsOn: String? = null,
+    val unitSystem: String? = null,
+    val dailyStepsGoal: Int? = null,
+    val dailyActiveMinutesGoal: Int? = null,
+    val defaultLeaderboardScope: String? = null,
+)
+
+@Serializable
+data class UserPreferencesResponseDto(
+    val preferences: UserPreferencesDto,
+)
+
+@Serializable
 data class UserDto(
     val id: String,
     val username: String,
@@ -14,6 +37,7 @@ data class UserDto(
     val currentStreak: Int = 0,
     val longestStreak: Int = 0,
     val lastActivityDate: String? = null,
+    val preferences: UserPreferencesDto? = null,
     val createdAt: String? = null,
 )
 
@@ -54,6 +78,7 @@ data class MeResponseDto(
 data class UpdateMeRequestDto(
     val displayName: String? = null,
     val username: String? = null,
+    val preferences: UpdateUserPreferencesRequestDto? = null,
 )
 
 @Serializable

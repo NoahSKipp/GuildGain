@@ -60,9 +60,27 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.guildgain.app.core.auth.RuntimeServerConfig
 import com.guildgain.app.core.health.StrengthVolumeCalculator
+import com.guildgain.app.core.prefs.UnitSystem
 import com.guildgain.app.core.theme.AmberGold
 import com.guildgain.app.core.theme.GuildGainNumericStyles
 import java.util.Locale
+
+private const val KM_TO_MI = 0.621371
+private const val KG_TO_LB = 2.20462
+
+fun formatDistanceValue(km: Double, unitSystem: UnitSystem = UnitSystem.METRIC): String =
+    if (unitSystem == UnitSystem.IMPERIAL) {
+        String.format(Locale.US, "%.1f mi", km * KM_TO_MI)
+    } else {
+        String.format(Locale.US, "%.1f km", km)
+    }
+
+fun formatWeightValue(kg: Double, unitSystem: UnitSystem = UnitSystem.METRIC): String =
+    if (unitSystem == UnitSystem.IMPERIAL) {
+        String.format(Locale.US, "%,.0f lb", kg * KG_TO_LB)
+    } else {
+        String.format(Locale.US, "%,.0f kg", kg)
+    }
 
 fun resolveAvatarUrl(raw: String?): String? {
     if (raw.isNullOrBlank()) return null
@@ -86,7 +104,12 @@ fun sportIcon(sportCategory: String): ImageVector = when (sportCategory) {
 fun sportAccent(@Suppress("UNUSED_PARAMETER") sportCategory: String): Color =
     MaterialTheme.colorScheme.primary
 
-fun formatMetricValue(value: Double, metricType: String, unitLabel: String? = null): String {
+fun formatMetricValue(
+    value: Double,
+    metricType: String,
+    unitLabel: String? = null,
+    unitSystem: UnitSystem = UnitSystem.METRIC,
+): String {
     val custom = unitLabel?.trim()
     if (!custom.isNullOrEmpty()) {
         val numberStr = if (value % 1.0 == 0.0 || kotlin.math.abs(value) >= 100.0) {
@@ -97,9 +120,9 @@ fun formatMetricValue(value: Double, metricType: String, unitLabel: String? = nu
         return "$numberStr $custom"
     }
     return when (metricType) {
-        "DISTANCE_KM" -> String.format(Locale.US, "%.1f km", value)
+        "DISTANCE_KM" -> formatDistanceValue(value, unitSystem)
         "STEPS" -> String.format(Locale.US, "%,.0f steps", value)
-        "VOLUME_KG" -> String.format(Locale.US, "%,.0f kg", value)
+        "VOLUME_KG" -> formatWeightValue(value, unitSystem)
         "ACTIVE_MINUTES" -> String.format(Locale.US, "%.0f min", value)
         "CALORIES_KCAL" -> String.format(Locale.US, "%,.0f kcal", value)
         "WORKOUT_COUNT" -> String.format(Locale.US, "%.0f workouts", value)
@@ -428,20 +451,23 @@ fun EmptyStateCard(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ManualStrengthLogSheet(
+    unitSystem: UnitSystem = UnitSystem.METRIC,
     onDismiss: () -> Unit,
     onSubmit: (exerciseName: String, sets: Int, reps: Int, weightKg: Double) -> Unit,
 ) {
+    val isImperial = unitSystem == UnitSystem.IMPERIAL
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var exercise by remember { mutableStateOf("Barbell Squat") }
     var setsText by remember { mutableStateOf("4") }
     var repsText by remember { mutableStateOf("8") }
-    var weightText by remember { mutableStateOf("80") }
+    var weightText by remember { mutableStateOf(if (isImperial) "175" else "80") }
 
     val sets = setsText.toIntOrNull() ?: 0
     val reps = repsText.toIntOrNull() ?: 0
-    val weight = weightText.toDoubleOrNull() ?: 0.0
-    val totalVolume = if (sets >= 1 && reps >= 1 && weight >= 0.0) {
-        StrengthVolumeCalculator.totalVolumeKg(sets, reps, weight)
+    val enteredWeight = weightText.toDoubleOrNull() ?: 0.0
+    val weightKg = if (isImperial) enteredWeight / KG_TO_LB else enteredWeight
+    val totalVolume = if (sets >= 1 && reps >= 1 && weightKg >= 0.0) {
+        StrengthVolumeCalculator.totalVolumeKg(sets, reps, weightKg)
     } else {
         0.0
     }
@@ -502,7 +528,7 @@ fun ManualStrengthLogSheet(
                 OutlinedTextField(
                     value = weightText,
                     onValueChange = { weightText = it },
-                    label = { Text("kg") },
+                    label = { Text(if (isImperial) "lb" else "kg") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     singleLine = true,
                     textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
@@ -529,7 +555,7 @@ fun ManualStrengthLogSheet(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Text(
-                        text = formatMetricValue(totalVolume, "VOLUME_KG"),
+                        text = formatMetricValue(totalVolume, "VOLUME_KG", null, unitSystem),
                         style = GuildGainNumericStyles.MetricMedium,
                         color = MaterialTheme.colorScheme.primary,
                         fontWeight = FontWeight.SemiBold,
@@ -540,7 +566,8 @@ fun ManualStrengthLogSheet(
             Button(
                 onClick = {
                     if (exercise.isNotBlank() && totalVolume > 0.0) {
-                        onSubmit(exercise.trim(), sets, reps, weight)
+                        val roundedKg = kotlin.math.round(weightKg * 100.0) / 100.0
+                        onSubmit(exercise.trim(), sets, reps, roundedKg)
                         onDismiss()
                     }
                 },

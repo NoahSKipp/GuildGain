@@ -36,9 +36,13 @@ import com.guildgain.app.core.network.dto.MeResponseDto
 import com.guildgain.app.core.network.dto.PreviewXpRequestDto
 import com.guildgain.app.core.network.dto.PreviewXpResponseDto
 import com.guildgain.app.core.network.dto.ServerConfigResponseDto
+import com.guildgain.app.core.network.dto.UpdateMeRequestDto
 import com.guildgain.app.core.network.dto.UpdateMemberRoleRequestDto
+import com.guildgain.app.core.network.dto.UpdateUserPreferencesRequestDto
 import com.guildgain.app.core.network.dto.UserDto
+import com.guildgain.app.core.network.dto.UserPreferencesDto
 import com.guildgain.app.core.network.dto.XpLedgerEntryDto
+import com.guildgain.app.core.prefs.AppSettingsStore
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
@@ -56,6 +60,7 @@ class GuildGainRepository @Inject constructor(
     private val dao: GuildGainDao,
     private val healthConnectManager: HealthConnectManager,
     private val tokenStorage: TokenStorage,
+    private val appSettingsStore: AppSettingsStore,
 ) {
     val cachedUser: Flow<CachedUserEntity?> = dao.observeUser()
     val cachedGuilds: Flow<List<CachedGuildEntity>> = dao.observeGuilds()
@@ -89,6 +94,7 @@ class GuildGainRepository @Inject constructor(
 
     suspend fun refreshDashboard(): Result<MeResponseDto> = runCatching {
         val me = api.getMe()
+        me.user.preferences?.let { appSettingsStore.applyServerPreferences(it) }
         dao.upsertUser(
             CachedUserEntity(
                 id = me.user.id,
@@ -112,7 +118,32 @@ class GuildGainRepository @Inject constructor(
         me
     }
 
-    suspend fun getMe(): Result<MeResponseDto> = runCatching { api.getMe() }
+    suspend fun getMe(): Result<MeResponseDto> = runCatching {
+        val me = api.getMe()
+        me.user.preferences?.let { appSettingsStore.applyServerPreferences(it) }
+        me
+    }
+
+    suspend fun updateProfile(displayName: String, username: String): Result<UserDto> = runCatching {
+        val res = api.updateMe(
+            UpdateMeRequestDto(
+                displayName = displayName.trim(),
+                username = username.trim(),
+            ),
+        )
+        res.user.preferences?.let { appSettingsStore.applyServerPreferences(it) }
+        refreshDashboard()
+        res.user
+    }
+
+    suspend fun updateUserPreferences(
+        request: UpdateUserPreferencesRequestDto,
+    ): Result<UserPreferencesDto> = runCatching {
+        val res = api.updatePreferences(request)
+        appSettingsStore.applyServerPreferences(res.preferences)
+        res.preferences
+    }
+
     suspend fun getXpHistory(): Result<List<XpLedgerEntryDto>> = runCatching { api.getXpHistory().entries }
 
     suspend fun uploadUserAvatar(uri: Uri): Result<String> = runCatching {

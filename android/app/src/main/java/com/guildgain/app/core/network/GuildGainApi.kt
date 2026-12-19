@@ -36,6 +36,8 @@ import com.guildgain.app.core.network.dto.UpdateGuildTierRequestDto
 import com.guildgain.app.core.network.dto.UpdateMeRequestDto
 import com.guildgain.app.core.network.dto.UpdateMeResponseDto
 import com.guildgain.app.core.network.dto.UpdateMemberRoleRequestDto
+import com.guildgain.app.core.network.dto.UpdateUserPreferencesRequestDto
+import com.guildgain.app.core.network.dto.UserPreferencesResponseDto
 import com.guildgain.app.core.network.dto.UsersSearchResponseDto
 import com.guildgain.app.core.network.dto.XpHistoryResponseDto
 import okhttp3.MultipartBody
@@ -66,6 +68,9 @@ interface GuildGainApi {
 
     @PATCH("api/v1/me")
     suspend fun updateMe(@Body request: UpdateMeRequestDto): UpdateMeResponseDto
+
+    @PATCH("api/v1/me/preferences")
+    suspend fun updatePreferences(@Body request: UpdateUserPreferencesRequestDto): UserPreferencesResponseDto
 
     @Multipart
     @POST("api/v1/me/avatar")

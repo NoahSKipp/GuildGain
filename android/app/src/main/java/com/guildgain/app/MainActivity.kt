@@ -6,11 +6,14 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import com.guildgain.app.core.auth.TokenStorage
+import com.guildgain.app.core.prefs.AppSettingsStore
+import com.guildgain.app.core.prefs.ThemeMode
 import com.guildgain.app.core.theme.GuildGainTheme
 import com.guildgain.app.ui.navigation.GuildGainNavHost
 import dagger.hilt.android.AndroidEntryPoint
@@ -20,7 +23,7 @@ import javax.inject.Inject
 class MainActivity : ComponentActivity() {
 
     @Inject
-    lateinit var tokenStorage: TokenStorage
+    lateinit var appSettingsStore: AppSettingsStore
 
     private var pendingInviteCode by mutableStateOf<String?>(null)
 
@@ -30,8 +33,13 @@ class MainActivity : ComponentActivity() {
         pendingInviteCode = extractInviteCode(intent)
 
         setContent {
-            val preferredDark = tokenStorage.isDarkThemePreferred()
-            var darkMode by mutableStateOf(preferredDark ?: true)
+            val settings by appSettingsStore.settings.collectAsState()
+            val systemDark = isSystemInDarkTheme()
+            val darkMode = when (settings.themeMode) {
+                ThemeMode.SYSTEM -> systemDark
+                ThemeMode.DARK -> true
+                ThemeMode.LIGHT -> false
+            }
 
             LaunchedEffect(darkMode) {
                 val style = if (darkMode) {
@@ -49,11 +57,6 @@ class MainActivity : ComponentActivity() {
                 GuildGainNavHost(
                     pendingInviteCode = pendingInviteCode,
                     onInviteConsumed = { pendingInviteCode = null },
-                    isDarkMode = darkMode,
-                    onToggleDarkMode = { next ->
-                        darkMode = next
-                        tokenStorage.setDarkThemePreferred(next)
-                    },
                 )
             }
         }

@@ -1,14 +1,16 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ChevronRight, Plus, RefreshCw } from 'lucide-react';
-import type {
-  ActivityLogItem,
-  CompetitionDetail,
-  CompetitionSummary,
-  GuildEvent,
-  GuildLeaderboardEntry,
-  GuildSummary,
-  MeResponse,
+import {
+  DEFAULT_USER_PREFERENCES,
+  type ActivityLogItem,
+  type CompetitionDetail,
+  type CompetitionSummary,
+  type GuildEvent,
+  type GuildLeaderboardEntry,
+  type GuildSummary,
+  type MeResponse,
+  type UserPreferences,
 } from '../lib/api';
 import {
   formatMetricValue,
@@ -39,6 +41,7 @@ import { DashboardSkeleton, LedgerRowSkeleton } from '../components/Skeleton';
 
 interface DashboardPageProps {
   me: MeResponse | null;
+  preferences?: UserPreferences;
   competitions: CompetitionSummary[];
   guilds: GuildSummary[];
   activities: ActivityLogItem[];
@@ -58,6 +61,7 @@ interface DashboardPageProps {
 
 export const DashboardPage: React.FC<DashboardPageProps> = ({
   me,
+  preferences = DEFAULT_USER_PREFERENCES,
   competitions,
   guilds,
   activities,
@@ -93,15 +97,17 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
     [guilds, selectedGuildId],
   );
 
-  const [guildScope, setGuildScope] = useState<LeaderboardScope>('monthly');
+  const [guildScopeOverride, setGuildScopeOverride] = useState<LeaderboardScope | null>(null);
+  const guildScope: LeaderboardScope = guildScopeOverride ?? preferences.defaultLeaderboardScope;
+  const setGuildScope = setGuildScopeOverride;
   const [guildEntries, setGuildEntries] = useState<GuildLeaderboardEntry[]>([]);
   const [guildLbLoading, setGuildLbLoading] = useState(false);
   const [guildLbError, setGuildLbError] = useState<string | null>(null);
   const [guildFeed, setGuildFeed] = useState<GuildEvent[]>([]);
 
   const healthSummary = useMemo(
-    () => computeDailyHealthSummary(activities),
-    [activities],
+    () => computeDailyHealthSummary(activities, new Date(), preferences.weekStartsOn),
+    [activities, preferences.weekStartsOn],
   );
 
   useEffect(() => {
@@ -165,9 +171,11 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
             featured,
             featuredDetail && featuredDetail.id === featured.id ? featuredDetail : null,
             me?.user.id,
+            new Date(),
+            preferences.unitSystem,
           )
         : null,
-    [featured, featuredDetail, me?.user.id],
+    [featured, featuredDetail, me?.user.id, preferences.unitSystem],
   );
 
   if (loading && !me) {
@@ -540,7 +548,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
           )}
 
           {/* Google Health Daily Insights */}
-          <DailyHealthPanel summary={healthSummary} />
+          <DailyHealthPanel summary={healthSummary} preferences={preferences} />
 
           {/* Secondary Active Competitions Ledger with live standing & mini progress */}
           {secondaryComps.length > 0 && (

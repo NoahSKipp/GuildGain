@@ -238,7 +238,7 @@ export const OrganicWaveDivider: React.FC<{
   </div>
 );
 
-export type PunchDotState = 'CLEARED' | 'TODAY_ACTIVE' | 'TODAY_PENDING' | 'EMPTY';
+export type PunchDotState = 'CLEARED' | 'TODAY_ACTIVE' | 'TODAY_PENDING' | 'EMPTY' | 'FUTURE';
 
 export interface PunchCardCell {
   key: string;
@@ -249,12 +249,14 @@ export interface PunchCardCell {
 export const PunchCardDotGrid: React.FC<{
   cells: PunchCardCell[];
   columns: number;
+  columnHeaders?: string[];
   title?: string;
   summaryLabel?: string;
   accentColor?: string;
 }> = ({
   cells,
   columns,
+  columnHeaders,
   title,
   summaryLabel,
   accentColor = 'var(--accent-cobalt-bright)',
@@ -270,6 +272,21 @@ export const PunchCardDotGrid: React.FC<{
         )}
       </div>
     )}
+    {columnHeaders && columnHeaders.length === columns && (
+      <div
+        className="grid gap-1.5 justify-between"
+        style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}
+      >
+        {columnHeaders.map((label, idx) => (
+          <div
+            key={`${label}-${idx}`}
+            className="text-center text-[10px] font-semibold uppercase tracking-[0.04em] text-ink-muted tabular-mono"
+          >
+            {label}
+          </div>
+        ))}
+      </div>
+    )}
     <div
       className="grid gap-1.5 justify-between"
       style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}
@@ -278,6 +295,7 @@ export const PunchCardDotGrid: React.FC<{
         const isCleared = cell.state === 'CLEARED';
         const isTodayActive = cell.state === 'TODAY_ACTIVE';
         const isTodayPending = cell.state === 'TODAY_PENDING';
+        const isFuture = cell.state === 'FUTURE';
         return (
           <div key={cell.key} className="flex items-center justify-center" title={cell.title ?? cell.key}>
             <span
@@ -285,7 +303,7 @@ export const PunchCardDotGrid: React.FC<{
               style={{
                 backgroundColor:
                   isCleared || isTodayActive ? accentColor : 'var(--border-strong)',
-                opacity: cell.state === 'EMPTY' ? 0.35 : 1,
+                opacity: isFuture ? 0.14 : cell.state === 'EMPTY' ? 0.35 : 1,
                 boxShadow:
                   isTodayActive || isTodayPending
                     ? `0 0 0 2px var(--bg-surface), 0 0 0 3.5px ${accentColor}`

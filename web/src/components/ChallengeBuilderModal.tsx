@@ -8,12 +8,19 @@ import type {
   GuildSummary,
   MetricWeightConfig,
   PreviewXpResponse,
+  WeekStartDay,
 } from '../lib/api';
-import { formatMetricLabel, formatMetricValue, formatSportLabel } from '../lib/format';
+import {
+  formatMetricLabel,
+  formatMetricValue,
+  formatSportLabel,
+  getOrderedWeekdays,
+} from '../lib/format';
 
 interface ChallengeBuilderModalProps {
   template: CompetitionTemplate | null;
   guilds: GuildSummary[];
+  weekStartsOn?: WeekStartDay;
   api: {
     previewXp: (body: {
       sportCategory: string;
@@ -32,16 +39,6 @@ interface ChallengeBuilderModalProps {
   onClose: () => void;
   onCreated: (id: string) => Promise<void>;
 }
-
-const WEEKDAY_OPTIONS = [
-  { day: 1, label: 'M' },
-  { day: 2, label: 'T' },
-  { day: 3, label: 'W' },
-  { day: 4, label: 'T' },
-  { day: 5, label: 'F' },
-  { day: 6, label: 'S' },
-  { day: 7, label: 'S' },
-];
 
 const METRIC_OPTIONS = [
   'DISTANCE_KM',
@@ -65,10 +62,12 @@ function toDateInputValue(d: Date): string {
 export const ChallengeBuilderModal: React.FC<ChallengeBuilderModalProps> = ({
   template,
   guilds,
+  weekStartsOn = 'MONDAY',
   api,
   onClose,
   onCreated,
 }) => {
+  const weekdayOptions = useMemo(() => getOrderedWeekdays(weekStartsOn), [weekStartsOn]);
   const initRules = template?.rulesConfig ?? null;
 
   const [name, setName] = useState(template?.name ?? '');
@@ -722,12 +721,13 @@ export const ChallengeBuilderModal: React.FC<ChallengeBuilderModalProps> = ({
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs text-ink-secondary">Active days</span>
                     <div className="flex gap-1">
-                      {WEEKDAY_OPTIONS.map((w) => {
+                      {weekdayOptions.map((w) => {
                         const on = activeDays.includes(w.day);
                         return (
                           <button
                             key={w.day}
                             type="button"
+                            title={w.label}
                             onClick={() => toggleWeekday(w.day)}
                             className={`w-7 h-7 rounded-sm text-xs font-medium tabular-mono border ${
                               on
@@ -735,7 +735,7 @@ export const ChallengeBuilderModal: React.FC<ChallengeBuilderModalProps> = ({
                                 : 'bg-surface text-ink-muted border-hairline'
                             }`}
                           >
-                            {w.label}
+                            {w.short}
                           </button>
                         );
                       })}

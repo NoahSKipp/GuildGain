@@ -1,7 +1,45 @@
+import type { UnitSystem, WeekStartDay } from './api';
+
+const KM_TO_MI = 0.621371;
+const KG_TO_LB = 2.20462;
+
+export function formatDistanceValue(km: number, unitSystem: UnitSystem = 'METRIC'): string {
+  if (unitSystem === 'IMPERIAL') {
+    return `${(km * KM_TO_MI).toFixed(1)} mi`;
+  }
+  return `${km.toFixed(1)} km`;
+}
+
+export function formatWeightValue(kg: number, unitSystem: UnitSystem = 'METRIC'): string {
+  if (unitSystem === 'IMPERIAL') {
+    return `${Math.round(kg * KG_TO_LB).toLocaleString('en-US')} lb`;
+  }
+  return `${Math.round(kg).toLocaleString('en-US')} kg`;
+}
+
+export function getOrderedWeekdays(
+  weekStartsOn: WeekStartDay = 'MONDAY',
+): Array<{ day: number; short: string; label: string }> {
+  const mondayFirst = [
+    { day: 1, short: 'M', label: 'Mon' },
+    { day: 2, short: 'T', label: 'Tue' },
+    { day: 3, short: 'W', label: 'Wed' },
+    { day: 4, short: 'T', label: 'Thu' },
+    { day: 5, short: 'F', label: 'Fri' },
+    { day: 6, short: 'S', label: 'Sat' },
+    { day: 7, short: 'S', label: 'Sun' },
+  ];
+  if (weekStartsOn === 'SUNDAY') {
+    return [mondayFirst[6]!, ...mondayFirst.slice(0, 6)];
+  }
+  return mondayFirst;
+}
+
 export function formatMetricValue(
   value: number,
   metricType: string,
   unitLabel?: string | null,
+  unitSystem: UnitSystem = 'METRIC',
 ): string {
   const custom = unitLabel?.trim();
   if (custom) {
@@ -13,11 +51,11 @@ export function formatMetricValue(
   }
   switch (metricType) {
     case 'DISTANCE_KM':
-      return `${value.toFixed(1)} km`;
+      return formatDistanceValue(value, unitSystem);
     case 'STEPS':
       return `${Math.round(value).toLocaleString('en-US')} steps`;
     case 'VOLUME_KG':
-      return `${Math.round(value).toLocaleString('en-US')} kg`;
+      return formatWeightValue(value, unitSystem);
     case 'ACTIVE_MINUTES':
       return `${Math.round(value)} min`;
     case 'CALORIES_KCAL':

@@ -102,6 +102,7 @@ model User {
   currentStreak      Int       @default(0) @map("current_streak")
   longestStreak      Int       @default(0) @map("longest_streak")
   lastActivityDate   DateTime? @map("last_activity_date")
+  preferences        Json?     @map("preferences")
   createdAt          DateTime  @default(now()) @map("created_at")
   updatedAt          DateTime  @updatedAt @map("updated_at")
 

@@ -3,8 +3,10 @@ import type {
   CompetitionDetail,
   CompetitionSummary,
   GuildLeaderboardEntry,
+  UnitSystem,
+  WeekStartDay,
 } from './api';
-import { formatMetricValue } from './format';
+import { formatDistanceValue, formatMetricValue } from './format';
 
 export type HealthCadenceMetric = 'STEPS' | 'DISTANCE_KM' | 'ACTIVE_MINUTES' | 'VOLUME_KG';
 
@@ -12,6 +14,7 @@ export interface DailyMetricBucket {
   isoDate: string;
   dayLabel: string;
   isToday: boolean;
+  isFuture?: boolean;
   steps: number;
   distanceKm: number;
   activeMinutes: number;
@@ -32,9 +35,12 @@ export interface DailyHealthSummary {
   volumeKg7dTotal: number;
   caloriesToday: number;
   activeDaysLast7: number;
+  activeDaysThisWeek: number;
+  weekStartsOn: WeekStartDay;
   healthConnectLogsToday: number;
   lastHealthSyncIso: string | null;
   daysLast7: DailyMetricBucket[];
+  weekDays: DailyMetricBucket[];
 }
 
 export interface CompetitionStandingInsight {
@@ -76,19 +82,25 @@ export function getBucketValue(bucket: DailyMetricBucket, metric: HealthCadenceM
 export function computeDailyHealthSummary(
   activities: ActivityLogItem[],
   now: Date = new Date(),
+  weekStartsOn: WeekStartDay = 'MONDAY',
 ): DailyHealthSummary {
   const dayLetters = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const todayKey = localDateKey(todayStart);
+
+  // Rolling 7 days ending today (for averages/deltas)
   const buckets: DailyMetricBucket[] = [];
   const indexByKey = new Map<string, number>();
 
   for (let i = 6; i >= 0; i--) {
-    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
+    const d = new Date(todayStart.getFullYear(), todayStart.getMonth(), todayStart.getDate() - i);
     const key = localDateKey(d);
     indexByKey.set(key, buckets.length);
     buckets.push({
       isoDate: key,
       dayLabel: dayLetters[d.getDay()] ?? '·',
       isToday: i === 0,
+      isFuture: false,
       steps: 0,
       distanceKm: 0,
       activeMinutes: 0,
@@ -98,10 +110,62 @@ export function computeDailyHealthSummary(
     });
   }
 
-  const todayKey = localDateKey(now);
+  // Calendar week containing today aligned to user's weekStartsOn
+  const offsetFromStart =
+    weekStartsOn === 'SUNDAY' ? todayStart.getDay() : (todayStart.getDay() + 6) % 7;
+  const weekStart = new Date(
+    todayStart.getFullYear(),
+    todayStart.getMonth(),
+    todayStart.getDate() - offsetFromStart,
+  );
+  const weekDays: DailyMetricBucket[] = [];
+  const weekIndexByKey = new Map<string, number>();
+  for (let i = 0; i < 7; i++) {
+    const d = new Date(weekStart.getFullYear(), weekStart.getMonth(), weekStart.getDate() + i);
+    const key = localDateKey(d);
+    weekIndexByKey.set(key, i);
+    weekDays.push({
+      isoDate: key,
+      dayLabel: dayLetters[d.getDay()] ?? '·',
+      isToday: key === todayKey,
+      isFuture: d.getTime() > todayStart.getTime(),
+      steps: 0,
+      distanceKm: 0,
+      activeMinutes: 0,
+      volumeKg: 0,
+      caloriesKcal: 0,
+      hasActivity: false,
+    });
+  }
+
   let healthConnectLogsToday = 0;
   let lastHealthSyncIso: string | null = null;
   let latestHealthSyncMs = -Infinity;
+
+  const accumulate = (target: DailyMetricBucket, a: ActivityLogItem) => {
+    if (a.value > 0) {
+      target.hasActivity = true;
+    }
+    switch (a.metricType) {
+      case 'STEPS':
+        target.steps += a.value;
+        break;
+      case 'DISTANCE_KM':
+        target.distanceKm += a.value;
+        break;
+      case 'ACTIVE_MINUTES':
+        target.activeMinutes += a.value;
+        break;
+      case 'VOLUME_KG':
+        target.volumeKg += a.value;
+        break;
+      case 'CALORIES_KCAL':
+        target.caloriesKcal += a.value;
+        break;
+      default:
+        break;
+    }
+  };
 
   for (const a of activities) {
     const parsed = new Date(a.recordedAt);
@@ -113,36 +177,18 @@ export function computeDailyHealthSummary(
     }
 
     const key = localDateKey(parsed);
-    const idx = indexByKey.get(key);
-    if (idx === undefined) continue;
-
-    const b = buckets[idx]!;
     if (a.source === 'HEALTH_CONNECT' && key === todayKey) {
       healthConnectLogsToday += 1;
     }
 
-    if (a.value > 0) {
-      b.hasActivity = true;
+    const idx = indexByKey.get(key);
+    if (idx !== undefined) {
+      accumulate(buckets[idx]!, a);
     }
 
-    switch (a.metricType) {
-      case 'STEPS':
-        b.steps += a.value;
-        break;
-      case 'DISTANCE_KM':
-        b.distanceKm += a.value;
-        break;
-      case 'ACTIVE_MINUTES':
-        b.activeMinutes += a.value;
-        break;
-      case 'VOLUME_KG':
-        b.volumeKg += a.value;
-        break;
-      case 'CALORIES_KCAL':
-        b.caloriesKcal += a.value;
-        break;
-      default:
-        break;
+    const weekIdx = weekIndexByKey.get(key);
+    if (weekIdx !== undefined) {
+      accumulate(weekDays[weekIdx]!, a);
     }
   }
 
@@ -157,6 +203,7 @@ export function computeDailyHealthSummary(
   const stepsDeltaPct =
     steps7dAvg > 0 ? Math.round(((todayBucket.steps - steps7dAvg) / steps7dAvg) * 100) : null;
   const activeDaysLast7 = buckets.filter((b) => b.hasActivity).length;
+  const activeDaysThisWeek = weekDays.filter((b) => b.hasActivity).length;
 
   return {
     stepsToday: Math.round(todayBucket.steps),
@@ -170,9 +217,12 @@ export function computeDailyHealthSummary(
     volumeKg7dTotal,
     caloriesToday: Math.round(todayBucket.caloriesKcal),
     activeDaysLast7,
+    activeDaysThisWeek,
+    weekStartsOn,
     healthConnectLogsToday,
     lastHealthSyncIso,
     daysLast7: buckets,
+    weekDays,
   };
 }
 
@@ -186,6 +236,7 @@ export function computeCompetitionStandingInsight(
   detail: CompetitionDetail | null,
   currentUserId?: string,
   now: Date = new Date(),
+  unitSystem: UnitSystem = 'METRIC',
 ): CompetitionStandingInsight {
   const participants = detail?.participants ?? [];
   const sorted = [...participants].sort((a, b) => a.rank - b.rank);
@@ -213,7 +264,8 @@ export function computeCompetitionStandingInsight(
       : 0;
 
   const unitLabel = detail?.unitLabel ?? detail?.rulesConfig?.unitLabel ?? comp.unitLabel ?? null;
-  const fmt = (value: number) => formatMetricValue(Math.abs(value), comp.metricType, unitLabel);
+  const fmt = (value: number) =>
+    formatMetricValue(Math.abs(value), comp.metricType, unitLabel, unitSystem);
 
   let gapLabel = 'Join to track';
   if (rank === 1) {
@@ -308,7 +360,7 @@ export function computeCompetitionStandingInsight(
         secondaryMetricTitle = 'Daily target';
         secondaryMetricValue =
           comp.metricType === 'DISTANCE_KM' && !unitLabel
-            ? `${perDay.toFixed(1)} km/day`
+            ? `${formatDistanceValue(perDay, unitSystem)}/day`
             : `${fmt(perDay)}/day`;
       } else {
         secondaryMetricTitle = 'To finish';

@@ -1,36 +1,48 @@
 import React, { useState } from 'react';
 import { Activity, Dumbbell, Footprints, Timer } from 'lucide-react';
+import { DEFAULT_USER_PREFERENCES, type UserPreferences } from '../lib/api';
 import type { DailyHealthSummary, HealthCadenceMetric } from '../lib/insights';
 import { getBucketValue } from '../lib/insights';
-import { formatMetricValue, formatRelativeTime } from '../lib/format';
+import {
+  formatDistanceValue,
+  formatMetricValue,
+  formatRelativeTime,
+  formatWeightValue,
+} from '../lib/format';
 import { DailyVitalTile } from './ExpressiveVisuals';
 
 interface DailyHealthPanelProps {
   summary: DailyHealthSummary;
+  preferences?: UserPreferences;
 }
 
-const STEPS_GOAL = 10_000;
-const ACTIVE_GOAL = 45;
-
-const METRIC_OPTIONS: Array<{ key: HealthCadenceMetric; label: string }> = [
-  { key: 'STEPS', label: 'Steps' },
-  { key: 'DISTANCE_KM', label: 'km' },
-  { key: 'ACTIVE_MINUTES', label: 'min' },
-  { key: 'VOLUME_KG', label: 'kg' },
-];
-
-export const DailyHealthPanel: React.FC<DailyHealthPanelProps> = ({ summary }) => {
+export const DailyHealthPanel: React.FC<DailyHealthPanelProps> = ({
+  summary,
+  preferences = DEFAULT_USER_PREFERENCES,
+}) => {
   const [selectedMetric, setSelectedMetric] = useState<HealthCadenceMetric>('STEPS');
 
-  const stepsPct = Math.min(1, summary.stepsToday / STEPS_GOAL);
-  const activePct = Math.min(1, summary.activeMinutesToday / ACTIVE_GOAL);
+  const stepsGoal = preferences.dailyStepsGoal;
+  const activeGoal = preferences.dailyActiveMinutesGoal;
+  const unitSystem = preferences.unitSystem;
+  const weekStartsOn = summary.weekStartsOn ?? preferences.weekStartsOn;
 
-  const series = summary.daysLast7.map((d) => ({
+  const metricOptions: Array<{ key: HealthCadenceMetric; label: string }> = [
+    { key: 'STEPS', label: 'Steps' },
+    { key: 'DISTANCE_KM', label: unitSystem === 'IMPERIAL' ? 'mi' : 'km' },
+    { key: 'ACTIVE_MINUTES', label: 'min' },
+    { key: 'VOLUME_KG', label: unitSystem === 'IMPERIAL' ? 'lb' : 'kg' },
+  ];
+
+  const stepsPct = Math.min(1, summary.stepsToday / Math.max(1, stepsGoal));
+  const activePct = Math.min(1, summary.activeMinutesToday / Math.max(1, activeGoal));
+
+  const series = (summary.weekDays.length === 7 ? summary.weekDays : summary.daysLast7).map((d) => ({
     ...d,
     value: getBucketValue(d, selectedMetric),
   }));
   const maxVal = Math.max(...series.map((s) => s.value), 1);
-  const total7d = series.reduce((acc, s) => acc + s.value, 0);
+  const totalWeek = series.reduce((acc, s) => acc + s.value, 0);
 
   return (
     <div className="space-y-4">
@@ -55,7 +67,7 @@ export const DailyHealthPanel: React.FC<DailyHealthPanelProps> = ({ summary }) =
             subtitle={
               summary.stepsDeltaPct !== null
                 ? `${summary.stepsDeltaPct >= 0 ? '+' : ''}${summary.stepsDeltaPct}% vs 7d avg`
-                : 'Goal 10,000'
+                : `Goal ${stepsGoal.toLocaleString('en-US')}`
             }
             progress={stepsPct}
             tone="emerald"
@@ -65,8 +77,8 @@ export const DailyHealthPanel: React.FC<DailyHealthPanelProps> = ({ summary }) =
           <DailyVitalTile
             icon={<Activity size={24} strokeWidth={2.2} />}
             label="Distance"
-            value={`${summary.distanceKmToday.toFixed(1)} km`}
-            subtitle={`${summary.distanceKm7dTotal.toFixed(1)} km · 7d`}
+            value={formatDistanceValue(summary.distanceKmToday, unitSystem)}
+            subtitle={`${formatDistanceValue(summary.distanceKm7dTotal, unitSystem)} · 7d`}
             tone="coral"
             selected={selectedMetric === 'DISTANCE_KM'}
             onClick={() => setSelectedMetric('DISTANCE_KM')}
@@ -75,7 +87,7 @@ export const DailyHealthPanel: React.FC<DailyHealthPanelProps> = ({ summary }) =
             icon={<Timer size={24} strokeWidth={2.2} />}
             label="Active"
             value={`${summary.activeMinutesToday} min`}
-            subtitle={`Goal 45m · avg ${summary.activeMinutes7dAvg}m`}
+            subtitle={`Goal ${activeGoal}m · avg ${summary.activeMinutes7dAvg}m`}
             progress={activePct}
             tone="cobalt"
             selected={selectedMetric === 'ACTIVE_MINUTES'}
@@ -84,8 +96,8 @@ export const DailyHealthPanel: React.FC<DailyHealthPanelProps> = ({ summary }) =
           <DailyVitalTile
             icon={<Dumbbell size={24} strokeWidth={2.2} />}
             label="Strength"
-            value={`${summary.volumeKgToday.toLocaleString('en-US')} kg`}
-            subtitle={`${summary.volumeKg7dTotal.toLocaleString('en-US')} kg · 7d`}
+            value={formatWeightValue(summary.volumeKgToday, unitSystem)}
+            subtitle={`${formatWeightValue(summary.volumeKg7dTotal, unitSystem)} · 7d`}
             tone="violet"
             selected={selectedMetric === 'VOLUME_KG'}
             onClick={() => setSelectedMetric('VOLUME_KG')}
@@ -93,22 +105,30 @@ export const DailyHealthPanel: React.FC<DailyHealthPanelProps> = ({ summary }) =
         </div>
       </section>
 
-      {/* Weekly Rhythm Bar Chart */}
+      {/* Weekly Rhythm Bar Chart (aligned to user's weekStartsOn) */}
       <section className="gg-panel p-5 space-y-4" aria-label="Weekly rhythm">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 className="text-base font-bold text-ink">Weekly rhythm</h3>
             <p className="text-xs text-ink-secondary tabular-mono">
-              {summary.activeDaysLast7} of 7 active days
+              {summary.activeDaysThisWeek} active days ·{' '}
+              {weekStartsOn === 'SUNDAY' ? 'Sun–Sat' : 'Mon–Sun'}
             </p>
           </div>
-          <span className="text-xs font-bold tabular-mono" style={{ color: 'var(--accent-cobalt-bright)' }}>
-            {formatMetricValue(total7d, selectedMetric)}
+          <span
+            className="text-xs font-bold tabular-mono"
+            style={{ color: 'var(--accent-cobalt-bright)' }}
+          >
+            {formatMetricValue(totalWeek, selectedMetric, null, unitSystem)}
           </span>
         </div>
 
-        <div className="flex items-center gap-1.5 overflow-x-auto" role="tablist" aria-label="7-day cadence metric">
-          {METRIC_OPTIONS.map((opt) => {
+        <div
+          className="flex items-center gap-1.5 overflow-x-auto"
+          role="tablist"
+          aria-label="Weekly cadence metric"
+        >
+          {metricOptions.map((opt) => {
             const active = selectedMetric === opt.key;
             return (
               <button
@@ -131,23 +151,33 @@ export const DailyHealthPanel: React.FC<DailyHealthPanelProps> = ({ summary }) =
         <div
           className="grid grid-cols-7 gap-2.5 items-end h-[112px] pt-2"
           role="img"
-          aria-label={`Last 7 days ${selectedMetric}`}
+          aria-label={`This week ${selectedMetric}`}
         >
           {series.map((day) => {
-            const pct = day.value > 0 ? Math.max(14, Math.round((day.value / maxVal) * 100)) : 8;
+            const pct =
+              !day.isFuture && day.value > 0
+                ? Math.max(14, Math.round((day.value / maxVal) * 100))
+                : 8;
             return (
               <div
                 key={day.isoDate}
                 className="flex flex-col items-center gap-2 h-full justify-end"
-                title={`${day.isoDate}: ${formatMetricValue(day.value, selectedMetric)}`}
+                title={
+                  day.isFuture
+                    ? `${day.isoDate}: Upcoming`
+                    : `${day.isoDate}: ${formatMetricValue(day.value, selectedMetric, null, unitSystem)}`
+                }
               >
                 <div className="w-full flex items-end justify-center flex-1">
                   <div
-                    className="w-full max-w-[34px] rounded-t-[8px] rounded-b-[4px] transition-[height] duration-200 ease-out"
+                    className={`w-full max-w-[34px] rounded-t-[8px] rounded-b-[4px] transition-[height] duration-200 ease-out ${
+                      day.isFuture ? 'border border-dashed border-hairline/70' : ''
+                    }`}
                     style={{
                       height: `${pct}%`,
-                      backgroundColor:
-                        day.isToday && day.value > 0
+                      backgroundColor: day.isFuture
+                        ? 'transparent'
+                        : day.isToday && day.value > 0
                           ? 'var(--accent-cobalt-bright)'
                           : day.value > 0
                             ? 'color-mix(in srgb, var(--accent-cobalt-bright) 54%, transparent)'
@@ -157,7 +187,11 @@ export const DailyHealthPanel: React.FC<DailyHealthPanelProps> = ({ summary }) =
                 </div>
                 <span
                   className={`text-xs tabular-mono leading-none ${
-                    day.isToday ? 'text-ink font-bold' : 'text-ink-muted'
+                    day.isToday
+                      ? 'text-ink font-bold'
+                      : day.isFuture
+                        ? 'text-ink-muted/50'
+                        : 'text-ink-muted'
                   }`}
                 >
                   {day.dayLabel}

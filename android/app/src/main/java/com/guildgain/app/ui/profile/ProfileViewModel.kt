@@ -3,12 +3,12 @@ package com.guildgain.app.ui.profile
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.guildgain.app.core.auth.AuthManager
-import com.guildgain.app.core.auth.AuthSessionState
 import com.guildgain.app.core.database.CachedActivityEntity
 import com.guildgain.app.core.network.dto.MeResponseDto
 import com.guildgain.app.core.network.dto.XpLedgerEntryDto
 import com.guildgain.app.core.network.toUserErrorMessage
+import com.guildgain.app.core.prefs.AppSettingsState
+import com.guildgain.app.core.prefs.AppSettingsStore
 import com.guildgain.app.data.repository.GuildGainRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -22,11 +22,10 @@ import javax.inject.Inject
 @HiltViewModel
 class ProfileViewModel @Inject constructor(
     private val repository: GuildGainRepository,
-    private val authManager: AuthManager,
+    appSettingsStore: AppSettingsStore,
 ) : ViewModel() {
 
-    val sessionState: StateFlow<AuthSessionState> = authManager.sessionState
-    val requiredHealthPermissions: Set<String> = repository.requiredHealthPermissions()
+    val appSettings: StateFlow<AppSettingsState> = appSettingsStore.settings
     val cachedActivities: StateFlow<List<CachedActivityEntity>> = repository.cachedActivities
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
@@ -35,9 +34,6 @@ class ProfileViewModel @Inject constructor(
 
     private val _xpHistory = MutableStateFlow<List<XpLedgerEntryDto>>(emptyList())
     val xpHistory: StateFlow<List<XpLedgerEntryDto>> = _xpHistory.asStateFlow()
-
-    private val _hasHealthPermissions = MutableStateFlow(false)
-    val hasHealthPermissions: StateFlow<Boolean> = _hasHealthPermissions.asStateFlow()
 
     private val _message = MutableStateFlow<String?>(null)
     val message: StateFlow<String?> = _message.asStateFlow()
@@ -50,7 +46,6 @@ class ProfileViewModel @Inject constructor(
         viewModelScope.launch {
             repository.getMe().onSuccess { _me.value = it }
             repository.getXpHistory().onSuccess { _xpHistory.value = it }
-            _hasHealthPermissions.value = repository.hasAllHealthPermissions()
         }
     }
 
@@ -62,17 +57,6 @@ class ProfileViewModel @Inject constructor(
                     refresh()
                 }
                 .onFailure { _message.value = it.toUserErrorMessage("Avatar upload failed") }
-        }
-    }
-
-    fun syncHealthNow() {
-        viewModelScope.launch {
-            repository.syncHealthConnect()
-                .onSuccess {
-                    _message.value = "Synced ${it.inserted} records"
-                    refresh()
-                }
-                .onFailure { _message.value = it.toUserErrorMessage("Sync failed") }
         }
     }
 

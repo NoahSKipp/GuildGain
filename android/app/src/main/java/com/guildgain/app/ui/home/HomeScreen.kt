@@ -67,6 +67,8 @@ import com.guildgain.app.core.database.CachedGuildEntity
 import com.guildgain.app.core.health.HealthConnectAvailability
 import com.guildgain.app.core.network.dto.CompetitionDetailDto
 import com.guildgain.app.core.network.dto.GuildLeaderboardEntryDto
+import com.guildgain.app.core.prefs.UnitSystem
+import com.guildgain.app.core.prefs.WeekStartDay
 import com.guildgain.app.core.theme.AmberGold
 import com.guildgain.app.core.theme.CapsuleCoralInkDark
 import com.guildgain.app.core.theme.CapsuleCoralInkLight
@@ -91,7 +93,9 @@ import com.guildgain.app.ui.components.PunchDotState
 import com.guildgain.app.ui.components.SharedQuickMetricLogSheet
 import com.guildgain.app.ui.components.SportCategoryChip
 import com.guildgain.app.ui.components.XpPill
+import com.guildgain.app.ui.components.formatDistanceValue
 import com.guildgain.app.ui.components.formatMetricValue
+import com.guildgain.app.ui.components.formatWeightValue
 import com.guildgain.app.ui.components.formatWinCondition
 import com.guildgain.app.ui.components.isAppDarkTheme
 import java.time.Duration
@@ -109,6 +113,7 @@ fun HomeScreen(
     onOpenGuild: (String) -> Unit,
 ) {
     val user by viewModel.user.collectAsState()
+    val appSettings by viewModel.appSettings.collectAsState()
     val activeCompetitions by viewModel.activeCompetitions.collectAsState()
     val selectedCompId by viewModel.selectedCompetitionId.collectAsState()
     val featuredDetail by viewModel.featuredDetail.collectAsState()
@@ -367,6 +372,7 @@ fun HomeScreen(
                                     competition = featured,
                                     detail = matchingDetail,
                                     currentUserId = user?.id,
+                                    unitSystem = appSettings.unitSystem,
                                     onOpen = { onOpenCompetition(featured.id) },
                                     onLogMetric = { openSmartLog(featured, matchingDetail) },
                                     dailyQuestAccent = dailyQuestAccent,
@@ -431,8 +437,11 @@ fun HomeScreen(
                                 },
                             )
 
-                            val stepsPct = (dailyHealth.stepsToday / 10_000f).coerceIn(0f, 1f)
-                            val activePct = (dailyHealth.activeMinutesToday / 45f).coerceIn(0f, 1f)
+                            val stepsGoal = appSettings.dailyStepsGoal
+                            val activeGoal = appSettings.dailyActiveMinutesGoal
+                            val unitSystem = appSettings.unitSystem
+                            val stepsPct = (dailyHealth.stepsToday / stepsGoal.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f)
+                            val activePct = (dailyHealth.activeMinutesToday / activeGoal.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f)
 
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -444,7 +453,7 @@ fun HomeScreen(
                                     value = String.format(Locale.US, "%,d", dailyHealth.stepsToday),
                                     subtitle = dailyHealth.stepsDeltaPct?.let {
                                         "${if (it >= 0) "+" else ""}$it% vs 7d avg"
-                                    } ?: "Goal 10,000",
+                                    } ?: String.format(Locale.US, "Goal %,d", stepsGoal),
                                     progress = stepsPct,
                                     tone = CapsuleTone.EMERALD,
                                     selected = selectedMetric == HealthCadenceMetric.STEPS,
@@ -454,8 +463,8 @@ fun HomeScreen(
                                 DailyVitalTile(
                                     icon = Icons.AutoMirrored.Rounded.DirectionsRun,
                                     label = "Distance",
-                                    value = String.format(Locale.US, "%.1f km", dailyHealth.distanceKmToday),
-                                    subtitle = String.format(Locale.US, "%.1f km · 7d", dailyHealth.distanceKm7dTotal),
+                                    value = formatDistanceValue(dailyHealth.distanceKmToday, unitSystem),
+                                    subtitle = "${formatDistanceValue(dailyHealth.distanceKm7dTotal, unitSystem)} · 7d",
                                     tone = CapsuleTone.CORAL,
                                     selected = selectedMetric == HealthCadenceMetric.DISTANCE_KM,
                                     onClick = { selectedMetric = HealthCadenceMetric.DISTANCE_KM },
@@ -470,7 +479,7 @@ fun HomeScreen(
                                     icon = Icons.Rounded.Timer,
                                     label = "Active",
                                     value = "${dailyHealth.activeMinutesToday} min",
-                                    subtitle = "Goal 45m · avg ${dailyHealth.activeMinutes7dAvg}m",
+                                    subtitle = "Goal ${activeGoal}m · avg ${dailyHealth.activeMinutes7dAvg}m",
                                     progress = activePct,
                                     tone = CapsuleTone.COBALT,
                                     selected = selectedMetric == HealthCadenceMetric.ACTIVE_MINUTES,
@@ -480,8 +489,8 @@ fun HomeScreen(
                                 DailyVitalTile(
                                     icon = Icons.Rounded.FitnessCenter,
                                     label = "Strength",
-                                    value = String.format(Locale.US, "%,d kg", dailyHealth.volumeKgToday),
-                                    subtitle = String.format(Locale.US, "%,d kg · 7d", dailyHealth.volumeKg7dTotal),
+                                    value = formatWeightValue(dailyHealth.volumeKgToday.toDouble(), unitSystem),
+                                    subtitle = "${formatWeightValue(dailyHealth.volumeKg7dTotal.toDouble(), unitSystem)} · 7d",
                                     tone = CapsuleTone.VIOLET,
                                     selected = selectedMetric == HealthCadenceMetric.VOLUME_KG,
                                     onClick = { selectedMetric = HealthCadenceMetric.VOLUME_KG },
@@ -497,6 +506,7 @@ fun HomeScreen(
                             WeeklyCadenceCard(
                                 summary = dailyHealth,
                                 selectedMetric = selectedMetric,
+                                unitSystem = appSettings.unitSystem,
                                 onSelectMetric = { selectedMetric = it },
                                 barAccentColor = cobaltChart,
                             )
@@ -561,7 +571,7 @@ fun HomeScreen(
                                                     overflow = TextOverflow.Ellipsis,
                                                 )
                                                 Text(
-                                                    text = "${formatMetricValue(comp.myCurrentValue, comp.metricType, comp.unitLabel)} · ${formatTimeRemaining(comp.endTime)}",
+                                                    text = "${formatMetricValue(comp.myCurrentValue, comp.metricType, comp.unitLabel, appSettings.unitSystem)} · ${formatTimeRemaining(comp.endTime)}",
                                                     style = GuildGainNumericStyles.MetricSmall,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 )
@@ -573,7 +583,7 @@ fun HomeScreen(
                                                 Text(
                                                     text = when {
                                                         isFirst -> "#1 · Lead"
-                                                        comp.myRank != null -> "#${comp.myRank} · -${formatMetricValue(gap, comp.metricType, comp.unitLabel)}"
+                                                        comp.myRank != null -> "#${comp.myRank} · -${formatMetricValue(gap, comp.metricType, comp.unitLabel, appSettings.unitSystem)}"
                                                         else -> "Open"
                                                     },
                                                     style = GuildGainNumericStyles.MetricSmall,
@@ -637,7 +647,7 @@ fun HomeScreen(
                                         ) {
                                             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                                 Text(
-                                                    text = formatMetricValue(act.value, act.metricType),
+                                                    text = formatMetricValue(act.value, act.metricType, null, appSettings.unitSystem),
                                                     style = GuildGainNumericStyles.MetricSmall.copy(fontWeight = FontWeight.SemiBold),
                                                     color = MaterialTheme.colorScheme.onSurface,
                                                 )
@@ -669,6 +679,7 @@ fun HomeScreen(
         val activeStrengthId = activeCompetitions
             .find { it.id == selectedCompId && it.metricType == "VOLUME_KG" }?.id
         ManualStrengthLogSheet(
+            unitSystem = appSettings.unitSystem,
             onDismiss = { showStrengthSheet = false },
             onSubmit = { exercise, sets, reps, weightKg ->
                 viewModel.logStrengthVolume(exercise, sets, reps, weightKg, competitionId = activeStrengthId)
@@ -702,6 +713,7 @@ private fun ClubhouseChallengeStage(
     competition: CachedCompetitionEntity,
     detail: CompetitionDetailDto?,
     currentUserId: String?,
+    unitSystem: UnitSystem,
     onOpen: () -> Unit,
     onLogMetric: () -> Unit,
     dailyQuestAccent: Color,
@@ -723,8 +735,8 @@ private fun ClubhouseChallengeStage(
         else -> MaterialTheme.colorScheme.primary
     }
 
-    val standing = remember(competition, detail, currentUserId) {
-        computeCompetitionStandingInsight(competition, detail, currentUserId)
+    val standing = remember(competition, detail, currentUserId, unitSystem) {
+        computeCompetitionStandingInsight(competition, detail, currentUserId, unitSystem = unitSystem)
     }
 
     val todayKey = remember { LocalDate.now().toString() }
@@ -1032,9 +1044,11 @@ private fun ClubhouseChallengeStage(
 private fun WeeklyCadenceCard(
     summary: DailyHealthSummary,
     selectedMetric: HealthCadenceMetric,
+    unitSystem: UnitSystem,
     onSelectMetric: (HealthCadenceMetric) -> Unit,
     barAccentColor: Color,
 ) {
+    val weekSeries = if (summary.weekDays.size == 7) summary.weekDays else summary.daysLast7
     HairlineSectionCard {
         Column(
             modifier = Modifier
@@ -1054,14 +1068,14 @@ private fun WeeklyCadenceCard(
                         color = MaterialTheme.colorScheme.onSurface,
                     )
                     Text(
-                        text = "${summary.activeDaysLast7} of 7 active days",
+                        text = "${summary.activeDaysThisWeek} active days · ${if (summary.weekStartsOn == WeekStartDay.SUNDAY) "Sun–Sat" else "Mon–Sun"}",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                val total7d = summary.daysLast7.sumOf { it.valueFor(selectedMetric) }
+                val totalWeek = weekSeries.sumOf { it.valueFor(selectedMetric) }
                 Text(
-                    text = formatMetricValue(total7d, selectedMetric.metricType),
+                    text = formatMetricValue(totalWeek, selectedMetric.metricType, null, unitSystem),
                     style = GuildGainNumericStyles.MetricSmall.copy(fontWeight = FontWeight.Bold),
                     color = barAccentColor,
                 )
@@ -1079,7 +1093,7 @@ private fun WeeklyCadenceCard(
                         color = if (active) barAccentColor else MaterialTheme.colorScheme.surfaceContainerHigh,
                     ) {
                         Text(
-                            text = metric.label,
+                            text = metric.labelFor(unitSystem),
                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                             color = if (active) Color(0xFF0C0F13) else MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
@@ -1088,8 +1102,8 @@ private fun WeeklyCadenceCard(
                 }
             }
 
-            if (summary.daysLast7.isNotEmpty()) {
-                val maxVal = summary.daysLast7.maxOfOrNull { it.valueFor(selectedMetric) }?.coerceAtLeast(1.0) ?: 1.0
+            if (weekSeries.isNotEmpty()) {
+                val maxVal = weekSeries.maxOfOrNull { it.valueFor(selectedMetric) }?.coerceAtLeast(1.0) ?: 1.0
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1097,10 +1111,11 @@ private fun WeeklyCadenceCard(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.Bottom,
                 ) {
-                    summary.daysLast7.forEach { day ->
+                    weekSeries.forEach { day ->
                         val value = day.valueFor(selectedMetric)
-                        val fraction = if (value > 0.0) (value / maxVal).toFloat().coerceIn(0.14f, 1f) else 0.08f
+                        val fraction = if (!day.isFuture && value > 0.0) (value / maxVal).toFloat().coerceIn(0.14f, 1f) else 0.08f
                         val barColor = when {
+                            day.isFuture -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.04f)
                             day.isToday && value > 0.0 -> barAccentColor
                             value > 0.0 -> barAccentColor.copy(alpha = 0.52f)
                             else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.09f)
@@ -1124,7 +1139,11 @@ private fun WeeklyCadenceCard(
                                 text = day.dayLabel,
                                 style = GuildGainNumericStyles.MetricSmall.copy(fontSize = 11.sp),
                                 fontWeight = if (day.isToday) FontWeight.Bold else FontWeight.Normal,
-                                color = if (day.isToday) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = when {
+                                    day.isToday -> MaterialTheme.colorScheme.onSurface
+                                    day.isFuture -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+                                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                },
                             )
                         }
                     }

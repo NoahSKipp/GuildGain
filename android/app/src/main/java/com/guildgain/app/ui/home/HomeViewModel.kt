@@ -10,12 +10,16 @@ import com.guildgain.app.core.health.HealthConnectAvailability
 import com.guildgain.app.core.network.dto.CompetitionDetailDto
 import com.guildgain.app.core.network.dto.GuildLeaderboardEntryDto
 import com.guildgain.app.core.network.toUserErrorMessage
+import com.guildgain.app.core.prefs.AppSettingsState
+import com.guildgain.app.core.prefs.AppSettingsStore
 import com.guildgain.app.data.repository.GuildGainRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -26,7 +30,10 @@ import javax.inject.Inject
 @HiltViewModel
 class HomeViewModel @Inject constructor(
     private val repository: GuildGainRepository,
+    private val appSettingsStore: AppSettingsStore,
 ) : ViewModel() {
+
+    val appSettings: StateFlow<AppSettingsState> = appSettingsStore.settings
 
     val user: StateFlow<CachedUserEntity?> = repository.cachedUser
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
@@ -42,9 +49,12 @@ class HomeViewModel @Inject constructor(
         .map { list -> list.sortedByDescending { it.recordedAt }.take(6) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val dailyHealthSummary: StateFlow<DailyHealthSummary> = repository.cachedActivities
-        .map { activities -> computeDailyHealthSummary(activities) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), DailyHealthSummary())
+    val dailyHealthSummary: StateFlow<DailyHealthSummary> = combine(
+        repository.cachedActivities,
+        appSettingsStore.settings.map { it.weekStartsOn }.distinctUntilChanged(),
+    ) { activities, weekStartsOn ->
+        computeDailyHealthSummary(activities, weekStartsOn = weekStartsOn)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), DailyHealthSummary())
 
     val primaryGuild: StateFlow<CachedGuildEntity?> = repository.cachedGuilds
         .map { list -> list.firstOrNull() }
@@ -56,7 +66,7 @@ class HomeViewModel @Inject constructor(
     private val _featuredDetail = MutableStateFlow<CompetitionDetailDto?>(null)
     val featuredDetail: StateFlow<CompetitionDetailDto?> = _featuredDetail.asStateFlow()
 
-    private val _guildLeaderboardScope = MutableStateFlow("monthly")
+    private val _guildLeaderboardScope = MutableStateFlow(appSettingsStore.settings.value.defaultLeaderboardScope)
     val guildLeaderboardScope: StateFlow<String> = _guildLeaderboardScope.asStateFlow()
 
     private val _guildLeaderboard = MutableStateFlow<List<GuildLeaderboardEntryDto>>(emptyList())
@@ -83,7 +93,7 @@ class HomeViewModel @Inject constructor(
         get() = repository.checkHealthConnectAvailability()
 
     init {
-        refresh(syncHealth = false)
+        refresh(syncHealth = appSettingsStore.settings.value.autoSyncOnOpen)
     }
 
     fun selectCompetition(id: String) {

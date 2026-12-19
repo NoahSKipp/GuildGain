@@ -403,7 +403,7 @@ private fun WavyRuleSegment(
     }
 }
 
-enum class PunchDotState { CLEARED, TODAY_ACTIVE, TODAY_PENDING, EMPTY }
+enum class PunchDotState { CLEARED, TODAY_ACTIVE, TODAY_PENDING, EMPTY, FUTURE }
 
 data class PunchCardCell(
     val key: String,
@@ -418,6 +418,7 @@ fun PunchCardDotGrid(
     cells: List<PunchCardCell>,
     columns: Int,
     modifier: Modifier = Modifier,
+    columnHeaders: List<String>? = null,
     title: String? = null,
     summaryLabel: String? = null,
     accentColor: Color = if (isAppDarkTheme()) CobaltChartDark else CobaltChartLight,
@@ -425,6 +426,7 @@ fun PunchCardDotGrid(
     spacing: Dp = 6.dp,
 ) {
     val emptyColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.11f)
+    val futureColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f)
     val rows = remember(cells, columns) { cells.chunked(columns.coerceAtLeast(1)) }
 
     Column(
@@ -455,6 +457,30 @@ fun PunchCardDotGrid(
             }
         }
 
+        if (columnHeaders != null && columnHeaders.size == columns) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                columnHeaders.forEach { label ->
+                    Box(
+                        modifier = Modifier.width(dotSize.coerceAtLeast(16.dp)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = label,
+                            style = GuildGainNumericStyles.MetricSmall.copy(
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            ),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        }
+
         Column(verticalArrangement = Arrangement.spacedBy(spacing)) {
             rows.forEach { rowCells ->
                 Row(
@@ -467,33 +493,47 @@ fun PunchCardDotGrid(
                         if (cell == null) {
                             Spacer(modifier = Modifier.size(dotSize))
                         } else {
-                            Canvas(modifier = Modifier.size(dotSize)) {
-                                val r = size.minDimension / 2f
-                                val center = Offset(size.width / 2f, size.height / 2f)
-                                when (cell.state) {
-                                    PunchDotState.CLEARED -> {
-                                        drawCircle(color = accentColor, radius = r, center = center)
-                                    }
-                                    PunchDotState.TODAY_ACTIVE -> {
-                                        drawCircle(color = accentColor, radius = r * 0.65f, center = center)
-                                        drawCircle(
-                                            color = accentColor,
-                                            radius = r - 1.dp.toPx(),
-                                            center = center,
-                                            style = Stroke(width = 1.6.dp.toPx()),
-                                        )
-                                    }
-                                    PunchDotState.TODAY_PENDING -> {
-                                        drawCircle(color = emptyColor, radius = r * 0.55f, center = center)
-                                        drawCircle(
-                                            color = accentColor,
-                                            radius = r - 1.dp.toPx(),
-                                            center = center,
-                                            style = Stroke(width = 1.5.dp.toPx()),
-                                        )
-                                    }
-                                    PunchDotState.EMPTY -> {
-                                        drawCircle(color = emptyColor, radius = r * 0.8f, center = center)
+                            Box(
+                                modifier = Modifier.width(
+                                    if (columnHeaders != null && columnHeaders.size == columns) {
+                                        dotSize.coerceAtLeast(16.dp)
+                                    } else {
+                                        dotSize
+                                    },
+                                ),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Canvas(modifier = Modifier.size(dotSize)) {
+                                    val r = size.minDimension / 2f
+                                    val center = Offset(size.width / 2f, size.height / 2f)
+                                    when (cell.state) {
+                                        PunchDotState.CLEARED -> {
+                                            drawCircle(color = accentColor, radius = r, center = center)
+                                        }
+                                        PunchDotState.TODAY_ACTIVE -> {
+                                            drawCircle(color = accentColor, radius = r * 0.65f, center = center)
+                                            drawCircle(
+                                                color = accentColor,
+                                                radius = r - 1.dp.toPx(),
+                                                center = center,
+                                                style = Stroke(width = 1.6.dp.toPx()),
+                                            )
+                                        }
+                                        PunchDotState.TODAY_PENDING -> {
+                                            drawCircle(color = emptyColor, radius = r * 0.55f, center = center)
+                                            drawCircle(
+                                                color = accentColor,
+                                                radius = r - 1.dp.toPx(),
+                                                center = center,
+                                                style = Stroke(width = 1.5.dp.toPx()),
+                                            )
+                                        }
+                                        PunchDotState.EMPTY -> {
+                                            drawCircle(color = emptyColor, radius = r * 0.8f, center = center)
+                                        }
+                                        PunchDotState.FUTURE -> {
+                                            drawCircle(color = futureColor, radius = r * 0.65f, center = center)
+                                        }
                                     }
                                 }
                             }

@@ -324,4 +324,93 @@ class TodayInsightsTest {
         assertEquals("Status", insight.secondaryMetricTitle)
         assertEquals("Disqualified (2/2 missed)", insight.secondaryMetricValue)
     }
+
+    @Test
+    fun `daily health summary aligns calendar weekDays to Monday or Sunday`() {
+        // fixedNow = 2026-12-19T12:00:00Z (Saturday)
+        val mondaySummary = computeDailyHealthSummary(
+            activities = listOf(
+                CachedActivityEntity("1", "HEALTH_CONNECT", "STEPS", 5000.0, "2026-12-13T10:00:00Z"), // Sunday prev week
+                CachedActivityEntity("2", "HEALTH_CONNECT", "STEPS", 8000.0, "2026-12-14T10:00:00Z"), // Monday this week
+                CachedActivityEntity("3", "HEALTH_CONNECT", "STEPS", 6000.0, "2026-12-19T10:00:00Z"), // Saturday today
+            ),
+            now = fixedNow,
+            zone = ZoneOffset.UTC,
+            weekStartsOn = com.guildgain.app.core.prefs.WeekStartDay.MONDAY,
+        )
+        assertEquals(7, mondaySummary.weekDays.size)
+        assertEquals("2026-12-14", mondaySummary.weekDays.first().date.toString())
+        assertEquals("2026-12-20", mondaySummary.weekDays.last().date.toString())
+        assertTrue(mondaySummary.weekDays.last().isFuture)
+        assertTrue(mondaySummary.weekDays[5].isToday)
+        assertEquals(2, mondaySummary.activeDaysThisWeek)
+
+        val sundaySummary = computeDailyHealthSummary(
+            activities = listOf(
+                CachedActivityEntity("1", "HEALTH_CONNECT", "STEPS", 5000.0, "2026-12-13T10:00:00Z"), // Sunday this week
+                CachedActivityEntity("2", "HEALTH_CONNECT", "STEPS", 8000.0, "2026-12-14T10:00:00Z"), // Monday this week
+                CachedActivityEntity("3", "HEALTH_CONNECT", "STEPS", 6000.0, "2026-12-19T10:00:00Z"), // Saturday today
+            ),
+            now = fixedNow,
+            zone = ZoneOffset.UTC,
+            weekStartsOn = com.guildgain.app.core.prefs.WeekStartDay.SUNDAY,
+        )
+        assertEquals(7, sundaySummary.weekDays.size)
+        assertEquals("2026-12-13", sundaySummary.weekDays.first().date.toString())
+        assertEquals("2026-12-19", sundaySummary.weekDays.last().date.toString())
+        assertFalse(sundaySummary.weekDays.last().isFuture)
+        assertTrue(sundaySummary.weekDays.last().isToday)
+        assertEquals(3, sundaySummary.activeDaysThisWeek)
+    }
+
+    @Test
+    fun `consistency calendar aligns 56 cells to week start with matching headers`() {
+        val today = java.time.LocalDate.of(2026, 12, 19) // Saturday
+        val active = setOf(today, today.minusDays(2))
+
+        val monHeaders = com.guildgain.app.ui.home.weekdayHeaders(com.guildgain.app.core.prefs.WeekStartDay.MONDAY)
+        assertEquals(listOf("M", "T", "W", "T", "F", "S", "S"), monHeaders)
+        val monCells = com.guildgain.app.ui.home.buildConsistencyCalendar(
+            activeDates = active,
+            today = today,
+            weekStartsOn = com.guildgain.app.core.prefs.WeekStartDay.MONDAY,
+            weeks = 8,
+        )
+        assertEquals(56, monCells.size)
+        assertEquals("2026-12-20", monCells.last().key)
+        assertEquals(com.guildgain.app.ui.components.PunchDotState.FUTURE, monCells.last().state)
+        assertEquals(com.guildgain.app.ui.components.PunchDotState.TODAY_ACTIVE, monCells[54].state)
+
+        val sunHeaders = com.guildgain.app.ui.home.weekdayHeaders(com.guildgain.app.core.prefs.WeekStartDay.SUNDAY)
+        assertEquals(listOf("S", "M", "T", "W", "T", "F", "S"), sunHeaders)
+        val sunCells = com.guildgain.app.ui.home.buildConsistencyCalendar(
+            activeDates = active,
+            today = today,
+            weekStartsOn = com.guildgain.app.core.prefs.WeekStartDay.SUNDAY,
+            weeks = 8,
+        )
+        assertEquals(56, sunCells.size)
+        assertEquals("2026-12-19", sunCells.last().key)
+        assertEquals(com.guildgain.app.ui.components.PunchDotState.TODAY_ACTIVE, sunCells.last().state)
+    }
+
+    @Test
+    fun `formatMetricValue converts distance and weight for Imperial while preserving custom units`() {
+        assertEquals(
+            "10.0 km",
+            com.guildgain.app.ui.components.formatMetricValue(10.0, "DISTANCE_KM", null, com.guildgain.app.core.prefs.UnitSystem.METRIC),
+        )
+        assertEquals(
+            "6.2 mi",
+            com.guildgain.app.ui.components.formatMetricValue(10.0, "DISTANCE_KM", null, com.guildgain.app.core.prefs.UnitSystem.IMPERIAL),
+        )
+        assertEquals(
+            "220 lb",
+            com.guildgain.app.ui.components.formatMetricValue(100.0, "VOLUME_KG", null, com.guildgain.app.core.prefs.UnitSystem.IMPERIAL),
+        )
+        assertEquals(
+            "50 pushups",
+            com.guildgain.app.ui.components.formatMetricValue(50.0, "REPS", "pushups", com.guildgain.app.core.prefs.UnitSystem.IMPERIAL),
+        )
+    }
 }

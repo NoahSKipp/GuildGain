@@ -4,12 +4,19 @@ import com.guildgain.app.core.database.CachedActivityEntity
 import com.guildgain.app.core.database.CachedCompetitionEntity
 import com.guildgain.app.core.network.dto.CompetitionDetailDto
 import com.guildgain.app.core.network.dto.GuildLeaderboardEntryDto
+import com.guildgain.app.core.prefs.UnitSystem
+import com.guildgain.app.core.prefs.WeekStartDay
+import com.guildgain.app.ui.components.PunchCardCell
+import com.guildgain.app.ui.components.PunchDotState
+import com.guildgain.app.ui.components.formatDistanceValue
 import com.guildgain.app.ui.components.formatMetricValue
+import java.time.DayOfWeek
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.TextStyle
+import java.time.temporal.TemporalAdjusters
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.max
@@ -20,12 +27,20 @@ enum class HealthCadenceMetric(val label: String, val metricType: String) {
     DISTANCE_KM("km", "DISTANCE_KM"),
     ACTIVE_MINUTES("min", "ACTIVE_MINUTES"),
     VOLUME_KG("kg", "VOLUME_KG"),
+    ;
+
+    fun labelFor(unitSystem: UnitSystem): String = when (this) {
+        DISTANCE_KM -> if (unitSystem == UnitSystem.IMPERIAL) "mi" else "km"
+        VOLUME_KG -> if (unitSystem == UnitSystem.IMPERIAL) "lb" else "kg"
+        else -> label
+    }
 }
 
 data class DailyMetricBucket(
     val date: LocalDate,
     val dayLabel: String,
     val isToday: Boolean,
+    val isFuture: Boolean = false,
     val steps: Double = 0.0,
     val distanceKm: Double = 0.0,
     val activeMinutes: Double = 0.0,
@@ -53,9 +68,12 @@ data class DailyHealthSummary(
     val volumeKg7dTotal: Int = 0,
     val caloriesToday: Int = 0,
     val activeDaysLast7: Int = 0,
+    val activeDaysThisWeek: Int = 0,
+    val weekStartsOn: WeekStartDay = WeekStartDay.MONDAY,
     val healthConnectLogsToday: Int = 0,
     val lastHealthSyncIso: String? = null,
     val daysLast7: List<DailyMetricBucket> = emptyList(),
+    val weekDays: List<DailyMetricBucket> = emptyList(),
 )
 
 data class CompetitionStandingInsight(
@@ -74,10 +92,58 @@ data class GuildStandingSummary(
     val gapLabel: String,
 )
 
+fun weekdayHeaders(weekStartsOn: WeekStartDay): List<String> =
+    if (weekStartsOn == WeekStartDay.SUNDAY) {
+        listOf("S", "M", "T", "W", "T", "F", "S")
+    } else {
+        listOf("M", "T", "W", "T", "F", "S", "S")
+    }
+
+fun buildConsistencyCalendar(
+    activeDates: Set<LocalDate>,
+    today: LocalDate = LocalDate.now(),
+    weekStartsOn: WeekStartDay = WeekStartDay.MONDAY,
+    weeks: Int = 8,
+): List<PunchCardCell> {
+    val startDow = if (weekStartsOn == WeekStartDay.SUNDAY) DayOfWeek.SUNDAY else DayOfWeek.MONDAY
+    val currentWeekStart = today.with(TemporalAdjusters.previousOrSame(startDow))
+    val gridStart = currentWeekStart.minusWeeks((weeks - 1).toLong())
+    val totalDays = weeks * 7
+    return List(totalDays) { idx ->
+        val date = gridStart.plusDays(idx.toLong())
+        val isFuture = date.isAfter(today)
+        val isToday = date == today
+        val isActive = date in activeDates
+        PunchCardCell(
+            key = date.toString(),
+            state = when {
+                isFuture -> PunchDotState.FUTURE
+                isToday && isActive -> PunchDotState.TODAY_ACTIVE
+                isToday -> PunchDotState.TODAY_PENDING
+                isActive -> PunchDotState.CLEARED
+                else -> PunchDotState.EMPTY
+            },
+        )
+    }
+}
+
+private fun accumulateMetric(prev: DailyMetricBucket, metricType: String, value: Double): DailyMetricBucket {
+    val activeFlag = prev.hasActivity || value > 0.0
+    return when (metricType) {
+        "STEPS" -> prev.copy(steps = prev.steps + value, hasActivity = activeFlag)
+        "DISTANCE_KM" -> prev.copy(distanceKm = prev.distanceKm + value, hasActivity = activeFlag)
+        "ACTIVE_MINUTES" -> prev.copy(activeMinutes = prev.activeMinutes + value, hasActivity = activeFlag)
+        "VOLUME_KG" -> prev.copy(volumeKg = prev.volumeKg + value, hasActivity = activeFlag)
+        "CALORIES_KCAL" -> prev.copy(caloriesKcal = prev.caloriesKcal + value, hasActivity = activeFlag)
+        else -> prev.copy(hasActivity = activeFlag)
+    }
+}
+
 fun computeDailyHealthSummary(
     activities: List<CachedActivityEntity>,
     now: Instant = Instant.now(),
     zone: ZoneId = ZoneId.systemDefault(),
+    weekStartsOn: WeekStartDay = WeekStartDay.MONDAY,
 ): DailyHealthSummary {
     val today = now.atZone(zone).toLocalDate()
     val mutableBuckets = MutableList(7) { idx ->
@@ -87,6 +153,20 @@ fun computeDailyHealthSummary(
             date = day,
             dayLabel = letter,
             isToday = idx == 6,
+            isFuture = false,
+        )
+    }
+
+    val startDow = if (weekStartsOn == WeekStartDay.SUNDAY) DayOfWeek.SUNDAY else DayOfWeek.MONDAY
+    val weekStart = today.with(TemporalAdjusters.previousOrSame(startDow))
+    val mutableWeekDays = MutableList(7) { idx ->
+        val day = weekStart.plusDays(idx.toLong())
+        val letter = day.dayOfWeek.getDisplayName(TextStyle.NARROW, Locale.US)
+        DailyMetricBucket(
+            date = day,
+            dayLabel = letter,
+            isToday = day == today,
+            isFuture = day.isAfter(today),
         )
     }
 
@@ -103,22 +183,18 @@ fun computeDailyHealthSummary(
 
         val day = instant.atZone(zone).toLocalDate()
         val daysAgo = (today.toEpochDay() - day.toEpochDay()).toInt()
-        if (daysAgo !in 0..6) continue
-
-        val idx = 6 - daysAgo
         if (act.source == "HEALTH_CONNECT" && daysAgo == 0) {
             healthLogsToday += 1
         }
 
-        val prev = mutableBuckets[idx]
-        val activeFlag = prev.hasActivity || act.value > 0.0
-        mutableBuckets[idx] = when (act.metricType) {
-            "STEPS" -> prev.copy(steps = prev.steps + act.value, hasActivity = activeFlag)
-            "DISTANCE_KM" -> prev.copy(distanceKm = prev.distanceKm + act.value, hasActivity = activeFlag)
-            "ACTIVE_MINUTES" -> prev.copy(activeMinutes = prev.activeMinutes + act.value, hasActivity = activeFlag)
-            "VOLUME_KG" -> prev.copy(volumeKg = prev.volumeKg + act.value, hasActivity = activeFlag)
-            "CALORIES_KCAL" -> prev.copy(caloriesKcal = prev.caloriesKcal + act.value, hasActivity = activeFlag)
-            else -> prev.copy(hasActivity = activeFlag)
+        if (daysAgo in 0..6) {
+            val idx = 6 - daysAgo
+            mutableBuckets[idx] = accumulateMetric(mutableBuckets[idx], act.metricType, act.value)
+        }
+
+        val weekOffset = (day.toEpochDay() - weekStart.toEpochDay()).toInt()
+        if (weekOffset in 0..6) {
+            mutableWeekDays[weekOffset] = accumulateMetric(mutableWeekDays[weekOffset], act.metricType, act.value)
         }
     }
 
@@ -136,6 +212,7 @@ fun computeDailyHealthSummary(
         null
     }
     val activeDaysLast7 = mutableBuckets.count { it.hasActivity }
+    val activeDaysThisWeek = mutableWeekDays.count { it.hasActivity }
 
     return DailyHealthSummary(
         stepsToday = todayBucket.steps.roundToInt(),
@@ -149,9 +226,12 @@ fun computeDailyHealthSummary(
         volumeKg7dTotal = volume7dTotal,
         caloriesToday = todayBucket.caloriesKcal.roundToInt(),
         activeDaysLast7 = activeDaysLast7,
+        activeDaysThisWeek = activeDaysThisWeek,
+        weekStartsOn = weekStartsOn,
         healthConnectLogsToday = healthLogsToday,
         lastHealthSyncIso = lastSyncIso,
         daysLast7 = mutableBuckets,
+        weekDays = mutableWeekDays,
     )
 }
 
@@ -160,6 +240,7 @@ fun computeCompetitionStandingInsight(
     detail: CompetitionDetailDto?,
     currentUserId: String?,
     now: Instant = Instant.now(),
+    unitSystem: UnitSystem = UnitSystem.METRIC,
 ): CompetitionStandingInsight {
     val sorted = detail?.participants?.sortedBy { it.rank }.orEmpty()
     val me = currentUserId?.let { id -> sorted.find { it.userId == id } }
@@ -181,7 +262,7 @@ fun computeCompetitionStandingInsight(
         ?: if (isTopHeavy) comp.calculatedXpPool - firstPlaceXp else 0
 
     val unitLabel = detail?.unitLabel ?: detail?.rulesConfig?.unitLabel ?: comp.unitLabel
-    fun fmt(value: Double): String = formatMetricValue(value, comp.metricType, unitLabel)
+    fun fmt(value: Double): String = formatMetricValue(value, comp.metricType, unitLabel, unitSystem)
 
     val gapLabel = when {
         rank == 1 && second != null -> {
@@ -282,7 +363,7 @@ fun computeCompetitionStandingInsight(
                         val perDay = remaining / max(1.0, hoursLeft / 24.0)
                         secondaryMetricTitle = "Daily target"
                         secondaryMetricValue = if (comp.metricType == "DISTANCE_KM" && unitLabel.isNullOrBlank()) {
-                            String.format(Locale.US, "%.1f km/day", perDay)
+                            "${formatDistanceValue(perDay, unitSystem)}/day"
                         } else {
                             "${fmt(perDay)}/day"
                         }

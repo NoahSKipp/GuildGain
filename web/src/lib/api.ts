@@ -1,3 +1,25 @@
+export type WeekStartDay = 'MONDAY' | 'SUNDAY';
+export type UnitSystem = 'METRIC' | 'IMPERIAL';
+export type LeaderboardScopePref = 'monthly' | 'all_time' | 'streaks';
+
+export interface UserPreferences {
+  weekStartsOn: WeekStartDay;
+  unitSystem: UnitSystem;
+  dailyStepsGoal: number;
+  dailyActiveMinutesGoal: number;
+  defaultLeaderboardScope: LeaderboardScopePref;
+}
+
+export type UserPreferencesPatch = Partial<UserPreferences>;
+
+export const DEFAULT_USER_PREFERENCES: UserPreferences = {
+  weekStartsOn: 'MONDAY',
+  unitSystem: 'METRIC',
+  dailyStepsGoal: 10_000,
+  dailyActiveMinutesGoal: 45,
+  defaultLeaderboardScope: 'monthly',
+};
+
 export interface UserProfile {
   id: string;
   username: string;
@@ -9,6 +31,7 @@ export interface UserProfile {
   level: number;
   currentStreak: number;
   longestStreak: number;
+  preferences?: UserPreferences;
 }
 
 export interface LevelProgress {
@@ -509,8 +532,13 @@ export function createApiClient(
 
   return {
     getMe: () => request<MeResponse>('/api/v1/me'),
-    updateMe: (body: { displayName?: string; username?: string }) =>
+    updateMe: (body: { displayName?: string; username?: string; preferences?: UserPreferencesPatch }) =>
       request<{ user: UserProfile }>('/api/v1/me', { method: 'PATCH', body: JSON.stringify(body) }),
+    updatePreferences: (body: UserPreferencesPatch) =>
+      request<{ preferences: UserPreferences }>('/api/v1/me/preferences', {
+        method: 'PATCH',
+        body: JSON.stringify(body),
+      }),
     uploadMyAvatar: (file: File) => {
       const form = new FormData();
       form.append('file', file);

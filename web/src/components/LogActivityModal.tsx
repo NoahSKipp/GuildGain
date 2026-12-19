@@ -1,6 +1,9 @@
 import React, { useState } from 'react';
 import { X } from 'lucide-react';
+import type { UnitSystem } from '../lib/api';
 import { formatMetricValue } from '../lib/format';
+
+const KG_TO_LB = 2.20462;
 
 export type LogModalTab = 'strength' | 'reps' | 'duration' | 'general';
 
@@ -10,6 +13,7 @@ interface LogActivityModalProps {
   defaultMetricType?: string;
   defaultExerciseName?: string;
   defaultValue?: number;
+  unitSystem?: UnitSystem;
   onClose: () => void;
   onSubmit: (payload: {
     competitionId?: string | null;
@@ -28,9 +32,11 @@ export const LogActivityModal: React.FC<LogActivityModalProps> = ({
   defaultMetricType = 'STEPS',
   defaultExerciseName,
   defaultValue,
+  unitSystem = 'METRIC',
   onClose,
   onSubmit,
 }) => {
+  const isImperial = unitSystem === 'IMPERIAL';
   const [tab, setTab] = useState<LogModalTab>(defaultTab);
   const [exerciseName, setExerciseName] = useState(
     defaultExerciseName || (defaultTab === 'reps' ? 'Pushups' : defaultTab === 'duration' ? 'Plank' : 'Barbell Squat'),
@@ -39,7 +45,7 @@ export const LogActivityModal: React.FC<LogActivityModalProps> = ({
   const [reps, setReps] = useState(
     defaultTab === 'reps' && defaultValue ? String(Math.ceil(defaultValue)) : '8',
   );
-  const [weightKg, setWeightKg] = useState('80');
+  const [weightInput, setWeightInput] = useState(isImperial ? '175' : '80');
   const [durationSec, setDurationSec] = useState(
     defaultTab === 'duration' && defaultValue ? String(Math.ceil(defaultValue)) : '60',
   );
@@ -54,11 +60,12 @@ export const LogActivityModal: React.FC<LogActivityModalProps> = ({
 
   const parsedSets = Number(sets) || 0;
   const parsedReps = Number(reps) || 0;
-  const parsedWeight = Number(weightKg) || 0;
+  const parsedWeightInput = Number(weightInput) || 0;
+  const parsedWeightKg = isImperial ? parsedWeightInput / KG_TO_LB : parsedWeightInput;
   const parsedDuration = Number(durationSec) || 0;
-  const totalVolume =
-    parsedSets >= 1 && parsedReps >= 1 && parsedWeight >= 0
-      ? Number((parsedSets * parsedReps * parsedWeight).toFixed(2))
+  const totalVolumeKg =
+    parsedSets >= 1 && parsedReps >= 1 && parsedWeightKg >= 0
+      ? Number((parsedSets * parsedReps * parsedWeightKg).toFixed(2))
       : 0;
   const totalReps = parsedSets >= 1 && parsedReps >= 1 ? parsedSets * parsedReps : 0;
   const parsedValue = Number(value) || 0;
@@ -66,7 +73,7 @@ export const LogActivityModal: React.FC<LogActivityModalProps> = ({
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
-    if (tab === 'strength' && (!exerciseName.trim() || totalVolume <= 0)) {
+    if (tab === 'strength' && (!exerciseName.trim() || totalVolumeKg <= 0)) {
       setError('Enter an exercise name and valid sets, reps, and weight.');
       return;
     }
@@ -92,7 +99,7 @@ export const LogActivityModal: React.FC<LogActivityModalProps> = ({
           exerciseName: exerciseName.trim(),
           sets: parsedSets,
           reps: parsedReps,
-          weightKg: parsedWeight,
+          weightKg: Number(parsedWeightKg.toFixed(2)),
         });
       } else if (tab === 'reps') {
         await onSubmit({
@@ -219,15 +226,17 @@ export const LogActivityModal: React.FC<LogActivityModalProps> = ({
                   />
                 </div>
                 <div>
-                  <label className="gg-label" htmlFor="log-weight">Weight (kg)</label>
+                  <label className="gg-label" htmlFor="log-weight">
+                    Weight ({isImperial ? 'lb' : 'kg'})
+                  </label>
                   <input
                     id="log-weight"
                     className="gg-input tabular-mono"
                     type="number"
                     min={0}
                     step="0.5"
-                    value={weightKg}
-                    onChange={(e) => setWeightKg(e.target.value)}
+                    value={weightInput}
+                    onChange={(e) => setWeightInput(e.target.value)}
                     required
                   />
                 </div>
@@ -235,7 +244,7 @@ export const LogActivityModal: React.FC<LogActivityModalProps> = ({
               <div className="flex items-center justify-between px-3.5 py-3 rounded-md bg-subtle border border-hairline">
                 <span className="text-xs text-ink-secondary">Calculated volume</span>
                 <span className="text-sm font-semibold text-teal tabular-mono">
-                  {formatMetricValue(totalVolume, 'VOLUME_KG')}
+                  {formatMetricValue(totalVolumeKg, 'VOLUME_KG', null, unitSystem)}
                 </span>
               </div>
             </>

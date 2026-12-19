@@ -187,6 +187,78 @@ class TokenStorage @Inject constructor(
         prefs.edit().putBoolean(KEY_DARK_THEME, dark).apply()
     }
 
+    fun getThemeMode(): String {
+        prefs.getString(KEY_THEME_MODE, null)?.let { return it }
+        return if (prefs.contains(KEY_DARK_THEME)) {
+            if (prefs.getBoolean(KEY_DARK_THEME, true)) "DARK" else "LIGHT"
+        } else {
+            "DARK"
+        }
+    }
+
+    fun setThemeMode(mode: String) {
+        val editor = prefs.edit().putString(KEY_THEME_MODE, mode)
+        if (mode == "DARK") editor.putBoolean(KEY_DARK_THEME, true)
+        if (mode == "LIGHT") editor.putBoolean(KEY_DARK_THEME, false)
+        editor.apply()
+    }
+
+    fun getWeekStartsOn(): String =
+        prefs.getString(KEY_WEEK_STARTS_ON, null)?.takeIf { it == "SUNDAY" || it == "MONDAY" } ?: "MONDAY"
+
+    fun setWeekStartsOn(value: String) {
+        prefs.edit().putString(KEY_WEEK_STARTS_ON, if (value == "SUNDAY") "SUNDAY" else "MONDAY").apply()
+    }
+
+    fun getUnitSystem(): String =
+        prefs.getString(KEY_UNIT_SYSTEM, null)?.takeIf { it == "IMPERIAL" || it == "METRIC" } ?: "METRIC"
+
+    fun setUnitSystem(value: String) {
+        prefs.edit().putString(KEY_UNIT_SYSTEM, if (value == "IMPERIAL") "IMPERIAL" else "METRIC").apply()
+    }
+
+    fun getDailyStepsGoal(): Int = prefs.getInt(KEY_DAILY_STEPS_GOAL, 10_000).coerceIn(1_000, 100_000)
+
+    fun setDailyStepsGoal(value: Int) {
+        prefs.edit().putInt(KEY_DAILY_STEPS_GOAL, value.coerceIn(1_000, 100_000)).apply()
+    }
+
+    fun getDailyActiveMinutesGoal(): Int = prefs.getInt(KEY_DAILY_ACTIVE_MINUTES_GOAL, 45).coerceIn(5, 600)
+
+    fun setDailyActiveMinutesGoal(value: Int) {
+        prefs.edit().putInt(KEY_DAILY_ACTIVE_MINUTES_GOAL, value.coerceIn(5, 600)).apply()
+    }
+
+    fun getDefaultLeaderboardScope(): String =
+        prefs.getString(KEY_DEFAULT_LB_SCOPE, null)?.takeIf {
+            it == "monthly" || it == "all_time" || it == "streaks"
+        } ?: "monthly"
+
+    fun setDefaultLeaderboardScope(value: String) {
+        val normalized = if (value == "all_time" || value == "streaks") value else "monthly"
+        prefs.edit().putString(KEY_DEFAULT_LB_SCOPE, normalized).apply()
+    }
+
+    fun isBackgroundSyncEnabled(): Boolean = prefs.getBoolean(KEY_BG_SYNC_ENABLED, true)
+
+    fun setBackgroundSyncEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_BG_SYNC_ENABLED, enabled).apply()
+    }
+
+    fun getBackgroundSyncIntervalHours(): Int =
+        prefs.getInt(KEY_BG_SYNC_INTERVAL_HOURS, 1).let { if (it in setOf(1, 2, 4, 6)) it else 1 }
+
+    fun setBackgroundSyncIntervalHours(hours: Int) {
+        val safe = if (hours in setOf(1, 2, 4, 6)) hours else 1
+        prefs.edit().putInt(KEY_BG_SYNC_INTERVAL_HOURS, safe).apply()
+    }
+
+    fun isAutoSyncOnOpenEnabled(): Boolean = prefs.getBoolean(KEY_AUTO_SYNC_ON_OPEN, true)
+
+    fun setAutoSyncOnOpenEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_AUTO_SYNC_ON_OPEN, enabled).apply()
+    }
+
     fun hasCompletedOnboarding(): Boolean =
         prefs.getBoolean(KEY_ONBOARDING_COMPLETED, false)
 
@@ -202,6 +274,15 @@ class TokenStorage @Inject constructor(
         const val KEY_LOCAL_EXPIRES_AT = "local_expires_at_ms"
         const val KEY_LAST_HEALTH_SYNC = "last_health_sync_iso"
         const val KEY_DARK_THEME = "dark_theme_preferred"
+        const val KEY_THEME_MODE = "theme_mode"
+        const val KEY_WEEK_STARTS_ON = "pref_week_starts_on"
+        const val KEY_UNIT_SYSTEM = "pref_unit_system"
+        const val KEY_DAILY_STEPS_GOAL = "pref_daily_steps_goal"
+        const val KEY_DAILY_ACTIVE_MINUTES_GOAL = "pref_daily_active_minutes_goal"
+        const val KEY_DEFAULT_LB_SCOPE = "pref_default_leaderboard_scope"
+        const val KEY_BG_SYNC_ENABLED = "pref_bg_sync_enabled"
+        const val KEY_BG_SYNC_INTERVAL_HOURS = "pref_bg_sync_interval_hours"
+        const val KEY_AUTO_SYNC_ON_OPEN = "pref_auto_sync_on_open"
         const val KEY_ONBOARDING_COMPLETED = "onboarding_completed"
         const val KEY_API_BASE_URL = "server_api_base_url"
         const val KEY_SERVER_NAME = "server_display_name"

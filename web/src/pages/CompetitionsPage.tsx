@@ -8,6 +8,7 @@ import type {
   CreateCompetitionPayload,
   GuildSummary,
   PreviewXpResponse,
+  WeekStartDay,
 } from '../lib/api';
 import {
   formatSportLabel,
@@ -21,6 +22,7 @@ interface CompetitionsPageProps {
   competitions: CompetitionSummary[];
   templates: CompetitionTemplate[];
   guilds: GuildSummary[];
+  weekStartsOn?: WeekStartDay;
   onRefresh: () => Promise<void>;
   api: {
     previewXp: (body: {
@@ -43,6 +45,7 @@ export const CompetitionsPage: React.FC<CompetitionsPageProps> = ({
   competitions,
   templates,
   guilds,
+  weekStartsOn = 'MONDAY',
   onRefresh,
   api,
 }) => {
@@ -192,6 +195,7 @@ export const CompetitionsPage: React.FC<CompetitionsPageProps> = ({
         <ChallengeBuilderModal
           template={selectedTemplate}
           guilds={guilds}
+          weekStartsOn={weekStartsOn}
           api={api}
           onClose={() => {
             setShowCreate(false);

@@ -45,6 +45,8 @@ import com.guildgain.app.ui.home.HomeScreen
 import com.guildgain.app.ui.home.HomeViewModel
 import com.guildgain.app.ui.profile.ProfileScreen
 import com.guildgain.app.ui.profile.ProfileViewModel
+import com.guildgain.app.ui.settings.SettingsScreen
+import com.guildgain.app.ui.settings.SettingsViewModel
 
 private sealed class TabRoute(val route: String, val label: String, val icon: ImageVector) {
     data object Home : TabRoute("home", "Today", Icons.Rounded.Home)
@@ -57,8 +59,6 @@ private sealed class TabRoute(val route: String, val label: String, val icon: Im
 fun GuildGainNavHost(
     pendingInviteCode: String?,
     onInviteConsumed: () -> Unit,
-    isDarkMode: Boolean,
-    onToggleDarkMode: (Boolean) -> Unit,
 ) {
     val authViewModel: AuthViewModel = hiltViewModel()
     val session by authViewModel.sessionState.collectAsState()
@@ -223,9 +223,20 @@ fun GuildGainNavHost(
                 val profileViewModel: ProfileViewModel = hiltViewModel()
                 ProfileScreen(
                     viewModel = profileViewModel,
-                    isDarkMode = isDarkMode,
-                    onToggleDarkMode = onToggleDarkMode,
+                    onOpenSettings = { navController.navigate("settings") },
+                )
+            }
+
+            composable("settings") {
+                val settingsViewModel: SettingsViewModel = hiltViewModel()
+                SettingsScreen(
+                    viewModel = settingsViewModel,
+                    onBack = { navController.popBackStack() },
                     onSignOut = { authViewModel.signOut() },
+                    onSwitchServer = {
+                        authViewModel.signOut()
+                        authViewModel.changeServer()
+                    },
                 )
             }
         }

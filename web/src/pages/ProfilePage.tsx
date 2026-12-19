@@ -1,18 +1,24 @@
 import React, { useMemo, useState } from 'react';
-import { Download, LogOut, Moon, Sun } from 'lucide-react';
-import type { ActivityLogItem, MeResponse, XpLedgerEntry } from '../lib/api';
+import { useNavigate } from 'react-router-dom';
+import { Download, LogOut, Settings } from 'lucide-react';
+import {
+  DEFAULT_USER_PREFERENCES,
+  type ActivityLogItem,
+  type MeResponse,
+  type UserPreferences,
+  type XpLedgerEntry,
+} from '../lib/api';
 import { useAuth } from '../lib/auth';
-import { formatRelativeTime } from '../lib/format';
+import { formatRelativeTime, getOrderedWeekdays } from '../lib/format';
 import { Avatar } from '../components/Avatar';
 import { PunchCardDotGrid, type PunchCardCell } from '../components/ExpressiveVisuals';
 import { ProgressRing } from '../components/ProgressRing';
 
 interface ProfilePageProps {
   me: MeResponse | null;
+  preferences?: UserPreferences;
   xpHistory: XpLedgerEntry[];
   activities: ActivityLogItem[];
-  theme: 'dark' | 'light';
-  onToggleTheme: () => void;
   onSignOut: () => void;
   onRefresh: () => Promise<void>;
   api: {
@@ -30,14 +36,14 @@ function localIsoDay(d: Date): string {
 
 export const ProfilePage: React.FC<ProfilePageProps> = ({
   me,
+  preferences = DEFAULT_USER_PREFERENCES,
   xpHistory,
   activities,
-  theme,
-  onToggleTheme,
   onSignOut,
   onRefresh,
   api,
 }) => {
+  const navigate = useNavigate();
   const { config } = useAuth();
   const [editing, setEditing] = useState(false);
   const [displayName, setDisplayName] = useState(me?.user.displayName ?? '');
@@ -46,8 +52,9 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
   const [error, setError] = useState<string | null>(null);
 
   const apkUrl = config?.apkDownloadUrl || 'https://github.com/NoahSKipp/GuildGain/releases/latest';
+  const weekStartsOn = preferences.weekStartsOn;
 
-  const { cells, activeDays } = useMemo(() => {
+  const { cells, activeDays, headers } = useMemo(() => {
     const activeSet = new Set<string>();
     for (const a of activities) {
       const parsed = new Date(a.recordedAt);
@@ -56,17 +63,33 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
       }
     }
     const now = new Date();
+    const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const offsetFromStart =
+      weekStartsOn === 'SUNDAY' ? todayStart.getDay() : (todayStart.getDay() + 6) % 7;
+    const currentWeekStart = new Date(
+      todayStart.getFullYear(),
+      todayStart.getMonth(),
+      todayStart.getDate() - offsetFromStart,
+    );
+    const gridStart = new Date(
+      currentWeekStart.getFullYear(),
+      currentWeekStart.getMonth(),
+      currentWeekStart.getDate() - 7 * 7,
+    );
+
     const result: PunchCardCell[] = [];
-    for (let i = 55; i >= 0; i--) {
-      const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
+    for (let i = 0; i < 56; i++) {
+      const d = new Date(gridStart.getFullYear(), gridStart.getMonth(), gridStart.getDate() + i);
       const key = localIsoDay(d);
-      const isToday = i === 0;
+      const isFuture = d.getTime() > todayStart.getTime();
+      const isToday = d.getTime() === todayStart.getTime();
       const isActive = activeSet.has(key);
       result.push({
         key,
-        title: `${key}${isActive ? ' · Logged' : ''}`,
-        state:
-          isToday && isActive
+        title: isFuture ? `${key} · Upcoming` : `${key}${isActive ? ' · Logged' : ''}`,
+        state: isFuture
+          ? 'FUTURE'
+          : isToday && isActive
             ? 'TODAY_ACTIVE'
             : isToday
               ? 'TODAY_PENDING'
@@ -76,8 +99,9 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
       });
     }
     const count = result.filter((c) => c.state === 'CLEARED' || c.state === 'TODAY_ACTIVE').length;
-    return { cells: result, activeDays: count };
-  }, [activities]);
+    const columnHeaders = getOrderedWeekdays(weekStartsOn).map((w) => w.short);
+    return { cells: result, activeDays: count, headers: columnHeaders };
+  }, [activities, weekStartsOn]);
 
   async function handleSaveProfile(e: React.FormEvent) {
     e.preventDefault();
@@ -107,9 +131,13 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
           <h1 className="text-2xl font-bold tracking-tight text-ink">Profile</h1>
         </div>
         <div className="flex items-center gap-2">
-          <button type="button" className="gg-btn-secondary gg-btn-sm" onClick={onToggleTheme}>
-            {theme === 'dark' ? <Sun size={14} /> : <Moon size={14} />}
-            <span>{theme === 'dark' ? 'Light mode' : 'Dark mode'}</span>
+          <button
+            type="button"
+            className="gg-btn-secondary gg-btn-sm"
+            onClick={() => navigate('/settings')}
+          >
+            <Settings size={14} />
+            <span>Settings</span>
           </button>
           <button type="button" className="gg-btn-danger gg-btn-sm" onClick={onSignOut}>
             <LogOut size={14} />
@@ -199,16 +227,25 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
             </div>
           </section>
 
-          {/* 8-Week Consistency Dot-Matrix Card */}
+          {/* 8-Week Consistency Dot-Matrix Card aligned to user's weekStartsOn */}
           <section className="gg-panel p-6 space-y-3">
             <PunchCardDotGrid
               cells={cells}
-              columns={14}
+              columns={7}
+              columnHeaders={headers}
               title="8-week consistency"
-              summaryLabel={`${activeDays} / 56 days`}
+              summaryLabel={`${activeDays} logged days`}
             />
             <p className="text-xs text-ink-secondary">
-              Every dot marks a day with synced Health Connect or manual workout logs.
+              Aligned to {weekStartsOn === 'SUNDAY' ? 'Sunday' : 'Monday'} start. Change week start, units, and daily goals in{' '}
+              <button
+                type="button"
+                className="text-teal hover:underline font-semibold"
+                onClick={() => navigate('/settings')}
+              >
+                Settings
+              </button>
+              .
             </p>
           </section>
 

@@ -1,10 +1,15 @@
-import type { PrismaClient } from '@prisma/client';
+import type { Prisma, PrismaClient } from '@prisma/client';
 import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
 import type { AppEnv } from '../config/env.js';
 import { blankOrNullToUndefined } from '../lib/zod-helpers.js';
 import { computeUserBadges } from '../services/badge-service.js';
 import { saveAvatarUpload } from '../services/upload-service.js';
+import {
+  mergeUserPreferences,
+  normalizeUserPreferences,
+  userPreferencesPatchSchema,
+} from '../services/user-preferences.js';
 import { getLevelProgress } from '../services/xp-engine.js';
 
 export interface UserRoutesOptions {
@@ -22,6 +27,7 @@ const updateMeSchema = z.object({
       .max(32)
       .regex(/^[a-zA-Z0-9_.-]+$/, 'Username may only contain letters, numbers, _, ., -'),
   ),
+  preferences: userPreferencesPatchSchema.nullable().optional(),
 });
 
 const xpHistoryQuerySchema = z.object({
@@ -63,6 +69,7 @@ export const userRoutes: FastifyPluginAsync<UserRoutesOptions> = async (fastify,
         currentStreak: freshUser.currentStreak,
         longestStreak: freshUser.longestStreak,
         lastActivityDate: freshUser.lastActivityDate?.toISOString() ?? null,
+        preferences: normalizeUserPreferences(freshUser.preferences),
         createdAt: freshUser.createdAt.toISOString(),
       },
       levelProgress: getLevelProgress(freshUser.totalXp),
@@ -75,13 +82,46 @@ export const userRoutes: FastifyPluginAsync<UserRoutesOptions> = async (fastify,
     };
   });
 
+  fastify.get('/api/v1/me/preferences', async (request) => {
+    const freshUser = await opts.prisma.user.findUniqueOrThrow({
+      where: { id: request.user.id },
+      select: { preferences: true },
+    });
+    return {
+      preferences: normalizeUserPreferences(freshUser.preferences),
+    };
+  });
+
+  fastify.patch('/api/v1/me/preferences', async (request, reply) => {
+    const parsed = userPreferencesPatchSchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.code(400).send({ error: 'Validation Error', details: parsed.error.flatten() });
+    }
+
+    const current = await opts.prisma.user.findUniqueOrThrow({
+      where: { id: request.user.id },
+      select: { preferences: true },
+    });
+    const merged = mergeUserPreferences(current.preferences, parsed.data);
+
+    const updated = await opts.prisma.user.update({
+      where: { id: request.user.id },
+      data: { preferences: merged as unknown as Prisma.InputJsonValue },
+      select: { preferences: true },
+    });
+
+    return {
+      preferences: normalizeUserPreferences(updated.preferences),
+    };
+  });
+
   fastify.patch('/api/v1/me', async (request, reply) => {
     const parsed = updateMeSchema.safeParse(request.body);
     if (!parsed.success) {
       return reply.code(400).send({ error: 'Validation Error', details: parsed.error.flatten() });
     }
 
-    const { displayName, username } = parsed.data;
+    const { displayName, username, preferences } = parsed.data;
     if (username && username.toLowerCase() !== request.user.username.toLowerCase()) {
       const taken = await opts.prisma.user.findUnique({ where: { username: username.toLowerCase() } });
       if (taken && taken.id !== request.user.id) {
@@ -89,11 +129,21 @@ export const userRoutes: FastifyPluginAsync<UserRoutesOptions> = async (fastify,
       }
     }
 
+    let nextPreferences: Prisma.InputJsonValue | undefined;
+    if (preferences) {
+      const current = await opts.prisma.user.findUniqueOrThrow({
+        where: { id: request.user.id },
+        select: { preferences: true },
+      });
+      nextPreferences = mergeUserPreferences(current.preferences, preferences) as unknown as Prisma.InputJsonValue;
+    }
+
     const updated = await opts.prisma.user.update({
       where: { id: request.user.id },
       data: {
         ...(displayName !== undefined ? { displayName } : {}),
         ...(username !== undefined ? { username: username.toLowerCase() } : {}),
+        ...(nextPreferences !== undefined ? { preferences: nextPreferences } : {}),
       },
     });
 
@@ -109,6 +159,7 @@ export const userRoutes: FastifyPluginAsync<UserRoutesOptions> = async (fastify,
         level: updated.level,
         currentStreak: updated.currentStreak,
         longestStreak: updated.longestStreak,
+        preferences: normalizeUserPreferences(updated.preferences),
       },
     };
   });

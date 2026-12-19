@@ -28,6 +28,13 @@
   --accent-amber-arc: #f59e0b;
   --accent-amber-soft: rgba(245, 158, 11, 0.14);
 
+  /* Opponent & restrained matchup breakdown tokens */
+  --accent-opponent: #7c93c3;
+  --accent-opponent-soft: rgba(124, 147, 195, 0.16);
+  --cat-today: #e8985e;
+  --cat-consistency: #60a5fa;
+  --cat-peak: #4ade80;
+
   --status-error: #f87171;
   --status-error-soft: rgba(239, 68, 68, 0.12);
   --status-error-border: rgba(248, 113, 113, 0.3);
@@ -57,6 +64,13 @@
   --accent-amber: #b45309;
   --accent-amber-arc: #f59e0b;
   --accent-amber-soft: #fef3c7;
+
+  /* Opponent & restrained matchup breakdown tokens */
+  --accent-opponent: #4f6696;
+  --accent-opponent-soft: #e9eef8;
+  --cat-today: #c26d2e;
+  --cat-consistency: #2563eb;
+  --cat-peak: #15803d;
 
   --status-error: #b91c1c;
   --status-error-soft: #fef2f2;

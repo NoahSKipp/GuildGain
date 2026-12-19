@@ -27,8 +27,11 @@ import {
   GuildLeaderboardCard,
   type LeaderboardScope,
 } from '../components/GuildLeaderboardCard';
+import {
+  HeadToHeadMatchupCard,
+  ProportionalRaceTrack,
+} from '../components/CompetitionVisuals';
 import { ProgressRing } from '../components/ProgressRing';
-import { RaceTrack } from '../components/RaceTrack';
 import { DashboardSkeleton, LedgerRowSkeleton } from '../components/Skeleton';
 
 interface DashboardPageProps {
@@ -266,123 +269,167 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                   </div>
                 </div>
 
-                {/* Single Hero Visual Anchor: Progress Ring + Primary Readout */}
+                {/* Single Hero Visual Anchor: 1v1 Matchup Stage or Group Progress Ring */}
                 {(() => {
+                  const matchingDetail =
+                    featuredDetail && featuredDetail.id === featured.id ? featuredDetail : null;
+                  const h2h =
+                    matchingDetail?.analytics?.mode === 'HEAD_TO_HEAD'
+                      ? matchingDetail.analytics.headToHead
+                      : null;
+
+                  if (matchingDetail && matchingDetail.analytics && h2h) {
+                    return (
+                      <HeadToHeadMatchupCard
+                        competition={matchingDetail}
+                        analytics={matchingDetail.analytics}
+                        h2h={h2h}
+                        currentUserId={me?.user.id}
+                        compact
+                        actions={
+                          <>
+                            <button
+                              type="button"
+                              className="gg-btn-primary gg-btn-sm"
+                              onClick={() => onQuickLog(featured.id)}
+                            >
+                              <Plus size={14} />
+                              Log progress
+                            </button>
+                            <button
+                              type="button"
+                              className="gg-btn-secondary gg-btn-sm"
+                              onClick={() => navigate(`/competitions/${featured.id}`)}
+                            >
+                              Full matchup
+                              <ChevronRight size={14} />
+                            </button>
+                          </>
+                        }
+                      />
+                    );
+                  }
+
                   const denom = featured.targetValue ?? Math.max(1, featured.leaderValue);
                   const progress = Math.min(1, featured.myCurrentValue / denom);
                   const isFirst = featured.myRank === 1;
                   return (
-                    <div className="flex flex-col sm:flex-row sm:items-center gap-6">
-                      <ProgressRing
-                        progress={progress}
-                        valueText={`${Math.round(progress * 100)}%`}
-                        labelText={featured.myRank ? `Rank #${featured.myRank}` : 'Open'}
-                        size={124}
-                        strokeWidth={10}
-                        color={isFirst ? 'var(--accent-amber-arc)' : 'var(--accent-teal-arc)'}
-                      />
-                      <div className="flex-1 min-w-0 space-y-3">
-                        <div className="space-y-1">
-                          <div className="flex items-baseline flex-wrap gap-x-2">
-                            <span className="text-3xl font-semibold tabular-mono tracking-tight text-ink">
-                              {formatMetricValue(featured.myCurrentValue, featured.metricType, featured.unitLabel)}
-                            </span>
-                            {featured.targetValue && (
-                              <span className="text-sm tabular-mono text-ink-muted">
-                                / {formatMetricValue(featured.targetValue, featured.metricType, featured.unitLabel)}
+                    <>
+                      <div className="flex flex-col sm:flex-row sm:items-center gap-6">
+                        <ProgressRing
+                          progress={progress}
+                          valueText={`${Math.round(progress * 100)}%`}
+                          labelText={featured.myRank ? `Rank #${featured.myRank}` : 'Open'}
+                          size={124}
+                          strokeWidth={10}
+                          color={isFirst ? 'var(--accent-amber-arc)' : 'var(--accent-teal-arc)'}
+                        />
+                        <div className="flex-1 min-w-0 space-y-3">
+                          <div className="space-y-1">
+                            <div className="flex items-baseline flex-wrap gap-x-2">
+                              <span className="text-3xl font-semibold tabular-mono tracking-tight text-ink">
+                                {formatMetricValue(featured.myCurrentValue, featured.metricType, featured.unitLabel)}
                               </span>
+                              {featured.targetValue && (
+                                <span className="text-sm tabular-mono text-ink-muted">
+                                  / {formatMetricValue(featured.targetValue, featured.metricType, featured.unitLabel)}
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-xs text-ink-secondary tabular-mono">
+                              {featured.participantCount} participants · Leader at{' '}
+                              {formatMetricValue(featured.leaderValue, featured.metricType, featured.unitLabel)}
+                            </p>
+                            {featured.currentPeriod && (
+                              <p className="text-xs text-teal tabular-mono font-medium">
+                                {featured.currentPeriod.label}/{featured.currentPeriod.totalPeriods} · Quota:{' '}
+                                {formatMetricValue(featured.currentPeriod.effectiveTarget, featured.metricType, featured.unitLabel)}{' '}
+                                (logged {formatMetricValue(featured.currentPeriod.myValue, featured.metricType, featured.unitLabel)})
+                              </p>
                             )}
                           </div>
-                          <p className="text-xs text-ink-secondary tabular-mono">
-                            {featured.participantCount} participants · Leader at{' '}
-                            {formatMetricValue(featured.leaderValue, featured.metricType, featured.unitLabel)}
-                          </p>
-                          {featured.currentPeriod && (
-                            <p className="text-xs text-teal tabular-mono font-medium">
-                              {featured.currentPeriod.label}/{featured.currentPeriod.totalPeriods} · Quota:{' '}
-                              {formatMetricValue(featured.currentPeriod.effectiveTarget, featured.metricType, featured.unitLabel)}{' '}
-                              (logged {formatMetricValue(featured.currentPeriod.myValue, featured.metricType, featured.unitLabel)})
-                            </p>
-                          )}
-                        </div>
 
-                        <div className="flex flex-wrap items-center gap-2">
-                          <button
-                            type="button"
-                            className="gg-btn-primary gg-btn-sm"
-                            onClick={() => onQuickLog(featured.id)}
-                          >
-                            <Plus size={14} />
-                            Log progress
-                          </button>
-                          <button
-                            type="button"
-                            className="gg-btn-secondary gg-btn-sm"
-                            onClick={() => navigate(`/competitions/${featured.id}`)}
-                          >
-                            Standings
-                            <ChevronRight size={14} />
-                          </button>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <button
+                              type="button"
+                              className="gg-btn-primary gg-btn-sm"
+                              onClick={() => onQuickLog(featured.id)}
+                            >
+                              <Plus size={14} />
+                              Log progress
+                            </button>
+                            <button
+                              type="button"
+                              className="gg-btn-secondary gg-btn-sm"
+                              onClick={() => navigate(`/competitions/${featured.id}`)}
+                            >
+                              Standings
+                              <ChevronRight size={14} />
+                            </button>
+                          </div>
                         </div>
                       </div>
-                    </div>
+
+                      {/* Actionable Standing Insights Strip */}
+                      {standingInsight && (
+                        <div className="grid grid-cols-1 sm:grid-cols-3 border border-hairline rounded-md divide-y sm:divide-y-0 sm:divide-x divide-hairline bg-canvas">
+                          <div className="px-3.5 py-2.5 space-y-0.5">
+                            <div className="text-[11px] uppercase tracking-[0.06em] text-ink-muted font-medium">
+                              Standing gap
+                            </div>
+                            <div className="text-xs tabular-mono font-medium text-ink">
+                              {standingInsight.gapLabel}
+                            </div>
+                          </div>
+                          <div className="px-3.5 py-2.5 space-y-0.5">
+                            <div className="text-[11px] uppercase tracking-[0.06em] text-ink-muted font-medium">
+                              Required pace
+                            </div>
+                            <div className="text-xs tabular-mono font-medium text-ink">
+                              {standingInsight.paceLabel ?? 'Open-ended'}
+                            </div>
+                          </div>
+                          <div className="px-3.5 py-2.5 space-y-0.5">
+                            <div className="text-[11px] uppercase tracking-[0.06em] text-ink-muted font-medium">
+                              Projected payout
+                            </div>
+                            <div
+                              className={`text-xs tabular-mono font-medium ${
+                                standingInsight.inPayoutZone && standingInsight.projectedXp > 0
+                                  ? 'text-amber'
+                                  : 'text-ink-secondary'
+                              }`}
+                            >
+                              {standingInsight.payoutLabel}
+                            </div>
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Live Proportional Finish-Line Race Track */}
+                      <div className="pt-2 border-t border-hairline">
+                        {detailLoading && !featuredDetail ? (
+                          <LedgerRowSkeleton count={3} />
+                        ) : matchingDetail ? (
+                          <ProportionalRaceTrack
+                            participants={matchingDetail.participants}
+                            metricType={matchingDetail.metricType}
+                            targetValue={matchingDetail.targetValue}
+                            unitLabel={matchingDetail.unitLabel}
+                            currentUserId={me?.user.id}
+                            elapsedPct={matchingDetail.analytics?.timeProgress.elapsedPct}
+                            dayLabel={matchingDetail.analytics?.timeProgress.dayLabel}
+                            maxMarkers={5}
+                          />
+                        ) : (
+                          <p className="text-xs text-ink-muted py-2">
+                            Open standings to inspect full participant pace.
+                          </p>
+                        )}
+                      </div>
+                    </>
                   );
                 })()}
-
-                {/* Actionable Standing Insights Strip */}
-                {standingInsight && (
-                  <div className="grid grid-cols-1 sm:grid-cols-3 border border-hairline rounded-md divide-y sm:divide-y-0 sm:divide-x divide-hairline bg-canvas">
-                    <div className="px-3.5 py-2.5 space-y-0.5">
-                      <div className="text-[11px] uppercase tracking-[0.06em] text-ink-muted font-medium">
-                        Standing gap
-                      </div>
-                      <div className="text-xs tabular-mono font-medium text-ink">
-                        {standingInsight.gapLabel}
-                      </div>
-                    </div>
-                    <div className="px-3.5 py-2.5 space-y-0.5">
-                      <div className="text-[11px] uppercase tracking-[0.06em] text-ink-muted font-medium">
-                        Required pace
-                      </div>
-                      <div className="text-xs tabular-mono font-medium text-ink">
-                        {standingInsight.paceLabel ?? 'Open-ended'}
-                      </div>
-                    </div>
-                    <div className="px-3.5 py-2.5 space-y-0.5">
-                      <div className="text-[11px] uppercase tracking-[0.06em] text-ink-muted font-medium">
-                        Projected payout
-                      </div>
-                      <div
-                        className={`text-xs tabular-mono font-medium ${
-                          standingInsight.inPayoutZone && standingInsight.projectedXp > 0
-                            ? 'text-amber'
-                            : 'text-ink-secondary'
-                        }`}
-                      >
-                        {standingInsight.payoutLabel}
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                {/* Live Head-to-Head Race Track */}
-                <div className="pt-2 border-t border-hairline">
-                  {detailLoading && !featuredDetail ? (
-                    <LedgerRowSkeleton count={3} />
-                  ) : featuredDetail && featuredDetail.id === featured.id ? (
-                    <RaceTrack
-                      participants={featuredDetail.participants}
-                      metricType={featuredDetail.metricType}
-                      targetValue={featuredDetail.targetValue}
-                      currentUserId={me?.user.id}
-                      maxRows={5}
-                    />
-                  ) : (
-                    <p className="text-xs text-ink-muted py-2">
-                      Open standings to inspect full participant pace.
-                    </p>
-                  )}
-                </div>
               </div>
             </section>
           ) : (

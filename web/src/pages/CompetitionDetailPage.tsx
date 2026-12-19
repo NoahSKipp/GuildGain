@@ -8,7 +8,14 @@ import {
   formatTimeRemaining,
   formatWinCondition,
 } from '../lib/format';
-import { Avatar } from '../components/Avatar';
+import {
+  AvatarProgressRing,
+  CompetitionActivityFeed,
+  CompetitionTrajectoryChart,
+  HeadToHeadMatchupCard,
+  MirroredBreakdownCard,
+  ProportionalRaceTrack,
+} from '../components/CompetitionVisuals';
 import { HorizontalComparisonBar } from '../components/HorizontalComparisonBar';
 import { LogActivityModal, type LogModalTab } from '../components/LogActivityModal';
 import { CompetitionDetailSkeleton } from '../components/Skeleton';
@@ -29,11 +36,13 @@ interface CompetitionDetailPageProps {
     }) => Promise<unknown>;
   };
   onGlobalRefresh: () => Promise<void>;
+  currentUserId?: string;
 }
 
 export const CompetitionDetailPage: React.FC<CompetitionDetailPageProps> = ({
   api,
   onGlobalRefresh,
+  currentUserId,
 }) => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
@@ -69,6 +78,18 @@ export const CompetitionDetailPage: React.FC<CompetitionDetailPageProps> = ({
 
   if (!detail) return <CompetitionDetailSkeleton />;
 
+  const analytics = detail.analytics ?? null;
+  const h2h = analytics?.mode === 'HEAD_TO_HEAD' ? analytics.headToHead : null;
+  const statsByUserId = new Map(
+    (analytics?.participants ?? []).map((s) => [s.userId, s]),
+  );
+  const leftParticipant = h2h
+    ? detail.participants.find((p) => p.userId === h2h.leftUserId) ?? detail.participants[0]
+    : undefined;
+  const rightParticipant = h2h
+    ? detail.participants.find((p) => p.userId === h2h.rightUserId) ?? detail.participants[1]
+    : undefined;
+
   const isPeriodRule = Boolean(detail.currentPeriod && detail.currentPeriod.totalPeriods > 0);
   const leaderMax = Math.max(
     detail.targetValue ?? 0,
@@ -92,14 +113,12 @@ export const CompetitionDetailPage: React.FC<CompetitionDetailPageProps> = ({
       </button>
 
       <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,65fr)_minmax(0,35fr)] gap-6 items-start">
-        {/* Left 65%: Header + Today's Quota + Standings Ledger */}
-        <section className="gg-panel overflow-hidden">
-          <div className="p-6 border-b border-hairline space-y-3">
+        {/* Left 65%: Matchup / Race Track + Breakdown + Trajectory + Standings + Feed */}
+        <div className="space-y-5 min-w-0">
+          <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
               <span className="gg-chip">{formatSportLabel(detail.sportCategory)}</span>
-              <span className="text-xs text-ink-muted uppercase tracking-[0.06em] font-medium">
-                {detail.status}
-              </span>
+              <span className="text-xs text-ink-muted">{formatWinCondition(detail.winCondition)}</span>
               {detail.guildName && (
                 <span className="text-xs text-ink-muted">· {detail.guildName}</span>
               )}
@@ -108,88 +127,155 @@ export const CompetitionDetailPage: React.FC<CompetitionDetailPageProps> = ({
             {detail.description && (
               <p className="text-sm text-ink-secondary">{detail.description}</p>
             )}
-
-            {detail.currentPeriod && (
-              <div className="mt-2 p-3.5 rounded-md bg-subtle border border-hairline flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-                <div className="space-y-0.5">
-                  <div className="text-xs uppercase tracking-[0.06em] text-ink-muted">
-                    {detail.currentPeriod.label} of {detail.currentPeriod.totalPeriods}
-                  </div>
-                  <div className="text-sm font-medium text-ink tabular-mono">
-                    Quota: {formatMetricValue(detail.currentPeriod.effectiveTarget, detail.metricType, detail.unitLabel)}
-                  </div>
-                </div>
-                <div className="text-xs tabular-mono text-ink-secondary">
-                  Logged today:{' '}
-                  <span className={detail.currentPeriod.myValue >= detail.currentPeriod.effectiveTarget ? 'text-teal font-semibold' : 'text-ink font-medium'}>
-                    {formatMetricValue(detail.currentPeriod.myValue, detail.metricType, detail.unitLabel)}
-                  </span>
-                </div>
-              </div>
-            )}
           </div>
 
-          <div className="px-6 py-3 border-b border-hairline flex items-center justify-between text-xs text-ink-muted">
-            <span className="uppercase tracking-[0.06em] font-medium">
-              Standings ({detail.participants.length})
-            </span>
-            <span className="tabular-mono">
-              {detail.targetValue
-                ? `Target ${formatMetricValue(detail.targetValue, detail.metricType, detail.unitLabel)}`
-                : 'Open-ended'}
-            </span>
-          </div>
-
-          {detail.participants.length === 0 ? (
-            <div className="p-6 text-sm text-ink-secondary">
-              No participants joined yet.
-            </div>
+          {analytics && h2h && leftParticipant && rightParticipant ? (
+            <>
+              <HeadToHeadMatchupCard
+                competition={detail}
+                analytics={analytics}
+                h2h={h2h}
+                currentUserId={currentUserId}
+              />
+              <MirroredBreakdownCard
+                leftParticipant={leftParticipant}
+                rightParticipant={rightParticipant}
+                rows={h2h.breakdownRows}
+              />
+            </>
           ) : (
-            <div className="divide-y divide-hairline">
-              {detail.participants.map((p) => {
-                const isFirst = p.rank === 1 && !p.isEliminated;
-                const statusTag = p.isEliminated
-                  ? 'Eliminated'
-                  : isPeriodRule
-                    ? `${p.completedPeriods ?? 0} cleared${(p.missedPeriods ?? 0) > 0 ? ` · ${p.missedPeriods} missed` : ''}`
-                    : `Lvl ${p.level} · @${p.username}`;
-                return (
-                  <div key={p.userId} className="px-6 py-4 flex items-center gap-4">
-                    <span
-                      className={`w-6 text-sm tabular-mono font-semibold text-right shrink-0 ${
-                        isFirst ? 'text-amber' : 'text-ink-muted'
-                      }`}
-                    >
-                      {p.rank}
-                    </span>
-                    <Avatar name={p.displayName} avatarUrl={p.avatarUrl} size={36} />
-                    <div className="flex-1 min-w-0 space-y-1.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-2 min-w-0">
-                          <span className="text-sm font-medium text-ink truncate">{p.displayName}</span>
-                          {p.isEliminated && (
-                            <span className="px-1.5 py-0.5 rounded-sm text-[11px] bg-subtle border border-hairline text-error">
-                              Out
-                            </span>
-                          )}
-                        </div>
-                        {p.xpAwarded > 0 && (
-                          <span className="gg-xp-chip shrink-0">+{p.xpAwarded} XP</span>
-                        )}
-                      </div>
-                      <HorizontalComparisonBar
-                        label={statusTag}
-                        valueText={formatMetricValue(p.currentValue, detail.metricType, detail.unitLabel)}
-                        fraction={p.currentValue / leaderMax}
-                        color={isFirst ? 'var(--accent-amber-arc)' : 'var(--accent-teal-arc)'}
-                      />
+            <section className="gg-panel p-6 space-y-5">
+              {detail.currentPeriod && (
+                <div className="p-3.5 rounded-md bg-subtle border border-hairline flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                  <div className="space-y-0.5">
+                    <div className="text-xs uppercase tracking-[0.06em] text-ink-muted">
+                      {detail.currentPeriod.label} of {detail.currentPeriod.totalPeriods}
+                    </div>
+                    <div className="text-sm font-medium text-ink tabular-mono">
+                      Quota: {formatMetricValue(detail.currentPeriod.effectiveTarget, detail.metricType, detail.unitLabel)}
                     </div>
                   </div>
-                );
-              })}
-            </div>
+                  <div className="text-xs tabular-mono text-ink-secondary">
+                    Logged today:{' '}
+                    <span className={detail.currentPeriod.myValue >= detail.currentPeriod.effectiveTarget ? 'text-teal font-semibold' : 'text-ink font-medium'}>
+                      {formatMetricValue(detail.currentPeriod.myValue, detail.metricType, detail.unitLabel)}
+                    </span>
+                  </div>
+                </div>
+              )}
+
+              <ProportionalRaceTrack
+                participants={detail.participants}
+                metricType={detail.metricType}
+                targetValue={detail.targetValue}
+                unitLabel={detail.unitLabel}
+                currentUserId={currentUserId}
+                elapsedPct={analytics?.timeProgress.elapsedPct}
+                dayLabel={analytics?.timeProgress.dayLabel}
+                maxMarkers={6}
+              />
+            </section>
           )}
-        </section>
+
+          {analytics && analytics.dailySeries.length > 0 && (
+            <CompetitionTrajectoryChart
+              series={analytics.dailySeries}
+              participants={detail.participants}
+              metricType={detail.metricType}
+              unitLabel={detail.unitLabel}
+              currentUserId={currentUserId}
+            />
+          )}
+
+          <section className="gg-panel overflow-hidden">
+            <div className="px-5 py-3 border-b border-hairline flex items-center justify-between text-xs text-ink-muted">
+              <span className="uppercase tracking-[0.06em] font-medium">
+                Standings ({detail.participants.length})
+              </span>
+              <span className="tabular-mono">
+                {detail.targetValue
+                  ? `Target ${formatMetricValue(detail.targetValue, detail.metricType, detail.unitLabel)}`
+                  : 'Open-ended'}
+              </span>
+            </div>
+
+            {detail.participants.length === 0 ? (
+              <div className="p-6 text-sm text-ink-secondary">
+                No participants joined yet.
+              </div>
+            ) : (
+              <div className="divide-y divide-hairline">
+                {detail.participants.map((p) => {
+                  const isFirst = p.rank === 1 && !p.isEliminated;
+                  const pStats = statsByUserId.get(p.userId);
+                  const statusTag = p.isEliminated
+                    ? 'Eliminated'
+                    : isPeriodRule
+                      ? `${p.completedPeriods ?? 0} cleared${(p.missedPeriods ?? 0) > 0 ? ` · ${p.missedPeriods} missed` : ''}`
+                      : pStats && pStats.todayValue > 0
+                        ? `Today +${formatMetricValue(pStats.todayValue, detail.metricType, detail.unitLabel)}`
+                        : `Lvl ${p.level} · @${p.username}`;
+                  const goalPct = pStats ? pStats.goalPct / 100 : p.currentValue / leaderMax;
+                  return (
+                    <div key={p.userId} className="px-5 py-3.5 flex items-center gap-3.5">
+                      <span
+                        className={`w-5 text-sm tabular-mono font-semibold text-right shrink-0 ${
+                          isFirst ? 'text-amber' : 'text-ink-muted'
+                        }`}
+                      >
+                        {p.rank}
+                      </span>
+                      <AvatarProgressRing
+                        name={p.displayName}
+                        avatarUrl={p.avatarUrl}
+                        progress={goalPct}
+                        size={42}
+                        strokeWidth={3}
+                        color={
+                          isFirst
+                            ? 'var(--accent-amber-arc)'
+                            : currentUserId && p.userId === currentUserId
+                              ? 'var(--accent-teal-arc)'
+                              : 'var(--accent-opponent)'
+                        }
+                      />
+                      <div className="flex-1 min-w-0 space-y-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className="text-sm font-medium text-ink truncate">
+                              {p.displayName}
+                              {currentUserId && p.userId === currentUserId && (
+                                <span className="ml-1.5 text-xs text-ink-muted font-normal">(You)</span>
+                              )}
+                            </span>
+                            {p.isEliminated && (
+                              <span className="px-1.5 py-0.5 rounded-sm text-[11px] bg-subtle border border-hairline text-error">
+                                Out
+                              </span>
+                            )}
+                          </div>
+                          {p.xpAwarded > 0 && (
+                            <span className="gg-xp-chip shrink-0">+{p.xpAwarded} XP</span>
+                          )}
+                        </div>
+                        <HorizontalComparisonBar
+                          label={statusTag}
+                          valueText={formatMetricValue(p.currentValue, detail.metricType, detail.unitLabel)}
+                          fraction={p.currentValue / leaderMax}
+                          color={isFirst ? 'var(--accent-amber-arc)' : 'var(--accent-teal-arc)'}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+
+          {analytics && analytics.recentFeed.length > 0 && (
+            <CompetitionActivityFeed items={analytics.recentFeed} unitLabel={detail.unitLabel} />
+          )}
+        </div>
 
         {/* Right 35%: Rules, Schedule Summary, Payout Breakdown & Actions */}
         <aside className="gg-panel p-5 space-y-5">

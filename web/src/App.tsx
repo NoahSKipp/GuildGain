@@ -203,7 +203,13 @@ const AppRoutes: React.FC = () => {
           />
           <Route
             path="competitions/:id"
-            element={<CompetitionDetailPage api={api} onGlobalRefresh={refreshAll} />}
+            element={
+              <CompetitionDetailPage
+                api={api}
+                onGlobalRefresh={refreshAll}
+                currentUserId={me?.user.id}
+              />
+            }
           />
           <Route
             path="guilds"

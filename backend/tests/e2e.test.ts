@@ -676,4 +676,70 @@ describe('GuildGain Backend E2E Integration', () => {
     expect(compRes.json().name).toBe('Null Optional Pushups');
     expect(compRes.json().targetValue).toBeGreaterThan(0);
   });
+
+  it('returns HEAD_TO_HEAD analytics for 2-player competitions and GROUP analytics for 4-player competitions', async () => {
+    const u1 = await mintToken('sub-h2h-1', 'h2h_one', 'H2H One');
+    const u2 = await mintToken('sub-h2h-2', 'h2h_two', 'H2H Two');
+    const u3 = await mintToken('sub-h2h-3', 'h2h_three', 'H2H Three');
+    const u4 = await mintToken('sub-h2h-4', 'h2h_four', 'H2H Four');
+    for (const tok of [u1, u2, u3, u4]) {
+      await app.inject({ method: 'GET', url: '/api/v1/me', headers: { authorization: `Bearer ${tok}` } });
+    }
+
+    const createH2H = await app.inject({
+      method: 'POST',
+      url: '/api/v1/competitions',
+      headers: { authorization: `Bearer ${u1}` },
+      payload: {
+        name: '1v1 Weekly Steps',
+        sportCategory: 'WALKING',
+        metricType: 'STEPS',
+        winCondition: 'FIRST_TO_GOAL',
+        targetValue: 50000,
+        durationHours: 168,
+      },
+    });
+    expect(createH2H.statusCode).toBe(201);
+    const compId = createH2H.json().id as string;
+
+    await app.inject({ method: 'POST', url: `/api/v1/competitions/${compId}/join`, headers: { authorization: `Bearer ${u2}` } });
+    await app.inject({
+      method: 'POST',
+      url: '/api/v1/activities/manual',
+      headers: { authorization: `Bearer ${u1}` },
+      payload: { competitionId: compId, metricType: 'STEPS', value: 8500 },
+    });
+    await app.inject({
+      method: 'POST',
+      url: '/api/v1/activities/manual',
+      headers: { authorization: `Bearer ${u2}` },
+      payload: { competitionId: compId, metricType: 'STEPS', value: 5000 },
+    });
+
+    const h2hDetail = await app.inject({
+      method: 'GET',
+      url: `/api/v1/competitions/${compId}`,
+      headers: { authorization: `Bearer ${u1}` },
+    });
+    expect(h2hDetail.statusCode).toBe(200);
+    const h2hBody = h2hDetail.json();
+    expect(h2hBody.analytics.mode).toBe('HEAD_TO_HEAD');
+    expect(h2hBody.analytics.headToHead.winOutlook.leftPct + h2hBody.analytics.headToHead.winOutlook.rightPct).toBe(100);
+    expect(h2hBody.analytics.headToHead.seriesRecord).toMatchObject({ leftWins: 1, rightWins: 0, ties: 0 });
+    expect(h2hBody.analytics.headToHead.breakdownRows.length).toBe(4);
+    expect(h2hBody.analytics.recentFeed.length).toBe(2);
+
+    // Add 2 more players to transition to GROUP mode
+    await app.inject({ method: 'POST', url: `/api/v1/competitions/${compId}/join`, headers: { authorization: `Bearer ${u3}` } });
+    await app.inject({ method: 'POST', url: `/api/v1/competitions/${compId}/join`, headers: { authorization: `Bearer ${u4}` } });
+
+    const groupDetail = await app.inject({
+      method: 'GET',
+      url: `/api/v1/competitions/${compId}`,
+      headers: { authorization: `Bearer ${u1}` },
+    });
+    expect(groupDetail.statusCode).toBe(200);
+    expect(groupDetail.json().analytics.mode).toBe('GROUP');
+    expect(groupDetail.json().analytics.headToHead).toBeNull();
+  });
 });

@@ -27,6 +27,10 @@ const config: Config = {
           arc: 'var(--accent-amber-arc)',
           soft: 'var(--accent-amber-soft)',
         },
+        opponent: {
+          DEFAULT: 'var(--accent-opponent)',
+          soft: 'var(--accent-opponent-soft)',
+        },
         error: {
           DEFAULT: 'var(--status-error)',
           soft: 'var(--status-error-soft)',

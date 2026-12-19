@@ -63,6 +63,8 @@ import com.guildgain.app.core.network.dto.CompetitionDetailDto
 import com.guildgain.app.core.network.dto.GuildLeaderboardEntryDto
 import com.guildgain.app.core.theme.AmberGold
 import com.guildgain.app.core.theme.GuildGainNumericStyles
+import com.guildgain.app.ui.components.HeadToHeadMatchupCard
+import com.guildgain.app.ui.components.ProportionalRaceTrack
 import com.guildgain.app.ui.components.EmptyStateCard
 import com.guildgain.app.ui.components.GuildAvatar
 import com.guildgain.app.ui.components.HairlineSectionCard
@@ -749,40 +751,15 @@ private fun FeaturedCompetitionAnchor(
                 }
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(18.dp),
-            ) {
-                ProgressRing(
-                    progress = progress,
-                    valueText = "${(progress * 100).toInt()}%",
-                    labelText = competition.myRank?.let { "Rank #$it" } ?: "Open",
-                    accentColor = if (isFirst) AmberGold else MaterialTheme.colorScheme.primary,
-                    size = 104.dp,
-                    strokeWidth = 9.dp,
-                )
-
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Text(
-                        text = formatMetricValue(competition.myCurrentValue, competition.metricType),
-                        style = GuildGainNumericStyles.MetricLarge,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Text(
-                        text = buildString {
-                            competition.targetValue?.let {
-                                append("of ${formatMetricValue(it, competition.metricType)} · ")
-                            }
-                            append("${competition.participantCount} players")
-                        },
-                        style = GuildGainNumericStyles.MetricSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            val h2h = if (detail?.analytics?.mode == "HEAD_TO_HEAD") detail.analytics.headToHead else null
+            if (detail != null && detail.analytics != null && h2h != null) {
+                HeadToHeadMatchupCard(
+                    competition = detail,
+                    analytics = detail.analytics,
+                    h2h = h2h,
+                    currentUserId = currentUserId,
+                    compact = true,
+                    actions = {
                         Button(
                             onClick = onLogLift,
                             shape = RoundedCornerShape(10.dp),
@@ -795,124 +772,143 @@ private fun FeaturedCompetitionAnchor(
                             shape = RoundedCornerShape(10.dp),
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                         ) {
-                            Text("Standings")
+                            Text("Full matchup")
+                        }
+                    },
+                )
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(18.dp),
+                ) {
+                    ProgressRing(
+                        progress = progress,
+                        valueText = "${(progress * 100).toInt()}%",
+                        labelText = competition.myRank?.let { "Rank #$it" } ?: "Open",
+                        accentColor = if (isFirst) AmberGold else MaterialTheme.colorScheme.primary,
+                        size = 104.dp,
+                        strokeWidth = 9.dp,
+                    )
+
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(
+                            text = formatMetricValue(competition.myCurrentValue, competition.metricType),
+                            style = GuildGainNumericStyles.MetricLarge,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = buildString {
+                                competition.targetValue?.let {
+                                    append("of ${formatMetricValue(it, competition.metricType)} · ")
+                                }
+                                append("${competition.participantCount} players")
+                            },
+                            style = GuildGainNumericStyles.MetricSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(
+                                onClick = onLogLift,
+                                shape = RoundedCornerShape(10.dp),
+                                elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp),
+                            ) {
+                                Text("Log")
+                            }
+                            OutlinedButton(
+                                onClick = onOpen,
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            ) {
+                                Text("Standings")
+                            }
                         }
                     }
                 }
-            }
 
-            // Actionable Standing Insights Strip
-            Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = MaterialTheme.colorScheme.background,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                // Actionable Standing Insights Strip
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.background,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        Text(
-                            text = "STANDING",
-                            style = GuildGainNumericStyles.Eyebrow,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Text(
-                            text = standing.gapLabel,
-                            style = GuildGainNumericStyles.MetricSmall,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                    }
-                    standing.paceLabel?.let { pace ->
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
                             Text(
-                                text = "PACE",
+                                text = "STANDING",
                                 style = GuildGainNumericStyles.Eyebrow,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                             Text(
-                                text = pace,
+                                text = standing.gapLabel,
                                 style = GuildGainNumericStyles.MetricSmall,
                                 color = MaterialTheme.colorScheme.onSurface,
                             )
                         }
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(
-                            text = "PAYOUT",
-                            style = GuildGainNumericStyles.Eyebrow,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Text(
-                            text = standing.payoutLabel,
-                            style = GuildGainNumericStyles.MetricSmall,
-                            color = if (standing.inPayoutZone && standing.projectedXp > 0) {
-                                AmberGold
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                        )
-                    }
-                }
-            }
-
-            // Live Head-to-Head Active Leaderboard
-            if (detail != null && detail.participants.isNotEmpty()) {
-                val sorted = detail.participants.sortedBy { it.rank }.take(4)
-                val maxVal = maxOf(
-                    detail.targetValue ?: 0.0,
-                    sorted.maxOfOrNull { it.currentValue } ?: 0.0,
-                    1.0,
-                )
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        text = "HEAD-TO-HEAD PACE",
-                        style = GuildGainNumericStyles.Eyebrow,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    sorted.forEach { p ->
-                        val isLeader = p.rank == 1
-                        val isMe = currentUserId != null && p.userId == currentUserId
+                        standing.paceLabel?.let { pace ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(
+                                    text = "PACE",
+                                    style = GuildGainNumericStyles.Eyebrow,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Text(
+                                    text = pace,
+                                    style = GuildGainNumericStyles.MetricSmall,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
+                        }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
                             Text(
-                                text = "${p.rank}",
-                                style = GuildGainNumericStyles.MetricSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (isLeader) AmberGold else MaterialTheme.colorScheme.onSurfaceVariant,
-                                textAlign = TextAlign.End,
-                                modifier = Modifier.width(16.dp),
+                                text = "PAYOUT",
+                                style = GuildGainNumericStyles.Eyebrow,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
-                            GuildAvatar(name = p.displayName, avatarUrl = p.avatarUrl, size = 28.dp)
-                            HorizontalComparisonBar(
-                                label = if (isMe) "${p.displayName} (You)" else p.displayName,
-                                valueText = formatMetricValue(p.currentValue, detail.metricType),
-                                fraction = (p.currentValue / maxVal).toFloat(),
-                                color = when {
-                                    isLeader -> AmberGold
-                                    isMe -> MaterialTheme.colorScheme.primary
-                                    else -> MaterialTheme.colorScheme.outline
+                            Text(
+                                text = standing.payoutLabel,
+                                style = GuildGainNumericStyles.MetricSmall,
+                                color = if (standing.inPayoutZone && standing.projectedXp > 0) {
+                                    AmberGold
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
                                 },
-                                modifier = Modifier.weight(1f),
                             )
                         }
                     }
+                }
+
+                // Live Proportional Finish-Line Race Track
+                if (detail != null && detail.participants.size >= 2) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    ProportionalRaceTrack(
+                        participants = detail.participants,
+                        metricType = detail.metricType,
+                        targetValue = detail.targetValue,
+                        unitLabel = detail.unitLabel,
+                        currentUserId = currentUserId,
+                        elapsedPct = detail.analytics?.timeProgress?.elapsedPct,
+                        dayLabel = detail.analytics?.timeProgress?.dayLabel,
+                        maxMarkers = 4,
+                    )
                 }
             }
         }

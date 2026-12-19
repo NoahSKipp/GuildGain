@@ -219,6 +219,92 @@ export interface CompetitionSummary {
   leaderValue: number;
 }
 
+export interface CompetitionTimeProgress {
+  elapsedPct: number;
+  elapsedDays: number;
+  totalDays: number;
+  daysRemaining: number;
+  dayLabel: string;
+}
+
+export interface ParticipantAnalytics {
+  userId: string;
+  todayValue: number;
+  dailyAvg: number;
+  peakDay: number;
+  activeDays: number;
+  goalPct: number;
+  shareOfLeaderPct: number;
+  gapToLeader: number;
+  paceProjectedTotal: number;
+  onTrackForGoal: boolean | null;
+}
+
+export interface DailySeriesPoint {
+  dateKey: string;
+  label: string;
+  dayNumber: number;
+  dailyTarget: number | null;
+  values: Record<string, number>;
+  cumulative: Record<string, number>;
+}
+
+export interface BreakdownRow {
+  key: string;
+  label: string;
+  category: 'TODAY' | 'TOTAL' | 'CONSISTENCY' | 'PEAK' | 'METRIC';
+  leftValue: number;
+  rightValue: number;
+  maxValue: number;
+  capValue: number | null;
+  metricType: string;
+  unitLabel: string | null;
+}
+
+export interface HeadToHeadAnalytics {
+  leftUserId: string;
+  rightUserId: string;
+  leftTodayValue: number;
+  rightTodayValue: number;
+  leftGoalPct: number;
+  rightGoalPct: number;
+  seriesRecord: {
+    leftWins: number;
+    rightWins: number;
+    ties: number;
+  };
+  winOutlook: {
+    leftPct: number;
+    rightPct: number;
+    label: string;
+  };
+  leadSummary: string;
+  breakdownRows: BreakdownRow[];
+}
+
+export interface CompetitionFeedItem {
+  id: string;
+  userId: string;
+  displayName: string;
+  username: string;
+  avatarUrl: string | null;
+  metricType: string;
+  value: number;
+  exerciseName: string | null;
+  source: string;
+  recordedAt: string;
+}
+
+export interface CompetitionAnalytics {
+  mode: 'SOLO' | 'HEAD_TO_HEAD' | 'GROUP';
+  viewerUserId: string;
+  timeProgress: CompetitionTimeProgress;
+  participants: ParticipantAnalytics[];
+  dailySeries: DailySeriesPoint[];
+  headToHead: HeadToHeadAnalytics | null;
+  recentFeed: CompetitionFeedItem[];
+}
+
 export interface CompetitionDetail {
   id: string;
   guildId: string | null;
@@ -259,6 +345,7 @@ export interface CompetitionDetail {
     xpAwarded: number;
     goalCompletedAt: string | null;
   }>;
+  analytics?: CompetitionAnalytics | null;
 }
 
 export interface PreviewXpResponse {

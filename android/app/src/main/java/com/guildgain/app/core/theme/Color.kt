@@ -40,6 +40,16 @@ val AmberGoldLight = Color(0xFFB45309)
 val AmberContainerDark = Color(0xFF2E2209)
 val AmberContainerLight = Color(0xFFFEF3C7)
 
+// Opponent & restrained matchup breakdown tokens (1:1 parity with theme.css)
+val OpponentSlateDark = Color(0xFF7C93C3)
+val OpponentSlateLight = Color(0xFF4F6696)
+val CategoryTodayDark = Color(0xFFE8985E)
+val CategoryTodayLight = Color(0xFFC26D2E)
+val CategoryConsistencyDark = Color(0xFF60A5FA)
+val CategoryConsistencyLight = Color(0xFF2563EB)
+val CategoryPeakDark = Color(0xFF4ADE80)
+val CategoryPeakLight = Color(0xFF15803D)
+
 // Status Error
 val StatusErrorDark = Color(0xFFF87171)
 val StatusErrorContainerDark = Color(0xFF2D1618)

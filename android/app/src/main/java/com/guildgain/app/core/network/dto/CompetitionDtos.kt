@@ -169,6 +169,105 @@ data class CompetitionParticipantDto(
 )
 
 @Serializable
+data class CompetitionTimeProgressDto(
+    val elapsedPct: Double = 0.0,
+    val elapsedDays: Int = 0,
+    val totalDays: Int = 1,
+    val daysRemaining: Int = 0,
+    val dayLabel: String = "DAY 1 OF 1",
+)
+
+@Serializable
+data class ParticipantAnalyticsDto(
+    val userId: String,
+    val todayValue: Double = 0.0,
+    val dailyAvg: Double = 0.0,
+    val peakDay: Double = 0.0,
+    val activeDays: Int = 0,
+    val goalPct: Double = 0.0,
+    val shareOfLeaderPct: Double = 0.0,
+    val gapToLeader: Double = 0.0,
+    val paceProjectedTotal: Double = 0.0,
+    val onTrackForGoal: Boolean? = null,
+)
+
+@Serializable
+data class DailySeriesPointDto(
+    val dateKey: String,
+    val label: String,
+    val dayNumber: Int = 1,
+    val dailyTarget: Double? = null,
+    val values: Map<String, Double> = emptyMap(),
+    val cumulative: Map<String, Double> = emptyMap(),
+)
+
+@Serializable
+data class SeriesRecordDto(
+    val leftWins: Int = 0,
+    val rightWins: Int = 0,
+    val ties: Int = 0,
+)
+
+@Serializable
+data class WinOutlookDto(
+    val leftPct: Int = 50,
+    val rightPct: Int = 50,
+    val label: String = "Projected win chance",
+)
+
+@Serializable
+data class BreakdownRowDto(
+    val key: String,
+    val label: String,
+    val category: String,
+    val leftValue: Double = 0.0,
+    val rightValue: Double = 0.0,
+    val maxValue: Double = 1.0,
+    val capValue: Double? = null,
+    val metricType: String,
+    val unitLabel: String? = null,
+)
+
+@Serializable
+data class HeadToHeadAnalyticsDto(
+    val leftUserId: String,
+    val rightUserId: String,
+    val leftTodayValue: Double = 0.0,
+    val rightTodayValue: Double = 0.0,
+    val leftGoalPct: Double = 0.0,
+    val rightGoalPct: Double = 0.0,
+    val seriesRecord: SeriesRecordDto = SeriesRecordDto(),
+    val winOutlook: WinOutlookDto = WinOutlookDto(),
+    val leadSummary: String = "",
+    val breakdownRows: List<BreakdownRowDto> = emptyList(),
+)
+
+@Serializable
+data class CompetitionFeedItemDto(
+    val id: String,
+    val userId: String,
+    val displayName: String,
+    val username: String,
+    val avatarUrl: String? = null,
+    val metricType: String,
+    val value: Double = 0.0,
+    val exerciseName: String? = null,
+    val source: String = "MANUAL",
+    val recordedAt: String,
+)
+
+@Serializable
+data class CompetitionAnalyticsDto(
+    val mode: String = "SOLO",
+    val viewerUserId: String = "",
+    val timeProgress: CompetitionTimeProgressDto = CompetitionTimeProgressDto(),
+    val participants: List<ParticipantAnalyticsDto> = emptyList(),
+    val dailySeries: List<DailySeriesPointDto> = emptyList(),
+    val headToHead: HeadToHeadAnalyticsDto? = null,
+    val recentFeed: List<CompetitionFeedItemDto> = emptyList(),
+)
+
+@Serializable
 data class CompetitionDetailDto(
     val id: String,
     val templateId: String? = null,
@@ -193,6 +292,7 @@ data class CompetitionDetailDto(
     val joined: Boolean = false,
     val payoutBreakdown: PayoutBreakdownDto,
     val participants: List<CompetitionParticipantDto> = emptyList(),
+    val analytics: CompetitionAnalyticsDto? = null,
 )
 
 @Serializable

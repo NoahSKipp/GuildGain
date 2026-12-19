@@ -18,6 +18,7 @@ import {
   previewCompetitionXp,
   type CompetitionSchedulerHooks,
 } from '../services/competition-service.js';
+import { computeCompetitionAnalytics } from '../services/competition-analytics.js';
 import {
   competitionRulesConfigSchema,
   parseRulesConfig,
@@ -442,6 +443,62 @@ export const competitionRoutes: FastifyPluginAsync<CompetitionRoutesOptions> = a
       rulesConfig,
     });
 
+    const participantDtos = sorted.map((p, index) => ({
+      userId: p.userId,
+      username: p.user.username,
+      displayName: p.user.displayName,
+      avatarUrl: p.user.avatarUrl,
+      level: p.user.level,
+      currentValue: p.currentValue,
+      completedPeriods: p.completedPeriods,
+      missedPeriods: p.missedPeriods,
+      isEliminated: p.isEliminated,
+      rank: p.finalRank ?? index + 1,
+      xpAwarded: p.xpAwarded,
+      goalCompletedAt: p.goalCompletedAt?.toISOString() ?? null,
+      joinedAt: p.joinedAt.toISOString(),
+    }));
+
+    const participantIds = participantDtos.map((p) => p.userId);
+    const analyticsLogs =
+      participantIds.length > 0
+        ? await opts.prisma.activityLog.findMany({
+            where: {
+              userId: { in: participantIds },
+              recordedAt: { gte: competition.startTime, lte: competition.endTime },
+              OR: [{ competitionId: null }, { competitionId: competition.id }],
+            },
+            select: {
+              id: true,
+              userId: true,
+              metricType: true,
+              value: true,
+              source: true,
+              metadata: true,
+              recordedAt: true,
+              competitionId: true,
+            },
+          })
+        : [];
+
+    const analytics = computeCompetitionAnalytics({
+      competition: {
+        id: competition.id,
+        metricType: competition.metricType,
+        winCondition: competition.winCondition,
+        targetValue: competition.targetValue,
+        unitLabel: competition.unitLabel ?? null,
+        startTime: competition.startTime,
+        endTime: competition.endTime,
+        status: competition.status,
+        rulesConfig: competition.rulesConfig,
+      },
+      participants: participantDtos,
+      logs: analyticsLogs,
+      viewerUserId: request.user.id,
+      currentPeriod,
+    });
+
     return {
       id: competition.id,
       templateId: competition.templateId,
@@ -471,21 +528,8 @@ export const competitionRoutes: FastifyPluginAsync<CompetitionRoutesOptions> = a
         secondPlaceXp,
         thirdPlaceXp: 0,
       },
-      participants: sorted.map((p, index) => ({
-        userId: p.userId,
-        username: p.user.username,
-        displayName: p.user.displayName,
-        avatarUrl: p.user.avatarUrl,
-        level: p.user.level,
-        currentValue: p.currentValue,
-        completedPeriods: p.completedPeriods,
-        missedPeriods: p.missedPeriods,
-        isEliminated: p.isEliminated,
-        rank: p.finalRank ?? index + 1,
-        xpAwarded: p.xpAwarded,
-        goalCompletedAt: p.goalCompletedAt?.toISOString() ?? null,
-        joinedAt: p.joinedAt.toISOString(),
-      })),
+      participants: participantDtos,
+      analytics,
     };
   });
 

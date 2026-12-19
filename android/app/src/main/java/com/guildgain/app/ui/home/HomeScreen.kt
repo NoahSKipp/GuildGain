@@ -293,12 +293,12 @@ fun HomeScreen(
                                 SculpturalGoalDial(
                                     progress = stepsPct,
                                     valueText = String.format(Locale.US, "%,d", dailyHealth.stepsToday),
-                                    labelText = "steps today",
+                                    labelText = "Steps",
                                     sublabelText = dailyHealth.stepsDeltaPct?.let {
                                         "${if (it >= 0) "+" else ""}$it% vs 7d avg"
-                                    } ?: "${(stepsPct * 100).toInt()}% of 10k",
-                                    size = 152.dp,
-                                    strokeWidth = 17.dp,
+                                    } ?: "of 10,000",
+                                    size = 158.dp,
+                                    strokeWidth = 20.dp,
                                     accentColor = MaterialTheme.colorScheme.primary,
                                 )
 
@@ -346,7 +346,7 @@ fun HomeScreen(
                                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
                                     modifier = Modifier.weight(1f),
                                 ) {
-                                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(20.dp))
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text("Log", maxLines = 1)
                                 }
@@ -371,7 +371,7 @@ fun HomeScreen(
                                             Icons.Rounded.Sync,
                                             contentDescription = null,
                                             tint = MaterialTheme.colorScheme.onSurface,
-                                            modifier = Modifier.size(16.dp),
+                                            modifier = Modifier.size(20.dp),
                                         )
                                         Spacer(modifier = Modifier.width(6.dp))
                                         Text(
@@ -397,7 +397,7 @@ fun HomeScreen(
                                             Icons.Rounded.Add,
                                             contentDescription = null,
                                             tint = MaterialTheme.colorScheme.onSurface,
-                                            modifier = Modifier.size(16.dp),
+                                            modifier = Modifier.size(20.dp),
                                         )
                                         Spacer(modifier = Modifier.width(4.dp))
                                         Text(

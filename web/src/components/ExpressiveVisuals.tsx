@@ -28,20 +28,28 @@ export function sportTone(sportCategory: string): CapsuleTone {
   }
 }
 
-export function SportIcon({ sport, className = 'w-5 h-5' }: { sport: string; className?: string }) {
+export function SportIcon({
+  sport,
+  className = 'w-7 h-7',
+  strokeWidth = 2.2,
+}: {
+  sport: string;
+  className?: string;
+  strokeWidth?: number;
+}) {
   switch (sport.toUpperCase()) {
     case 'RUNNING':
-      return <Activity className={className} />;
+      return <Activity className={className} strokeWidth={strokeWidth} />;
     case 'WALKING':
-      return <Footprints className={className} />;
+      return <Footprints className={className} strokeWidth={strokeWidth} />;
     case 'STRENGTH':
-      return <Dumbbell className={className} />;
+      return <Dumbbell className={className} strokeWidth={strokeWidth} />;
     case 'CYCLING':
-      return <Bike className={className} />;
+      return <Bike className={className} strokeWidth={strokeWidth} />;
     case 'SWIMMING':
-      return <Waves className={className} />;
+      return <Waves className={className} strokeWidth={strokeWidth} />;
     default:
-      return <Trophy className={className} />;
+      return <Trophy className={className} strokeWidth={strokeWidth} />;
   }
 }
 
@@ -60,12 +68,12 @@ export const SculpturalGoalDial: React.FC<SculpturalGoalDialProps> = ({
   valueText,
   labelText,
   sublabelText,
-  size = 168,
-  strokeWidth = 17,
+  size = 176,
+  strokeWidth = 20,
   accentColor = 'var(--accent-teal-arc)',
 }) => {
   const clamped = Math.max(0, Math.min(1, progress));
-  const r = (size - strokeWidth - 6) / 2;
+  const r = (size - strokeWidth - 8) / 2;
   const cx = size / 2;
   const cy = size / 2;
   const startDeg = 135;
@@ -110,21 +118,20 @@ export const SculpturalGoalDial: React.FC<SculpturalGoalDialProps> = ({
             strokeLinecap="round"
           />
         )}
-        <circle cx={tip.x} cy={tip.y} r={strokeWidth * 0.52} fill={accentColor} />
-        <circle cx={tip.x} cy={tip.y} r={strokeWidth * 0.24} fill="var(--bg-canvas)" />
+        <circle cx={tip.x} cy={tip.y} r={strokeWidth * 0.56} fill={accentColor} />
       </svg>
-      <div className="absolute inset-0 flex flex-col items-center justify-center px-5 text-center pointer-events-none">
-        <span className="text-2xl sm:text-3xl font-bold tabular-mono tracking-tight text-ink leading-none">
-          {valueText}
-        </span>
-        <span
-          className="text-[11px] font-semibold mt-1 leading-tight"
-          style={{ color: accentColor }}
-        >
+      <div className="absolute inset-0 flex flex-col items-center justify-center px-6 text-center pointer-events-none">
+        <span className="text-xs font-semibold text-ink-secondary leading-tight">
           {labelText}
         </span>
+        <span className="text-[30px] sm:text-[32px] font-extrabold tabular-mono tracking-tight text-ink leading-none mt-1">
+          {valueText}
+        </span>
         {sublabelText && (
-          <span className="text-[10px] text-ink-muted tabular-mono mt-0.5 leading-tight truncate max-w-full">
+          <span
+            className="text-[11px] font-bold tabular-mono mt-1 leading-tight truncate max-w-full"
+            style={{ color: accentColor }}
+          >
             {sublabelText}
           </span>
         )}
@@ -156,15 +163,15 @@ export const TonalMetricCapsule: React.FC<TonalMetricCapsuleProps> = ({
     <Wrapper
       type={onClick ? 'button' : undefined}
       onClick={onClick}
-      className={`w-full rounded-[20px] px-3.5 py-2.5 flex items-center gap-3 text-left transition-opacity duration-150 ${
+      className={`w-full rounded-[22px] px-2.5 py-2 flex items-center gap-3 text-left transition-opacity duration-150 ${
         onClick ? 'hover:opacity-90 cursor-pointer' : ''
       }`}
       style={{ backgroundColor: palette.bg }}
     >
       <div
-        className="w-8 h-8 rounded-full flex items-center justify-center shrink-0"
+        className="w-11 h-12 rounded-[15px] flex items-center justify-center shrink-0"
         style={{
-          backgroundColor: `color-mix(in srgb, ${palette.ink} 16%, transparent)`,
+          backgroundColor: `color-mix(in srgb, ${palette.ink} 14%, rgba(0, 0, 0, 0.16))`,
           color: palette.ink,
         }}
       >
@@ -173,11 +180,11 @@ export const TonalMetricCapsule: React.FC<TonalMetricCapsuleProps> = ({
       <div className="min-w-0 flex-1">
         <div
           className="text-[11px] font-medium leading-tight"
-          style={{ color: `color-mix(in srgb, ${palette.ink} 86%, transparent)` }}
+          style={{ color: `color-mix(in srgb, ${palette.ink} 90%, transparent)` }}
         >
           {label}
         </div>
-        <div className="text-sm font-bold tabular-mono text-ink leading-snug truncate">
+        <div className="text-base font-bold tabular-mono text-ink leading-snug truncate">
           {value}
         </div>
         {subtext && (
@@ -197,25 +204,37 @@ export const OrganicWaveDivider: React.FC<{
   bottomColor = 'var(--bg-canvas)',
   label,
 }) => (
-  <div className="relative w-full h-9 overflow-hidden" style={{ backgroundColor: bottomColor }}>
-    <svg
-      viewBox="0 0 1200 44"
-      preserveAspectRatio="none"
-      className="w-full h-full block"
-      aria-hidden="true"
+  <div className="w-full" style={{ backgroundColor: topColor }}>
+    <div
+      className="w-full rounded-t-[28px] px-5 py-3.5 flex items-center gap-3"
+      style={{ backgroundColor: bottomColor }}
     >
-      <path
-        d="M0,0 L1200,0 L1200,20 C1050,38 920,6 760,22 C600,38 440,6 280,22 C140,36 60,12 0,20 Z"
-        fill={topColor}
-      />
-    </svg>
-    {label && (
-      <div className="absolute inset-x-0 bottom-0 flex justify-center">
-        <span className="px-3 py-1 rounded-full bg-surface text-[10px] font-semibold uppercase tracking-[0.1em] text-ink-muted tabular-mono">
+      <svg viewBox="0 0 180 12" className="flex-1 h-2.5 text-ink-muted/50" preserveAspectRatio="none" aria-hidden="true">
+        <path
+          d="M0,6 Q11,1 22,6 T45,6 T68,6 T90,6 T113,6 T135,6 T158,6 T180,6"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.8"
+          strokeLinecap="round"
+        />
+      </svg>
+      {label && (
+        <span className="text-[10px] font-semibold uppercase tracking-[0.1em] text-ink-muted tabular-mono whitespace-nowrap">
           {label}
         </span>
-      </div>
-    )}
+      )}
+      {label && (
+        <svg viewBox="0 0 180 12" className="flex-1 h-2.5 text-ink-muted/50" preserveAspectRatio="none" aria-hidden="true">
+          <path
+            d="M0,6 Q11,1 22,6 T45,6 T68,6 T90,6 T113,6 T135,6 T158,6 T180,6"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+          />
+        </svg>
+      )}
+    </div>
   </div>
 );
 
@@ -323,13 +342,13 @@ export const SportPosterCard: React.FC<{
 
       <div className="space-y-3 relative z-10">
         <div
-          className="w-10 h-10 rounded-full flex items-center justify-center"
+          className="w-[52px] h-[52px] rounded-[16px] flex items-center justify-center"
           style={{
-            backgroundColor: `color-mix(in srgb, ${palette.ink} 16%, transparent)`,
+            backgroundColor: `color-mix(in srgb, ${palette.ink} 14%, rgba(0, 0, 0, 0.16))`,
             color: palette.ink,
           }}
         >
-          <SportIcon sport={template.sportCategory} />
+          <SportIcon sport={template.sportCategory} className="w-7 h-7" strokeWidth={2.2} />
         </div>
         <div className="space-y-1">
           <h2 className="text-base font-bold text-ink leading-snug">{template.name}</h2>

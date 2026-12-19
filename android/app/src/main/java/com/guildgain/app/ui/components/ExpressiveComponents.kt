@@ -135,10 +135,10 @@ fun SculpturalGoalDial(
     labelText: String,
     sublabelText: String? = null,
     modifier: Modifier = Modifier,
-    size: Dp = 156.dp,
-    strokeWidth: Dp = 16.dp,
+    size: Dp = 160.dp,
+    strokeWidth: Dp = 20.dp,
     accentColor: Color = MaterialTheme.colorScheme.primary,
-    trackColor: Color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f),
+    trackColor: Color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.11f),
 ) {
     val clamped = progress.coerceIn(0f, 1f)
     val animated by animateFloatAsState(
@@ -146,7 +146,6 @@ fun SculpturalGoalDial(
         animationSpec = tween(durationMillis = 550, easing = FastOutSlowInEasing),
         label = "goal_dial",
     )
-    val beadCoreColor = MaterialTheme.colorScheme.background
 
     Box(
         modifier = modifier.size(size),
@@ -154,7 +153,7 @@ fun SculpturalGoalDial(
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             val strokePx = strokeWidth.toPx()
-            val inset = strokePx / 2f + 2.dp.toPx()
+            val inset = strokePx / 2f + 3.dp.toPx()
             val arcSize = Size(this.size.width - inset * 2f, this.size.height - inset * 2f)
             val topLeft = Offset(inset, inset)
             val startAngle = 135f
@@ -183,7 +182,7 @@ fun SculpturalGoalDial(
                 )
             }
 
-            // Orbital bead marker at the active tip
+            // Bold solid orbital disc marker at the active tip (Fitbit-inspired)
             val radius = arcSize.width / 2f
             val tipAngleRad = ((startAngle + sweep) * PI / 180.0)
             val center = Offset(this.size.width / 2f, this.size.height / 2f)
@@ -193,42 +192,40 @@ fun SculpturalGoalDial(
             )
             drawCircle(
                 color = accentColor,
-                radius = strokePx * 0.52f,
-                center = tip,
-            )
-            drawCircle(
-                color = beadCoreColor,
-                radius = strokePx * 0.24f,
+                radius = strokePx * 0.56f,
                 center = tip,
             )
         }
 
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(1.dp),
-            modifier = Modifier.padding(horizontal = 22.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+            modifier = Modifier.padding(horizontal = 24.dp),
         ) {
             Text(
-                text = valueText,
-                style = GuildGainNumericStyles.MetricLarge.copy(
-                    fontSize = 26.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = (-0.8).sp,
-                ),
-                color = MaterialTheme.colorScheme.onSurface,
+                text = labelText,
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
             )
             Text(
-                text = labelText,
-                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                color = accentColor,
+                text = valueText,
+                style = GuildGainNumericStyles.MetricLarge.copy(
+                    fontSize = 30.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = (-1).sp,
+                ),
+                color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
             )
             if (!sublabelText.isNullOrBlank()) {
                 Text(
                     text = sublabelText,
-                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 10.sp),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                    ),
+                    color = accentColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -251,12 +248,14 @@ fun TonalMetricCapsule(
     onClick: (() -> Unit)? = null,
 ) {
     val palette = capsulePalette(tone)
+    val dark = isAppDarkTheme()
+    val recessedBg = if (dark) Color.Black.copy(alpha = 0.24f) else palette.ink.copy(alpha = 0.14f)
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
+            .clip(RoundedCornerShape(22.dp))
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(22.dp),
         color = palette.container,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
@@ -264,38 +263,39 @@ fun TonalMetricCapsule(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .padding(horizontal = 10.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Box(
                 modifier = Modifier
-                    .size(32.dp)
-                    .clip(CircleShape)
-                    .background(palette.medallion),
+                    .width(42.dp)
+                    .height(48.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(recessedBg),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
                     tint = palette.ink,
-                    modifier = Modifier.size(17.dp),
+                    modifier = Modifier.size(24.dp),
                 )
             }
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(0.dp),
+                verticalArrangement = Arrangement.spacedBy(1.dp),
             ) {
                 Text(
                     text = label,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = palette.ink.copy(alpha = 0.85f),
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                    color = palette.ink.copy(alpha = 0.9f),
                     maxLines = 1,
                 )
                 Text(
                     text = value,
                     style = GuildGainNumericStyles.MetricSmall.copy(
-                        fontSize = 14.sp,
+                        fontSize = 16.sp,
                         fontWeight = FontWeight.Bold,
                     ),
                     color = MaterialTheme.colorScheme.onSurface,
@@ -317,7 +317,7 @@ fun TonalMetricCapsule(
 }
 
 /**
- * Smooth organic sine-wave seam transitioning from the Pine Canopy down into the deep obsidian canvas.
+ * Fitbit-style rounded-top obsidian sheet transition with crisp horizontal wavy strokes flanking the centered label.
  */
 @Composable
 fun OrganicWaveDivider(
@@ -326,47 +326,80 @@ fun OrganicWaveDivider(
     modifier: Modifier = Modifier,
     label: String? = null,
 ) {
+    val waveColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(if (label != null) 34.dp else 24.dp)
-            .background(bottomColor),
-        contentAlignment = Alignment.BottomCenter,
+            .background(topColor),
     ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val w = size.width
-            val h = size.height
-            val midY = h * 0.42f
-            val amp = 7.dp.toPx()
-            val path = Path().apply {
-                moveTo(0f, 0f)
-                lineTo(w, 0f)
-                lineTo(w, midY)
-                val steps = 48
-                for (i in steps downTo 0) {
-                    val t = i.toFloat() / steps.toFloat()
-                    val x = t * w
-                    val y = midY + sin(t * 2f * PI.toFloat() * 1.4f) * amp
-                    lineTo(x, y)
-                }
-                close()
-            }
-            drawPath(path = path, color = topColor)
-        }
-        if (!label.isNullOrBlank()) {
-            Surface(
-                shape = RoundedCornerShape(999.dp),
-                color = MaterialTheme.colorScheme.surfaceContainer,
-                tonalElevation = 0.dp,
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+            color = bottomColor,
+            tonalElevation = 0.dp,
+            shadowElevation = 0.dp,
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Text(
-                    text = label.uppercase(),
-                    style = GuildGainNumericStyles.Eyebrow.copy(fontSize = 10.sp, letterSpacing = 1.sp),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                WavyRuleSegment(
+                    color = waveColor,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(10.dp),
                 )
+                if (!label.isNullOrBlank()) {
+                    Text(
+                        text = label.uppercase(),
+                        style = GuildGainNumericStyles.Eyebrow.copy(
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            letterSpacing = 1.sp,
+                        ),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                    )
+                    WavyRuleSegment(
+                        color = waveColor,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(10.dp),
+                    )
+                }
             }
         }
+    }
+}
+
+@Composable
+private fun WavyRuleSegment(
+    color: Color,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val midY = h / 2f
+        val amp = h * 0.28f
+        val wavelength = 22.dp.toPx()
+        val path = Path().apply {
+            moveTo(0f, midY)
+            val steps = 48
+            for (i in 1..steps) {
+                val x = (i.toFloat() / steps) * w
+                val y = midY + sin((x / wavelength) * 2f * PI.toFloat()) * amp
+                lineTo(x, y)
+            }
+        }
+        drawPath(
+            path = path,
+            color = color,
+            style = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round),
+        )
     }
 }
 
@@ -532,18 +565,20 @@ fun SportPosterCard(
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                val dark = isAppDarkTheme()
+                val medallionBg = if (dark) Color.Black.copy(alpha = 0.24f) else palette.ink.copy(alpha = 0.14f)
                 Box(
                     modifier = Modifier
-                        .size(38.dp)
-                        .clip(CircleShape)
-                        .background(palette.medallion),
+                        .size(52.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(medallionBg),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         imageVector = sportIcon(template.sportCategory),
                         contentDescription = null,
                         tint = palette.ink,
-                        modifier = Modifier.size(20.dp),
+                        modifier = Modifier.size(28.dp),
                     )
                 }
 

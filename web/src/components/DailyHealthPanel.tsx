@@ -38,34 +38,34 @@ export const DailyHealthCockpit: React.FC<DailyHealthPanelProps> = ({ summary })
         <SculpturalGoalDial
           progress={stepsPct}
           valueText={summary.stepsToday.toLocaleString('en-US')}
-          labelText="steps today"
+          labelText="Steps"
           sublabelText={
             summary.stepsDeltaPct !== null
               ? `${summary.stepsDeltaPct >= 0 ? '+' : ''}${summary.stepsDeltaPct}% vs 7d avg`
-              : `${Math.round(stepsPct * 100)}% of 10k`
+              : 'of 10,000'
           }
-          size={168}
-          strokeWidth={17}
+          size={176}
+          strokeWidth={20}
           accentColor="var(--accent-teal-arc)"
         />
 
         <div className="grid grid-cols-1 gap-2.5 flex-1 w-full">
           <TonalMetricCapsule
-            icon={<Activity size={16} />}
+            icon={<Activity size={24} strokeWidth={2.2} />}
             label="Distance"
             value={`${summary.distanceKmToday.toFixed(1)} km`}
             subtext={`${summary.distanceKm7dTotal.toFixed(1)} km (7d)`}
             tone="emerald"
           />
           <TonalMetricCapsule
-            icon={<Timer size={16} />}
+            icon={<Timer size={24} strokeWidth={2.2} />}
             label="Active time"
             value={`${summary.activeMinutesToday} min`}
             subtext={`Avg ${summary.activeMinutes7dAvg}m/d`}
             tone="cobalt"
           />
           <TonalMetricCapsule
-            icon={<Dumbbell size={16} />}
+            icon={<Dumbbell size={24} strokeWidth={2.2} />}
             label="Strength"
             value={`${summary.volumeKgToday.toLocaleString('en-US')} kg`}
             subtext={`${summary.volumeKg7dTotal.toLocaleString('en-US')} kg (7d)`}

@@ -70,11 +70,26 @@ export const activityRoutes: FastifyPluginAsync<ActivityRoutesOptions> = async (
             externalRecordId: item.externalRecordId,
           },
         },
-        select: { id: true },
+        select: { id: true, value: true },
       });
 
       if (existing) {
-        skippedDuplicates++;
+        // Hourly aggregate buckets grow as more records arrive within the hour: update in place.
+        if (item.externalRecordId.startsWith('hc:agg:') && existing.value !== item.value) {
+          await opts.prisma.activityLog.update({
+            where: { id: existing.id },
+            data: {
+              value: item.value,
+              recordedAt,
+              metadata: (item.metadata ?? undefined) as Prisma.InputJsonValue | undefined,
+            },
+          });
+          touchedMetrics.add(item.metricType);
+          if (!latestTimestamp || recordedAt > latestTimestamp) latestTimestamp = recordedAt;
+          inserted++;
+        } else {
+          skippedDuplicates++;
+        }
         continue;
       }
 

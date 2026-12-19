@@ -60,6 +60,41 @@ object HealthConnectMapper {
         )
     }
 
+    private val AGGREGATED_METRICS = setOf("STEPS", "DISTANCE_KM", "CALORIES_KCAL")
+
+    /**
+     * Wearables write dozens of tiny interval records (often ~1 kcal each). Rather than one log per
+     * record, sum steps / distance / calories into one log per metric, record type and clock hour.
+     * The id is deterministic, so re-syncing an hour simply updates that hour's total on the server.
+     */
+    fun aggregateHourly(items: List<ActivitySyncItemDto>): List<ActivitySyncItemDto> {
+        val passthrough = mutableListOf<ActivitySyncItemDto>()
+        val buckets = linkedMapOf<Triple<String, String, Long>, MutableList<ActivitySyncItemDto>>()
+        for (item in items) {
+            if (item.metricType !in AGGREGATED_METRICS) {
+                passthrough.add(item)
+                continue
+            }
+            val hour = Instant.parse(item.recordedAt).truncatedTo(java.time.temporal.ChronoUnit.HOURS).epochSecond / 3600
+            val recordType = item.metadata?.get("recordType") ?: "record"
+            buckets.getOrPut(Triple(item.metricType, recordType, hour)) { mutableListOf() }.add(item)
+        }
+        val aggregated = buckets.map { (key, group) ->
+            val (metric, recordType, hour) = key
+            val total = group.sumOf { it.value }
+            val rounded = if (metric == "STEPS") total.roundToInt().toDouble() else (total * 1000.0).roundToInt() / 1000.0
+            val latest = group.maxOf { Instant.parse(it.recordedAt) }
+            ActivitySyncItemDto(
+                externalRecordId = "hc:agg:$metric:$recordType:$hour",
+                metricType = metric,
+                value = rounded,
+                recordedAt = latest.toString(),
+                metadata = mapOf("recordType" to recordType, "aggregated" to "hourly", "records" to group.size.toString()),
+            )
+        }.filter { it.value > 0.0 }
+        return passthrough + aggregated
+    }
+
     /**
      * Maps a Health Connect ExerciseSessionRecord into both ACTIVE_MINUTES and WORKOUT_COUNT
      * using distinct deterministic externalRecordIds so repeated syncs never double-count.

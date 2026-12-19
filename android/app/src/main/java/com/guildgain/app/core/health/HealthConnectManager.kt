@@ -59,7 +59,9 @@ class HealthConnectManager @Inject constructor(
 
     suspend fun readRecordsSince(since: Instant, until: Instant = Instant.now()): List<ActivitySyncItemDto> {
         val client = getClientOrNull() ?: return emptyList()
-        val timeFilter = TimeRangeFilter.between(since, until)
+        // Align to the start of the hour so hourly buckets are always summed from complete data.
+        val alignedSince = since.truncatedTo(java.time.temporal.ChronoUnit.HOURS)
+        val timeFilter = TimeRangeFilter.between(alignedSince, until)
         val output = mutableListOf<ActivitySyncItemDto>()
 
         runCatching {
@@ -130,6 +132,6 @@ class HealthConnectManager @Inject constructor(
             }
         }
 
-        return output
+        return HealthConnectMapper.aggregateHourly(output)
     }
 }

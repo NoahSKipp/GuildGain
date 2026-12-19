@@ -9,6 +9,10 @@ import com.guildgain.app.core.auth.ServerConfig
 import com.guildgain.app.core.auth.TokenStorage
 import com.guildgain.app.core.auth.normalizeServerBaseUrl
 import com.guildgain.app.core.network.toUserErrorMessage
+import com.guildgain.app.core.prefs.AppSettingsStore
+import com.guildgain.app.core.update.AppUpdateManager
+import com.guildgain.app.core.update.AppUpdateState
+import com.guildgain.app.core.update.ReleaseUpdateInfo
 import com.guildgain.app.data.repository.GuildGainRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -23,9 +27,34 @@ class AuthViewModel @Inject constructor(
     private val authManager: AuthManager,
     private val repository: GuildGainRepository,
     private val tokenStorage: TokenStorage,
+    private val appSettingsStore: AppSettingsStore,
+    private val appUpdateManager: AppUpdateManager,
 ) : ViewModel() {
 
     val sessionState: StateFlow<AuthSessionState> = authManager.sessionState
+    val updateState: StateFlow<AppUpdateState> = appUpdateManager.state
+    val updatePromptVisible: StateFlow<Boolean> = appUpdateManager.promptVisible
+
+    fun maybeAutoCheckForUpdates() {
+        if (!appSettingsStore.settings.value.autoCheckUpdates) return
+        viewModelScope.launch {
+            appUpdateManager.checkForUpdates(manual = false)
+        }
+    }
+
+    fun downloadUpdate(info: ReleaseUpdateInfo) {
+        viewModelScope.launch {
+            appUpdateManager.downloadUpdate(info)
+        }
+    }
+
+    fun installReadyApk() {
+        appUpdateManager.installReadyApk()
+    }
+
+    fun dismissUpdatePrompt() {
+        appUpdateManager.dismissPrompt()
+    }
 
     private val _serverConfig = MutableStateFlow(tokenStorage.getServerConfig())
     val serverConfig: StateFlow<ServerConfig> = _serverConfig.asStateFlow()

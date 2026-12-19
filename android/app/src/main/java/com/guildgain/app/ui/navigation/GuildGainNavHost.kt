@@ -38,6 +38,7 @@ import com.guildgain.app.ui.competitions.CompetitionDetailScreen
 import com.guildgain.app.ui.competitions.CompetitionsScreen
 import com.guildgain.app.ui.competitions.CompetitionsViewModel
 import com.guildgain.app.ui.competitions.CreateCompetitionScreen
+import com.guildgain.app.ui.components.AppUpdateDialog
 import com.guildgain.app.ui.guilds.GuildDetailScreen
 import com.guildgain.app.ui.guilds.GuildsScreen
 import com.guildgain.app.ui.guilds.GuildsViewModel
@@ -63,6 +64,21 @@ fun GuildGainNavHost(
     val authViewModel: AuthViewModel = hiltViewModel()
     val session by authViewModel.sessionState.collectAsState()
     val onboardingCompleted by authViewModel.onboardingCompleted.collectAsState()
+    val updateState by authViewModel.updateState.collectAsState()
+    val updatePromptVisible by authViewModel.updatePromptVisible.collectAsState()
+
+    LaunchedEffect(Unit) {
+        authViewModel.maybeAutoCheckForUpdates()
+    }
+
+    if (updatePromptVisible) {
+        AppUpdateDialog(
+            state = updateState,
+            onDownload = { authViewModel.downloadUpdate(it) },
+            onInstall = { authViewModel.installReadyApk() },
+            onDismiss = { authViewModel.dismissUpdatePrompt() },
+        )
+    }
 
     if (session is AuthSessionState.Unauthenticated) {
         LoginScreen(viewModel = authViewModel)

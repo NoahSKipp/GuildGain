@@ -21,12 +21,31 @@ fun prop(key: String, default: String): String =
         ?: System.getenv(key)?.takeIf { it.isNotBlank() }
         ?: default
 
+fun runGit(vararg args: String): String? = runCatching {
+    val process = ProcessBuilder(listOf("git", *args))
+        .directory(rootProject.projectDir)
+        .redirectErrorStream(true)
+        .start()
+    val output = process.inputStream.bufferedReader().readText().trim()
+    if (process.waitFor() == 0 && output.isNotBlank()) output else null
+}.getOrNull()
+
 val apiBaseUrl = prop("API_BASE_URL", "https://guildgain.yourdomain.com/")
 val authentikIssuerUrl = prop("AUTHENTIK_ISSUER_URL", "https://auth.yourdomain.com/application/o/guildgain/")
 val authentikClientId = prop("AUTHENTIK_CLIENT_ID", "guildgain-android")
 val authentikRedirectUri = prop("AUTHENTIK_REDIRECT_URI", "com.guildgain.auth://callback")
 val deepLinkHost = prop("DEEP_LINK_HOST", "guildgain.yourdomain.com")
 val redirectScheme = authentikRedirectUri.substringBefore("://").ifBlank { "com.guildgain.auth" }
+val appVersionName = prop("APP_VERSION_NAME", "1.0.0").removePrefix("v").ifBlank { "1.0.0" }
+val appVersionCode = prop("APP_VERSION_CODE", "").toIntOrNull()
+    ?: runGit("rev-list", "--count", "HEAD")?.toIntOrNull()
+    ?: 1
+val gitCommitSha = prop("GIT_COMMIT_SHA", "").ifBlank {
+    System.getenv("GITHUB_SHA")?.take(7)?.takeIf { it.isNotBlank() }
+        ?: runGit("rev-parse", "--short", "HEAD")
+        ?: "dev"
+}
+val buildTimeEpochSec = System.currentTimeMillis() / 1000L
 
 android {
     namespace = "com.guildgain.app"
@@ -36,8 +55,8 @@ android {
         applicationId = "com.guildgain.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = appVersionCode
+        versionName = appVersionName
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -46,6 +65,9 @@ android {
         buildConfigField("String", "AUTHENTIK_CLIENT_ID", "\"$authentikClientId\"")
         buildConfigField("String", "AUTHENTIK_REDIRECT_URI", "\"$authentikRedirectUri\"")
         buildConfigField("String", "DEEP_LINK_HOST", "\"$deepLinkHost\"")
+        buildConfigField("String", "GIT_SHA", "\"$gitCommitSha\"")
+        buildConfigField("long", "BUILD_TIME_EPOCH", "${buildTimeEpochSec}L")
+        buildConfigField("String", "GITHUB_REPO", "\"NoahSKipp/GuildGain\"")
 
         manifestPlaceholders["appAuthRedirectScheme"] = redirectScheme
         manifestPlaceholders["deepLinkHost"] = deepLinkHost

@@ -17,6 +17,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Set up JDK 21
         uses: actions/setup-java@v4
@@ -38,7 +40,16 @@ jobs:
 
       - name: Run unit tests and assemble APK
         working-directory: android
-        run: ./gradlew assembleDebug testDebugUnitTest --no-daemon
+        env:
+          APP_VERSION_NAME: ${{ inputs.tag }}
+          GIT_COMMIT_SHA: ${{ github.sha }}
+        run: |
+          VERSION_CLEAN="${APP_VERSION_NAME#v}"
+          BUILD_CODE=$(git rev-list --count HEAD)
+          SHORT_SHA="${GIT_COMMIT_SHA:0:7}"
+          echo "Building version=${VERSION_CLEAN} build=${BUILD_CODE} commit=${SHORT_SHA}"
+          APP_VERSION_NAME="$VERSION_CLEAN" APP_VERSION_CODE="$BUILD_CODE" GIT_COMMIT_SHA="$SHORT_SHA" \
+            ./gradlew assembleDebug testDebugUnitTest --no-daemon
 
       - name: Prepare APK asset and release notes
         run: |
@@ -46,25 +57,23 @@ jobs:
           cp android/app/build/outputs/apk/debug/app-debug.apk "$APK_NAME"
           APK_BYTES=$(stat -c%s "$APK_NAME")
           APK_SHA256=$(sha256sum "$APK_NAME" | awk '{print $1}')
+          BUILD_CODE=$(git rev-list --count HEAD)
+          SHORT_SHA="${GITHUB_SHA:0:7}"
           cat <<EOF > release_notes.md
           ## GuildGain ${{ inputs.tag }} — Self-Hosted Companion APK
 
           Download **\`${APK_NAME}\`** below to install GuildGain on Android 8.0+ (API 26+) without compiling from source.
 
-          ### Checksum
+          ### Release Metadata
+          - **Build:** \`${BUILD_CODE}\`
+          - **Commit:** \`${SHORT_SHA}\`
           - **File:** \`${APK_NAME}\` (${APK_BYTES} bytes)
           - **SHA-256:** \`${APK_SHA256}\`
 
           ### Install & Connect to Your Homelab
           1. Download and open **\`${APK_NAME}\`** (allow *Install unknown apps* if prompted).
-          2. On the Sign-In screen, tap **Edit Server** inside **Server & Authentik (PKCE)**.
-          3. Enter your self-hosted endpoints and tap **Save Server**:
-             - **API Server URL:** e.g. \`https://guildgain.yourdomain.com/\` (or \`http://192.168.1.50:8080/\`)
-             - **Authentik Issuer URL:** e.g. \`https://auth.yourdomain.com/application/o/guildgain/\` (include trailing slash)
-             - **Authentik Client ID:** e.g. \`guildgain-android\`
-          4. Make sure your Authentik Public OAuth2/OpenID provider allows the redirect URI:
-             - \`com.guildgain.auth://callback\`
-          5. Tap **Sign in with Authentik** and connect Google Health Connect when prompted.
+          2. On the Sign-In screen, enter your GuildGain web server URL — authentication endpoints are discovered automatically.
+          3. Future updates can be installed directly from **Profile → Settings → App updates**.
 
           > **Note:** Built with GitHub Actions from \`main\` and signed with the standard Android debug key (APK Signature Scheme v2) for sideloading on personal/homelab devices.
           EOF
@@ -76,6 +85,7 @@ jobs:
           APK_NAME="GuildGain-${{ inputs.tag }}.apk"
           if gh release view "${{ inputs.tag }}" >/dev/null 2>&1; then
             gh release upload "${{ inputs.tag }}" "$APK_NAME" --clobber
+            gh release edit "${{ inputs.tag }}" --notes-file release_notes.md
           else
             gh release create "${{ inputs.tag }}" "$APK_NAME" \
               --target main \

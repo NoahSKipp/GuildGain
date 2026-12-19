@@ -259,6 +259,18 @@ class TokenStorage @Inject constructor(
         prefs.edit().putBoolean(KEY_AUTO_SYNC_ON_OPEN, enabled).apply()
     }
 
+    fun isAutoCheckUpdatesEnabled(): Boolean = prefs.getBoolean(KEY_AUTO_CHECK_UPDATES, true)
+
+    fun setAutoCheckUpdatesEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_AUTO_CHECK_UPDATES, enabled).apply()
+    }
+
+    fun getDismissedUpdateKey(): String? = prefs.getString(KEY_DISMISSED_UPDATE_KEY, null)
+
+    fun setDismissedUpdateKey(key: String?) {
+        prefs.edit().putString(KEY_DISMISSED_UPDATE_KEY, key).apply()
+    }
+
     fun hasCompletedOnboarding(): Boolean =
         prefs.getBoolean(KEY_ONBOARDING_COMPLETED, false)
 
@@ -283,6 +295,8 @@ class TokenStorage @Inject constructor(
         const val KEY_BG_SYNC_ENABLED = "pref_bg_sync_enabled"
         const val KEY_BG_SYNC_INTERVAL_HOURS = "pref_bg_sync_interval_hours"
         const val KEY_AUTO_SYNC_ON_OPEN = "pref_auto_sync_on_open"
+        const val KEY_AUTO_CHECK_UPDATES = "pref_auto_check_updates"
+        const val KEY_DISMISSED_UPDATE_KEY = "dismissed_update_key"
         const val KEY_ONBOARDING_COMPLETED = "onboarding_completed"
         const val KEY_API_BASE_URL = "server_api_base_url"
         const val KEY_SERVER_NAME = "server_display_name"

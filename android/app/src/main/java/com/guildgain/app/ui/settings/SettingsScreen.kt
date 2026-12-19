@@ -24,6 +24,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -56,6 +57,7 @@ import com.guildgain.app.core.prefs.UnitSystem
 import com.guildgain.app.core.prefs.WeekStartDay
 import com.guildgain.app.core.theme.EmeraldPrimary
 import com.guildgain.app.core.theme.GuildGainNumericStyles
+import com.guildgain.app.core.update.AppUpdateState
 import com.guildgain.app.ui.components.TransientSnackbarEffect
 
 private val STEP_PRESETS = listOf(6_000, 8_000, 10_000, 12_000)
@@ -71,6 +73,7 @@ fun SettingsScreen(
     onSwitchServer: () -> Unit,
 ) {
     val settings by viewModel.settings.collectAsState()
+    val updateState by viewModel.updateState.collectAsState()
     val me by viewModel.me.collectAsState()
     val session by viewModel.sessionState.collectAsState()
     val serverConfig by viewModel.serverConfig.collectAsState()
@@ -524,8 +527,121 @@ fun SettingsScreen(
             item {
                 SettingsSectionCard(
                     title = "App & storage",
-                    subtitle = "GuildGain v${BuildConfig.VERSION_NAME}",
+                    subtitle = "GuildGain v${BuildConfig.VERSION_NAME} · build ${BuildConfig.VERSION_CODE} (${BuildConfig.GIT_SHA})",
                 ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Auto-check for updates",
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                            )
+                            Text(
+                                text = "Check GitHub Releases when opening the app",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(
+                            checked = settings.autoCheckUpdates,
+                            onCheckedChange = { viewModel.setAutoCheckUpdates(it) },
+                        )
+                    }
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        val statusText = when (val s = updateState) {
+                            is AppUpdateState.Idle -> "Tap Check now to look for newer APK releases"
+                            is AppUpdateState.Checking -> "Checking GitHub Releases…"
+                            is AppUpdateState.UpToDate -> "You're up to date"
+                            is AppUpdateState.Available -> "Update available (${s.info.tagName}" +
+                                (s.info.remoteBuildCode?.let { " · build $it" } ?: "") + ")"
+                            is AppUpdateState.Downloading -> {
+                                val pct = if (s.totalBytes > 0L) {
+                                    ((s.bytesDownloaded.toFloat() / s.totalBytes.toFloat()) * 100).toInt().coerceIn(0, 100)
+                                } else {
+                                    0
+                                }
+                                "Downloading ${s.info.tagName}… $pct%"
+                            }
+                            is AppUpdateState.ReadyToInstall ->
+                                if (s.needsInstallPermission) "Permission needed to install ${s.info.tagName}"
+                                else "${s.info.tagName} ready to install"
+                            is AppUpdateState.Error -> s.message
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "App updates",
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                )
+                                Text(
+                                    text = statusText,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = when (updateState) {
+                                        is AppUpdateState.Available,
+                                        is AppUpdateState.ReadyToInstall,
+                                        is AppUpdateState.UpToDate,
+                                        -> EmeraldPrimary
+                                        is AppUpdateState.Error -> MaterialTheme.colorScheme.error
+                                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                )
+                            }
+                            when (val s = updateState) {
+                                is AppUpdateState.Available -> FilledTonalButton(
+                                    onClick = { viewModel.downloadUpdate(s.info) },
+                                    shape = RoundedCornerShape(999.dp),
+                                ) { Text("Download") }
+                                is AppUpdateState.ReadyToInstall -> Button(
+                                    onClick = { viewModel.installReadyApk() },
+                                    shape = RoundedCornerShape(999.dp),
+                                ) { Text(if (s.needsInstallPermission) "Allow" else "Install") }
+                                is AppUpdateState.Checking,
+                                is AppUpdateState.Downloading,
+                                -> OutlinedButton(
+                                    onClick = {},
+                                    enabled = false,
+                                    shape = RoundedCornerShape(999.dp),
+                                ) { Text("Working…") }
+                                is AppUpdateState.Error -> OutlinedButton(
+                                    onClick = {
+                                        if (s.info != null) viewModel.downloadUpdate(s.info)
+                                        else viewModel.checkForUpdatesNow()
+                                    },
+                                    shape = RoundedCornerShape(999.dp),
+                                ) { Text(if (s.info != null) "Retry" else "Check now") }
+                                else -> OutlinedButton(
+                                    onClick = { viewModel.checkForUpdatesNow() },
+                                    shape = RoundedCornerShape(999.dp),
+                                ) { Text("Check now") }
+                            }
+                        }
+
+                        if (updateState is AppUpdateState.Downloading) {
+                            val d = updateState as AppUpdateState.Downloading
+                            if (d.totalBytes > 0L) {
+                                LinearProgressIndicator(
+                                    progress = { (d.bytesDownloaded.toFloat() / d.totalBytes.toFloat()).coerceIn(0f, 1f) },
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            } else {
+                                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                            }
+                        }
+                    }
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,

@@ -15,6 +15,9 @@ import com.guildgain.app.core.prefs.AppSettingsStore
 import com.guildgain.app.core.prefs.ThemeMode
 import com.guildgain.app.core.prefs.UnitSystem
 import com.guildgain.app.core.prefs.WeekStartDay
+import com.guildgain.app.core.update.AppUpdateManager
+import com.guildgain.app.core.update.AppUpdateState
+import com.guildgain.app.core.update.ReleaseUpdateInfo
 import com.guildgain.app.data.repository.GuildGainRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -31,11 +34,38 @@ class SettingsViewModel @Inject constructor(
     private val authManager: AuthManager,
     private val tokenStorage: TokenStorage,
     private val healthSyncScheduler: HealthSyncScheduler,
+    private val appUpdateManager: AppUpdateManager,
 ) : ViewModel() {
 
     val settings: StateFlow<AppSettingsState> = appSettingsStore.settings
     val sessionState: StateFlow<AuthSessionState> = authManager.sessionState
+    val updateState: StateFlow<AppUpdateState> = appUpdateManager.state
     val requiredHealthPermissions: Set<String> = repository.requiredHealthPermissions()
+
+    fun setAutoCheckUpdates(enabled: Boolean) {
+        appSettingsStore.setAutoCheckUpdates(enabled)
+    }
+
+    fun checkForUpdatesNow() {
+        viewModelScope.launch {
+            appUpdateManager.checkForUpdates(manual = true)
+            when (val s = appUpdateManager.state.value) {
+                is AppUpdateState.UpToDate -> _message.value = "You're on the latest version"
+                is AppUpdateState.Error -> _message.value = s.message
+                else -> Unit
+            }
+        }
+    }
+
+    fun downloadUpdate(info: ReleaseUpdateInfo) {
+        viewModelScope.launch {
+            appUpdateManager.downloadUpdate(info)
+        }
+    }
+
+    fun installReadyApk() {
+        appUpdateManager.installReadyApk()
+    }
 
     private val _serverConfig = MutableStateFlow(tokenStorage.getServerConfig())
     val serverConfig: StateFlow<ServerConfig> = _serverConfig.asStateFlow()

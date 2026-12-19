@@ -55,6 +55,7 @@ data class AppSettingsState(
     val backgroundSyncEnabled: Boolean = true,
     val backgroundSyncIntervalHours: Int = 1,
     val autoSyncOnOpen: Boolean = true,
+    val autoCheckUpdates: Boolean = true,
 )
 
 @Singleton
@@ -74,6 +75,7 @@ class AppSettingsStore @Inject constructor(
         backgroundSyncEnabled = tokenStorage.isBackgroundSyncEnabled(),
         backgroundSyncIntervalHours = tokenStorage.getBackgroundSyncIntervalHours(),
         autoSyncOnOpen = tokenStorage.isAutoSyncOnOpenEnabled(),
+        autoCheckUpdates = tokenStorage.isAutoCheckUpdatesEnabled(),
     )
 
     fun applyServerPreferences(dto: UserPreferencesDto) {
@@ -148,5 +150,10 @@ class AppSettingsStore @Inject constructor(
     fun setAutoSyncOnOpen(enabled: Boolean) {
         tokenStorage.setAutoSyncOnOpenEnabled(enabled)
         _settings.value = _settings.value.copy(autoSyncOnOpen = enabled)
+    }
+
+    fun setAutoCheckUpdates(enabled: Boolean) {
+        tokenStorage.setAutoCheckUpdatesEnabled(enabled)
+        _settings.value = _settings.value.copy(autoCheckUpdates = enabled)
     }
 }

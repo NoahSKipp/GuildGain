@@ -652,7 +652,7 @@ fun HomeScreen(
                                                     color = MaterialTheme.colorScheme.onSurface,
                                                 )
                                                 Text(
-                                                    text = if (act.source == "HEALTH_CONNECT") "Health Connect" else "Manual log",
+                                                    text = act.title ?: if (act.source == "HEALTH_CONNECT") "Health Connect" else "Manual log",
                                                     style = MaterialTheme.typography.bodySmall,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 )

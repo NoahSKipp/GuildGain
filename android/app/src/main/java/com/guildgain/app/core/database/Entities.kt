@@ -64,4 +64,5 @@ data class CachedActivityEntity(
     val metricType: String,
     val value: Double,
     val recordedAt: String,
+    val title: String? = null,
 )

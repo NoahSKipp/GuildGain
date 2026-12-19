@@ -1,12 +1,16 @@
 package com.guildgain.app.core.theme
 
+import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
@@ -81,10 +85,28 @@ val GuildGainShapes = Shapes(
 @Composable
 fun GuildGainTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
+    useSystemAccent: Boolean = false,
     content: @Composable () -> Unit,
 ) {
+    val base = if (darkTheme) DarkColors else LightColors
+    val context = LocalContext.current
+    // Material You: take only the accent colours from the phone's wallpaper palette (Android 12+),
+    // keeping GuildGain's own surfaces so the layout stays consistent.
+    val colorScheme = if (useSystemAccent && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        val dynamic = if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+        base.copy(
+            primary = dynamic.primary,
+            onPrimary = dynamic.onPrimary,
+            primaryContainer = dynamic.primaryContainer,
+            onPrimaryContainer = dynamic.onPrimaryContainer,
+            secondary = dynamic.secondary,
+            onSecondary = dynamic.onSecondary,
+        )
+    } else {
+        base
+    }
     MaterialTheme(
-        colorScheme = if (darkTheme) DarkColors else LightColors,
+        colorScheme = colorScheme,
         typography = GuildGainTypography,
         shapes = GuildGainShapes,
         content = content,

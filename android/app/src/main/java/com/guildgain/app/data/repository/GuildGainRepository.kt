@@ -162,6 +162,12 @@ class GuildGainRepository @Inject constructor(
         api.uploadMyAvatar(part).avatarUrl
     }
 
+    private fun activityTitle(meta: kotlinx.serialization.json.JsonObject?): String? {
+        fun str(key: String) = (meta?.get(key) as? kotlinx.serialization.json.JsonPrimitive)
+            ?.takeIf { it.isString }?.content?.takeIf { it.isNotBlank() }
+        return str("title") ?: str("exerciseName") ?: str("exerciseTypeName")
+    }
+
     suspend fun refreshActivities(): Result<Unit> = runCatching {
         val list = api.getMyActivities(limit = 150).activities
         dao.clearActivities()
@@ -173,6 +179,7 @@ class GuildGainRepository @Inject constructor(
                     metricType = it.metricType,
                     value = it.value,
                     recordedAt = it.recordedAt,
+                    title = activityTitle(it.metadata),
                 )
             },
         )
@@ -428,6 +435,7 @@ class GuildGainRepository @Inject constructor(
     suspend fun sendFriendRequest(username: String): Result<Unit> =
         runCatching { api.sendFriendRequest(FriendRequestDto(username = username)) }
     suspend fun acceptFriend(requesterId: String): Result<Unit> = runCatching { api.acceptFriendRequest(requesterId) }
+    suspend fun cancelFriendRequest(userId: String): Result<Unit> = runCatching { api.removeFriend(userId) }
     suspend fun declineFriend(requesterId: String): Result<Unit> = runCatching { api.declineFriendRequest(requesterId) }
 
     suspend fun clearLocalCache() {

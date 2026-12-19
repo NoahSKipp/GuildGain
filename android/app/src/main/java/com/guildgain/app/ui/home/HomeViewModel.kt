@@ -46,7 +46,7 @@ class HomeViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val recentActivities: StateFlow<List<CachedActivityEntity>> = repository.cachedActivities
-        .map { list -> list.sortedByDescending { it.recordedAt }.take(6) }
+        .map { list -> list.filter { it.metricType != "WORKOUT_COUNT" }.sortedByDescending { it.recordedAt }.take(8) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val dailyHealthSummary: StateFlow<DailyHealthSummary> = combine(

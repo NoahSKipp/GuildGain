@@ -46,6 +46,7 @@ data class ActivityLogDto(
     val metricType: String,
     val value: Double,
     val recordedAt: String,
+    val metadata: kotlinx.serialization.json.JsonObject? = null,
 )
 
 @Serializable

@@ -52,6 +52,7 @@ data class AppSettingsState(
     val dailyActiveMinutesGoal: Int = 45,
     val defaultLeaderboardScope: String = "monthly",
     val themeMode: ThemeMode = ThemeMode.DARK,
+    val useSystemAccent: Boolean = false,
     val backgroundSyncEnabled: Boolean = true,
     val backgroundSyncIntervalHours: Int = 1,
     val autoSyncOnOpen: Boolean = true,
@@ -72,6 +73,7 @@ class AppSettingsStore @Inject constructor(
         dailyActiveMinutesGoal = tokenStorage.getDailyActiveMinutesGoal(),
         defaultLeaderboardScope = tokenStorage.getDefaultLeaderboardScope(),
         themeMode = ThemeMode.fromRaw(tokenStorage.getThemeMode()),
+        useSystemAccent = tokenStorage.isSystemAccentEnabled(),
         backgroundSyncEnabled = tokenStorage.isBackgroundSyncEnabled(),
         backgroundSyncIntervalHours = tokenStorage.getBackgroundSyncIntervalHours(),
         autoSyncOnOpen = tokenStorage.isAutoSyncOnOpenEnabled(),
@@ -134,6 +136,11 @@ class AppSettingsStore @Inject constructor(
     fun setThemeMode(mode: ThemeMode) {
         tokenStorage.setThemeMode(mode.name)
         _settings.value = _settings.value.copy(themeMode = mode)
+    }
+
+    fun setUseSystemAccent(enabled: Boolean) {
+        tokenStorage.setSystemAccentEnabled(enabled)
+        _settings.value = _settings.value.copy(useSystemAccent = enabled)
     }
 
     fun setBackgroundSyncEnabled(enabled: Boolean) {

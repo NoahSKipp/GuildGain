@@ -115,21 +115,41 @@ class GuildsViewModel @Inject constructor(
             repository.sendFriendRequest(username)
                 .onSuccess {
                     _message.value = "Friend request sent to @$username"
+                    _searchResults.value = emptyList()
                     refreshAll()
                 }
                 .onFailure { _message.value = it.toUserErrorMessage("Failed to send request") }
         }
     }
 
+    fun cancelFriendRequest(userId: String) {
+        viewModelScope.launch {
+            repository.cancelFriendRequest(userId)
+                .onSuccess {
+                    _message.value = "Request cancelled"
+                    refreshAll()
+                }
+                .onFailure { _message.value = it.toUserErrorMessage("Unable to cancel request") }
+        }
+    }
+
     fun acceptFriend(requesterId: String) {
         viewModelScope.launch {
-            repository.acceptFriend(requesterId).onSuccess { refreshAll() }
+            repository.acceptFriend(requesterId)
+                .onSuccess {
+                    _message.value = "Friend added"
+                    refreshAll()
+                }
+                .onFailure { _message.value = it.toUserErrorMessage("Unable to accept request") }
         }
     }
 
     fun declineFriend(requesterId: String) {
         viewModelScope.launch {
-            repository.declineFriend(requesterId).onSuccess { refreshAll() }
+            repository.declineFriend(requesterId).onSuccess {
+                _message.value = "Request declined"
+                refreshAll()
+            }
         }
     }
 

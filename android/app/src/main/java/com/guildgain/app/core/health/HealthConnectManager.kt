@@ -121,6 +121,9 @@ class HealthConnectManager @Inject constructor(
                         endTime = rec.endTime,
                         title = rec.title,
                         exerciseType = rec.exerciseType,
+                        exerciseTypeName = ExerciseSessionRecord.EXERCISE_TYPE_INT_TO_STRING_MAP[rec.exerciseType]
+                            ?.replace('_', ' ')
+                            ?.replaceFirstChar { it.uppercase() },
                     ),
                 )
             }

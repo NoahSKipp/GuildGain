@@ -10,7 +10,7 @@ import androidx.room.RoomDatabase
         CachedCompetitionEntity::class,
         CachedActivityEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = false,
 )
 abstract class GuildGainDatabase : RoomDatabase() {

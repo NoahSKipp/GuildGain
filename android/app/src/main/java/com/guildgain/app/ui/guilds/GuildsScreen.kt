@@ -72,6 +72,7 @@ fun GuildsScreen(
     var showJoinDialog by remember { mutableStateOf(false) }
     var friendSearch by remember { mutableStateOf("") }
     val snackbarHostState = remember { SnackbarHostState() }
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
 
     com.guildgain.app.ui.components.TransientSnackbarEffect(
         message = message,
@@ -117,7 +118,10 @@ fun GuildsScreen(
                 Tab(
                     selected = selectedTab == 1,
                     onClick = { selectedTab = 1 },
-                    text = { Text("Friends (${friends.accepted.size})") },
+                    text = {
+                        val pending = friends.incoming.size
+                        Text(if (pending > 0) "Friends (${friends.accepted.size}) · $pending new" else "Friends (${friends.accepted.size})")
+                    },
                 )
             }
 
@@ -219,8 +223,20 @@ fun GuildsScreen(
                                         Text(u.displayName, style = MaterialTheme.typography.titleSmall)
                                         Text("@${u.username}", style = MaterialTheme.typography.bodySmall)
                                     }
-                                    IconButton(onClick = { viewModel.sendFriendRequest(u.username) }) {
-                                        Icon(Icons.Rounded.PersonAdd, contentDescription = "Add friend")
+                                    when {
+                                        friends.accepted.any { it.id == u.id } ->
+                                            Text("Friends", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                                        friends.outgoing.any { it.id == u.id } ->
+                                            Text("Requested", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        friends.incoming.any { it.id == u.id } ->
+                                            Button(onClick = { viewModel.acceptFriend(u.id) }) { Text("Accept") }
+                                        else ->
+                                            IconButton(onClick = {
+                                                focusManager.clearFocus()
+                                                viewModel.sendFriendRequest(u.username)
+                                            }) {
+                                                Icon(Icons.Rounded.PersonAdd, contentDescription = "Add friend")
+                                            }
                                     }
                                 }
                             }
@@ -228,7 +244,7 @@ fun GuildsScreen(
                     }
 
                     if (friends.incoming.isNotEmpty()) {
-                        item { Text("Pending Requests", style = MaterialTheme.typography.titleSmall) }
+                        item { Text("Incoming requests", style = MaterialTheme.typography.titleSmall) }
                         items(friends.incoming, key = { it.id }) { f ->
                             Card(
                                 shape = RoundedCornerShape(16.dp),
@@ -248,6 +264,35 @@ fun GuildsScreen(
                                     }
                                     Button(onClick = { viewModel.acceptFriend(f.id) }) { Text("Accept") }
                                     OutlinedButton(onClick = { viewModel.declineFriend(f.id) }) { Text("No") }
+                                }
+                            }
+                        }
+                    }
+
+                    if (friends.outgoing.isNotEmpty()) {
+                        item { Text("Sent requests", style = MaterialTheme.typography.titleSmall) }
+                        items(friends.outgoing, key = { "out-${it.id}" }) { f ->
+                            Card(
+                                shape = RoundedCornerShape(16.dp),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    GuildAvatar(name = f.displayName, avatarUrl = f.avatarUrl, size = 38.dp)
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(f.displayName, style = MaterialTheme.typography.titleSmall)
+                                        Text(
+                                            "@${f.username} · waiting for a reply",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    OutlinedButton(onClick = { viewModel.cancelFriendRequest(f.id) }) { Text("Cancel") }
                                 }
                             }
                         }

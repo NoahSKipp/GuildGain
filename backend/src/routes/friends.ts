@@ -2,6 +2,7 @@ import type { PrismaClient } from '@prisma/client';
 import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
 import { blankOrNullToUndefined } from '../lib/zod-helpers.js';
+import { createNotification } from '../services/stakes.js';
 
 export interface FriendRoutesOptions {
   prisma: PrismaClient;
@@ -124,6 +125,14 @@ export const friendRoutes: FastifyPluginAsync<FriendRoutesOptions> = async (fast
       },
     });
 
+    await createNotification(opts.prisma, {
+      userId: target.id,
+      type: 'FRIEND_REQUEST',
+      title: 'New friend request',
+      body: `${request.user.displayName} (@${request.user.username}) wants to be your friend.`,
+      data: { requesterId: request.user.id },
+    });
+
     return reply.code(201).send({
       requesterId: friendship.requesterId,
       addresseeId: friendship.addresseeId,
@@ -147,6 +156,13 @@ export const friendRoutes: FastifyPluginAsync<FriendRoutesOptions> = async (fast
     if (updated.count === 0) {
       return reply.code(404).send({ error: 'Not Found', message: 'Pending request not found' });
     }
+    await createNotification(opts.prisma, {
+      userId: parsed.data.requesterId,
+      type: 'FRIEND_ACCEPTED',
+      title: 'Friend request accepted',
+      body: `${request.user.displayName} (@${request.user.username}) accepted your friend request.`,
+      data: { friendId: request.user.id },
+    });
     return { status: 'ACCEPTED', friendId: parsed.data.requesterId };
   });
 

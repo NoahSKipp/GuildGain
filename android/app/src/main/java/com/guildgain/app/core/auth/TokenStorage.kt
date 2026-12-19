@@ -203,6 +203,12 @@ class TokenStorage @Inject constructor(
         editor.apply()
     }
 
+    fun isSystemAccentEnabled(): Boolean = prefs.getBoolean(KEY_SYSTEM_ACCENT, false)
+
+    fun setSystemAccentEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_SYSTEM_ACCENT, enabled).apply()
+    }
+
     fun getWeekStartsOn(): String =
         prefs.getString(KEY_WEEK_STARTS_ON, null)?.takeIf { it == "SUNDAY" || it == "MONDAY" } ?: "MONDAY"
 
@@ -287,6 +293,7 @@ class TokenStorage @Inject constructor(
         const val KEY_LAST_HEALTH_SYNC = "last_health_sync_iso"
         const val KEY_DARK_THEME = "dark_theme_preferred"
         const val KEY_THEME_MODE = "theme_mode"
+        const val KEY_SYSTEM_ACCENT = "system_accent"
         const val KEY_WEEK_STARTS_ON = "pref_week_starts_on"
         const val KEY_UNIT_SYSTEM = "pref_unit_system"
         const val KEY_DAILY_STEPS_GOAL = "pref_daily_steps_goal"

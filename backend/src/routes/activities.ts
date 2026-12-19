@@ -67,6 +67,28 @@ export const activityRoutes: FastifyPluginAsync<ActivityRoutesOptions> = async (
 
     for (const item of parsed.data.records) {
       const recordedAt = new Date(item.recordedAt);
+      // A daily Health Connect total replaces the old one-row-per-record entries for that day
+      // (same source of truth, so keeping both would double count). User-approved.
+      if (item.externalRecordId.startsWith('hc:day:')) {
+        const meta = (item.metadata ?? {}) as Record<string, unknown>;
+        const dayStart = typeof meta.dayStart === 'string' ? new Date(meta.dayStart) : null;
+        const dayEnd = typeof meta.dayEnd === 'string' ? new Date(meta.dayEnd) : null;
+        if (dayStart && dayEnd && !Number.isNaN(dayStart.getTime()) && !Number.isNaN(dayEnd.getTime())) {
+          await opts.prisma.activityLog.deleteMany({
+            where: {
+              userId,
+              source: 'HEALTH_CONNECT',
+              metricType: item.metricType,
+              recordedAt: { gte: dayStart, lt: dayEnd },
+              NOT: [
+                { externalRecordId: { startsWith: 'hc:day:' } },
+                { externalRecordId: { startsWith: 'hc:agg:' } },
+              ],
+            },
+          });
+        }
+      }
+
       const existing = await opts.prisma.activityLog.findUnique({
         where: {
           userId_externalRecordId: {
@@ -95,28 +117,6 @@ export const activityRoutes: FastifyPluginAsync<ActivityRoutesOptions> = async (
           skippedDuplicates++;
         }
         continue;
-      }
-
-      // A daily Health Connect total replaces the old one-row-per-record entries for that day
-      // (same source of truth, so keeping both would double count). User-approved.
-      if (item.externalRecordId.startsWith('hc:day:')) {
-        const meta = (item.metadata ?? {}) as Record<string, unknown>;
-        const dayStart = typeof meta.dayStart === 'string' ? new Date(meta.dayStart) : null;
-        const dayEnd = typeof meta.dayEnd === 'string' ? new Date(meta.dayEnd) : null;
-        if (dayStart && dayEnd && !Number.isNaN(dayStart.getTime()) && !Number.isNaN(dayEnd.getTime())) {
-          await opts.prisma.activityLog.deleteMany({
-            where: {
-              userId,
-              source: 'HEALTH_CONNECT',
-              metricType: item.metricType,
-              recordedAt: { gte: dayStart, lt: dayEnd },
-              NOT: [
-                { externalRecordId: { startsWith: 'hc:day:' } },
-                { externalRecordId: { startsWith: 'hc:agg:' } },
-              ],
-            },
-          });
-        }
       }
 
       try {

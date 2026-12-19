@@ -104,6 +104,7 @@ object HealthConnectMapper {
         endTime: Instant,
         title: String? = null,
         exerciseType: Int? = null,
+        exerciseTypeName: String? = null,
     ): List<ActivitySyncItemDto> {
         val minutes = Duration.between(startTime, endTime).toMinutes().coerceAtLeast(0L)
         if (minutes <= 0L) return emptyList()
@@ -112,6 +113,7 @@ object HealthConnectMapper {
             put("recordType", "ExerciseSessionRecord")
             if (!title.isNullOrBlank()) put("title", title)
             if (exerciseType != null) put("exerciseType", exerciseType.toString())
+            if (!exerciseTypeName.isNullOrBlank()) put("exerciseTypeName", exerciseTypeName)
         }
 
         return listOf(

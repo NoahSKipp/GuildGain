@@ -200,6 +200,10 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    fun setUseSystemAccent(enabled: Boolean) {
+        appSettingsStore.setUseSystemAccent(enabled)
+    }
+
     fun setThemeMode(mode: ThemeMode) {
         appSettingsStore.setThemeMode(mode)
     }

@@ -33,8 +33,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -50,6 +48,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.guildgain.app.ui.components.AppTopBar
 import com.guildgain.app.core.theme.AmberGold
 import com.guildgain.app.core.theme.GuildGainNumericStyles
 import com.guildgain.app.ui.components.AvatarProgressRing
@@ -95,15 +94,10 @@ fun CompetitionDetailScreen(
         containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
-            Column {
-                TopAppBar(
-                    title = { Text(detail?.name ?: "Competition", style = MaterialTheme.typography.titleMedium) },
-                    navigationIcon = {
-                        IconButton(onClick = onBack) {
-                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
-                        }
-                    },
-                    actions = {
+            AppTopBar(
+                title = detail?.name ?: "Competition",
+                onBack = onBack,
+                actions = {
                         val comp = detail
                         val viewerId = comp?.analytics?.viewerUserId?.takeIf { it.isNotBlank() }
                         if (comp != null && comp.id == competitionId && (comp.canDelete || (viewerId != null && comp.creatorId == viewerId))) {
@@ -116,12 +110,7 @@ fun CompetitionDetailScreen(
                             }
                         }
                     },
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.background,
-                    ),
-                )
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            }
+            )
         },
     ) { innerPadding ->
         val comp = detail

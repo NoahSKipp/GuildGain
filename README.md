@@ -13,11 +13,11 @@
 
 Download the prebuilt **GuildGain** companion APK directly from GitHub Releases — no Android Studio or recompiling required:
 
-- **Direct Download (`v1.0.0`):** [`GuildGain-v1.0.0.apk`](https://github.com/NoahSKipp/GuildGain/releases/download/v1.0.0/GuildGain-v1.0.0.apk)
+- **Direct Download (`v0.1.0`):** [`GuildGain-v0.1.0.apk`](https://github.com/NoahSKipp/GuildGain/releases/download/v0.1.0/GuildGain-v0.1.0.apk)
 - **All Releases:** [https://github.com/NoahSKipp/GuildGain/releases/latest](https://github.com/NoahSKipp/GuildGain/releases/latest)
 
 ### Install & Connect to Your Server
-1. Download `GuildGain-v1.0.0.apk` on your Android phone (Android 8.0+ / API 26+).
+1. Download `GuildGain-v0.1.0.apk` on your Android phone (Android 8.0+ / API 26+).
 2. Open the APK and allow **Install unknown apps** if prompted.
 3. Launch **GuildGain**, enter **only your Server URL** (e.g., `https://guildgain.yourdomain.com`), and tap **Connect**.
 4. GuildGain automatically discovers your server's name, Authentik OIDC settings (if enabled), and local sign-in options directly from `GET /api/v1/config` — no Client ID or Issuer URL entry required on mobile.

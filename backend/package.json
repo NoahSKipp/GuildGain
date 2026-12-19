@@ -1,6 +1,6 @@
 {
   "name": "guildgain-backend",
-  "version": "1.0.0",
+  "version": "0.1.0",
   "private": true,
   "description": "Self-hosted GuildGain fitness competition REST API",
   "type": "module",

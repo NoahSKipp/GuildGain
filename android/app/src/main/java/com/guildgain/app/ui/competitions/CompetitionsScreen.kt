@@ -38,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.guildgain.app.ui.components.AppTopBar
 import com.guildgain.app.core.network.dto.CompetitionSummaryDto
 import com.guildgain.app.core.theme.AmberGold
 import com.guildgain.app.core.theme.GuildGainNumericStyles
@@ -73,7 +74,8 @@ fun CompetitionsScreen(
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
-        contentWindowInsets = androidx.compose.foundation.layout.WindowInsets.statusBars,
+        contentWindowInsets = WindowInsets(0),
+        topBar = { AppTopBar(title = "Competitions") },
         snackbarHost = { SnackbarHost(snackbarHostState) },
         floatingActionButton = {
             FloatingActionButton(
@@ -95,12 +97,6 @@ fun CompetitionsScreen(
                 .fillMaxSize()
                 .padding(innerPadding),
         ) {
-            Text(
-                text = "Competitions",
-                style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
-                modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
-            )
-
             // Full-pill segmented tab strip
             Row(
                 modifier = Modifier

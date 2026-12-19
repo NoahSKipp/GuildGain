@@ -108,7 +108,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     openapi: {
       info: {
         title: 'GuildGain API',
-        version: '1.0.0',
+        version: '0.1.0',
         description: 'Self-hosted gamified social fitness competition REST API',
       },
       components: {

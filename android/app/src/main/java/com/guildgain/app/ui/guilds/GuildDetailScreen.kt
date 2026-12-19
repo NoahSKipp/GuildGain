@@ -53,7 +53,6 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -71,6 +70,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.guildgain.app.ui.components.AppTopBar
 import com.guildgain.app.core.network.dto.GuildMemberDto
 import com.guildgain.app.core.network.dto.GuildPermissionMetaDto
 import com.guildgain.app.core.network.dto.GuildRoleTierDto
@@ -150,13 +150,9 @@ fun GuildDetailScreen(
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
-            TopAppBar(
-                title = { Text(activeDetail?.name ?: "Guild") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
-                    }
-                },
+            AppTopBar(
+                title = activeDetail?.name ?: "Guild",
+                onBack = onBack,
                 actions = {
                     activeDetail?.let { g ->
                         if (canInvite && g.inviteCode.isNotBlank()) {

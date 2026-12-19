@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: GuildGain API
-  version: 1.0.0
+  version: 0.1.0
   description: Self-hosted, gamified social fitness competition REST API backed by Authentik OIDC, PostgreSQL 16, and Redis 7.
 servers:
   - url: https://guildgain.yourdomain.com

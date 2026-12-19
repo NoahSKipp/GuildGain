@@ -51,6 +51,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.guildgain.app.ui.components.AppTopBar
 import com.guildgain.app.ui.components.EmptyStateCard
 import com.guildgain.app.ui.components.GuildAvatar
 import com.guildgain.app.ui.components.XpPill
@@ -80,7 +81,15 @@ fun GuildsScreen(
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
-        contentWindowInsets = androidx.compose.foundation.layout.WindowInsets.statusBars,
+        contentWindowInsets = WindowInsets(0),
+        topBar = {
+            AppTopBar(title = "Guilds") {
+                FilledTonalButton(onClick = { showJoinDialog = true }) {
+                    Icon(Icons.Rounded.GroupAdd, contentDescription = null)
+                    Text(" Join Code")
+                }
+            }
+        },
         snackbarHost = { SnackbarHost(snackbarHostState) },
         floatingActionButton = {
             if (selectedTab == 0) {
@@ -99,20 +108,6 @@ fun GuildsScreen(
                 .fillMaxSize()
                 .padding(innerPadding),
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("Guilds", style = MaterialTheme.typography.headlineMedium)
-                FilledTonalButton(onClick = { showJoinDialog = true }) {
-                    Icon(Icons.Rounded.GroupAdd, contentDescription = null)
-                    Text(" Join Code")
-                }
-            }
-
             TabRow(selectedTabIndex = selectedTab) {
                 Tab(
                     selected = selectedTab == 0,

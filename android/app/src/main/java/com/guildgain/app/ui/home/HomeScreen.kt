@@ -207,11 +207,11 @@ fun HomeScreen(
                                 )
                                 .statusBarsPadding()
                                 .padding(horizontal = 18.dp)
-                                .padding(top = 14.dp, bottom = 12.dp),
+                                .padding(top = 6.dp, bottom = 12.dp),
                             verticalArrangement = Arrangement.spacedBy(14.dp),
                         ) {
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier.fillMaxWidth().height(com.guildgain.app.ui.components.AppTopBarHeight),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {

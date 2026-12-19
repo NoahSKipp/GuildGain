@@ -36,7 +36,7 @@ val authentikClientId = prop("AUTHENTIK_CLIENT_ID", "guildgain-android")
 val authentikRedirectUri = prop("AUTHENTIK_REDIRECT_URI", "com.guildgain.auth://callback")
 val deepLinkHost = prop("DEEP_LINK_HOST", "guildgain.yourdomain.com")
 val redirectScheme = authentikRedirectUri.substringBefore("://").ifBlank { "com.guildgain.auth" }
-val appVersionName = prop("APP_VERSION_NAME", "1.0.0").removePrefix("v").ifBlank { "1.0.0" }
+val appVersionName = prop("APP_VERSION_NAME", "0.1.0").removePrefix("v").ifBlank { "0.1.0" }
 val appVersionCode = prop("APP_VERSION_CODE", "").toIntOrNull()
     ?: runGit("rev-list", "--count", "HEAD")?.toIntOrNull()
     ?: 1

@@ -66,30 +66,26 @@ class HealthConnectMapperTest {
     }
 
     @Test
-    fun aggregatesTinyCalorieRecordsIntoOneHourlyLog() {
-        fun cal(id: String, kcal: Double, at: String) =
-            HealthConnectMapper.mapCaloriesKcal(id, kcal, Instant.parse(at), "ActiveCaloriesBurnedRecord")!!
-        val items = listOf(
-            cal("a", 1.0, "2026-12-19T19:05:00Z"),
-            cal("b", 1.0, "2026-12-19T19:10:00Z"),
-            cal("c", 1.5, "2026-12-19T19:40:00Z"),
-            cal("d", 1.0, "2026-12-19T20:02:00Z"),
-        )
-        val out = HealthConnectMapper.aggregateHourly(items)
-        assertEquals(2, out.size)
-        val firstHour = out.first { it.recordedAt.startsWith("2026-12-19T19:40") }
-        assertEquals(3.5, firstHour.value, 0.001)
-        assertTrue(firstHour.externalRecordId.startsWith("hc:agg:CALORIES_KCAL:"))
+    fun dailyTotalUsesDeterministicIdAndRounds() {
+        val date = java.time.LocalDate.parse("2026-12-19")
+        val start = Instant.parse("2026-12-19T00:00:00Z")
+        val end = Instant.parse("2026-12-20T00:00:00Z")
+        val item = HealthConnectMapper.mapDailyTotal(
+            "DISTANCE_KM", "DistanceRecord", date, 5.43219, end.minusSeconds(60), start, end,
+        )!!
+        assertEquals("hc:day:DISTANCE_KM:DistanceRecord:2026-12-19", item.externalRecordId)
+        assertEquals(5.432, item.value, 0.0001)
+        assertEquals("daily", item.metadata?.get("aggregated"))
+        assertEquals(start.toString(), item.metadata?.get("dayStart"))
     }
 
     @Test
-    fun aggregationLeavesWorkoutRecordsUntouched() {
-        val sessions = HealthConnectMapper.mapExerciseSession(
-            "s1", Instant.parse("2026-12-19T10:00:00Z"), Instant.parse("2026-12-19T10:30:00Z"),
-        )
-        assertEquals(
-            sessions.map { it.externalRecordId },
-            HealthConnectMapper.aggregateHourly(sessions).map { it.externalRecordId },
+    fun dailyTotalSkipsZero() {
+        val t = Instant.parse("2026-12-19T00:00:00Z")
+        assertNull(
+            HealthConnectMapper.mapDailyTotal(
+                "STEPS", "StepsRecord", java.time.LocalDate.parse("2026-12-19"), 0.2, t, t, t,
+            ),
         )
     }
 }

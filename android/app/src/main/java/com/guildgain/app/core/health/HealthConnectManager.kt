@@ -8,11 +8,15 @@ import androidx.health.connect.client.records.DistanceRecord
 import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.records.StepsRecord
 import androidx.health.connect.client.records.TotalCaloriesBurnedRecord
+import androidx.health.connect.client.request.AggregateGroupByPeriodRequest
 import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
 import com.guildgain.app.core.network.dto.ActivitySyncItemDto
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.time.Instant
+import java.time.LocalDateTime
+import java.time.Period
+import java.time.ZoneId
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -64,26 +68,47 @@ class HealthConnectManager @Inject constructor(
         val timeFilter = TimeRangeFilter.between(alignedSince, until)
         val output = mutableListOf<ActivitySyncItemDto>()
 
-        runCatching {
-            val steps = client.readRecords(ReadRecordsRequest(StepsRecord::class, timeFilter))
-            steps.records.forEach { rec ->
-                HealthConnectMapper.mapStepsRecord(
-                    metadataId = rec.metadata.id,
-                    count = rec.count,
-                    endTime = rec.endTime,
-                )?.let(output::add)
-            }
-        }
+        // Daily totals from Health Connect's aggregation API (de-duplicated across apps/devices).
+        val zone = ZoneId.systemDefault()
+        val nowLocal = LocalDateTime.ofInstant(until, zone)
+        val today = nowLocal.toLocalDate()
+        val windowStart = alignedSince.atZone(zone).toLocalDate().atStartOfDay()
+        val dailyMetrics = setOf(
+            StepsRecord.COUNT_TOTAL,
+            DistanceRecord.DISTANCE_TOTAL,
+            ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL,
+            TotalCaloriesBurnedRecord.ENERGY_TOTAL,
+        )
 
         runCatching {
-            val distances = client.readRecords(ReadRecordsRequest(DistanceRecord::class, timeFilter))
-            distances.records.forEach { rec ->
-                HealthConnectMapper.mapDistanceMeters(
-                    metadataId = rec.metadata.id,
-                    meters = rec.distance.inMeters,
-                    endTime = rec.endTime,
-                )?.let(output::add)
+            val days = client.aggregateGroupByPeriod(
+                AggregateGroupByPeriodRequest(
+                    metrics = dailyMetrics,
+                    timeRangeFilter = TimeRangeFilter.between(windowStart, nowLocal),
+                    timeRangeSlicer = Period.ofDays(1),
+                ),
+            )
+            val activeCal = mutableListOf<ActivitySyncItemDto>()
+            val totalCal = mutableListOf<ActivitySyncItemDto>()
+            days.forEach { day ->
+                val date = day.startTime.toLocalDate()
+                val dayStart = date.atStartOfDay(zone).toInstant()
+                val dayEnd = date.plusDays(1).atStartOfDay(zone).toInstant()
+                val recordedAt = if (date == today) until else dayEnd.minusSeconds(60)
+
+                fun add(metric: String, recordType: String, value: Double?, into: MutableList<ActivitySyncItemDto>) {
+                    if (value == null) return
+                    HealthConnectMapper.mapDailyTotal(metric, recordType, date, value, recordedAt, dayStart, dayEnd)
+                        ?.let(into::add)
+                }
+
+                add("STEPS", "StepsRecord", day.result[StepsRecord.COUNT_TOTAL]?.toDouble(), output)
+                add("DISTANCE_KM", "DistanceRecord", day.result[DistanceRecord.DISTANCE_TOTAL]?.inKilometers, output)
+                add("CALORIES_KCAL", "ActiveCaloriesBurnedRecord", day.result[ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL]?.inKilocalories, activeCal)
+                add("CALORIES_KCAL", "TotalCaloriesBurnedRecord", day.result[TotalCaloriesBurnedRecord.ENERGY_TOTAL]?.inKilocalories, totalCal)
             }
+            // Prefer active calories; fall back to total calories only if no active data exists at all.
+            output.addAll(if (activeCal.isNotEmpty()) activeCal else totalCal)
         }
 
         runCatching {
@@ -101,37 +126,6 @@ class HealthConnectManager @Inject constructor(
             }
         }
 
-        runCatching {
-            val activeCal = client.readRecords(
-                ReadRecordsRequest(ActiveCaloriesBurnedRecord::class, timeFilter),
-            )
-            activeCal.records.forEach { rec ->
-                HealthConnectMapper.mapCaloriesKcal(
-                    metadataId = rec.metadata.id,
-                    kilocalories = rec.energy.inKilocalories,
-                    endTime = rec.endTime,
-                    recordType = "ActiveCaloriesBurnedRecord",
-                )?.let(output::add)
-            }
-        }
-
-        // Fall back to TotalCaloriesBurnedRecord only if ActiveCaloriesBurnedRecord wasn't present
-        if (output.none { it.metricType == "CALORIES_KCAL" }) {
-            runCatching {
-                val totalCal = client.readRecords(
-                    ReadRecordsRequest(TotalCaloriesBurnedRecord::class, timeFilter),
-                )
-                totalCal.records.forEach { rec ->
-                    HealthConnectMapper.mapCaloriesKcal(
-                        metadataId = rec.metadata.id,
-                        kilocalories = rec.energy.inKilocalories,
-                        endTime = rec.endTime,
-                        recordType = "TotalCaloriesBurnedRecord",
-                    )?.let(output::add)
-                }
-            }
-        }
-
-        return HealthConnectMapper.aggregateHourly(output)
+        return output
     }
 }

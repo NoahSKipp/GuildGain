@@ -60,39 +60,38 @@ object HealthConnectMapper {
         )
     }
 
-    private val AGGREGATED_METRICS = setOf("STEPS", "DISTANCE_KM", "CALORIES_KCAL")
-
     /**
-     * Wearables write dozens of tiny interval records (often ~1 kcal each). Rather than one log per
-     * record, sum steps / distance / calories into one log per metric, record type and clock hour.
-     * The id is deterministic, so re-syncing an hour simply updates that hour's total on the server.
+     * One log per metric per local day, built from Health Connect's own aggregation (the same totals
+     * Google Fit / calorie trackers show, de-duplicated across apps and devices). The deterministic id
+     * means re-syncing a day simply updates that day's total.
      */
-    fun aggregateHourly(items: List<ActivitySyncItemDto>): List<ActivitySyncItemDto> {
-        val passthrough = mutableListOf<ActivitySyncItemDto>()
-        val buckets = linkedMapOf<Triple<String, String, Long>, MutableList<ActivitySyncItemDto>>()
-        for (item in items) {
-            if (item.metricType !in AGGREGATED_METRICS) {
-                passthrough.add(item)
-                continue
-            }
-            val hour = Instant.parse(item.recordedAt).truncatedTo(java.time.temporal.ChronoUnit.HOURS).epochSecond / 3600
-            val recordType = item.metadata?.get("recordType") ?: "record"
-            buckets.getOrPut(Triple(item.metricType, recordType, hour)) { mutableListOf() }.add(item)
+    fun mapDailyTotal(
+        metricType: String,
+        recordType: String,
+        date: java.time.LocalDate,
+        value: Double,
+        recordedAt: Instant,
+        dayStart: Instant,
+        dayEnd: Instant,
+    ): ActivitySyncItemDto? {
+        val rounded = when (metricType) {
+            "STEPS" -> value.roundToInt().toDouble()
+            "DISTANCE_KM" -> (value * 1000.0).roundToInt() / 1000.0
+            else -> (value * 10.0).roundToInt() / 10.0
         }
-        val aggregated = buckets.map { (key, group) ->
-            val (metric, recordType, hour) = key
-            val total = group.sumOf { it.value }
-            val rounded = if (metric == "STEPS") total.roundToInt().toDouble() else (total * 1000.0).roundToInt() / 1000.0
-            val latest = group.maxOf { Instant.parse(it.recordedAt) }
-            ActivitySyncItemDto(
-                externalRecordId = "hc:agg:$metric:$recordType:$hour",
-                metricType = metric,
-                value = rounded,
-                recordedAt = latest.toString(),
-                metadata = mapOf("recordType" to recordType, "aggregated" to "hourly", "records" to group.size.toString()),
-            )
-        }.filter { it.value > 0.0 }
-        return passthrough + aggregated
+        if (rounded <= 0.0) return null
+        return ActivitySyncItemDto(
+            externalRecordId = "hc:day:$metricType:$recordType:$date",
+            metricType = metricType,
+            value = rounded,
+            recordedAt = recordedAt.toString(),
+            metadata = mapOf(
+                "recordType" to recordType,
+                "aggregated" to "daily",
+                "dayStart" to dayStart.toString(),
+                "dayEnd" to dayEnd.toString(),
+            ),
+        )
     }
 
     /**

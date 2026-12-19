@@ -3,6 +3,11 @@ import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
 import type { AppEnv } from '../config/env.js';
 import {
+  blankOrNullToNull,
+  blankOrNullToUndefined,
+  nullToUndefined,
+} from '../lib/zod-helpers.js';
+import {
   ANDROID_REDIRECT_URI,
   discoverOidcMetadata,
   getOrInitServerSettings,
@@ -16,27 +21,21 @@ export interface AdminRoutesOptions {
   env: AppEnv;
 }
 
-const optionalUrlOrNull = z.preprocess(
-  (v) => (typeof v === 'string' && v.trim() === '' ? null : v),
-  z.string().url().nullable().optional(),
-);
+const optionalUrlOrNull = blankOrNullToNull(z.string().url());
 
-const optionalStringOrNull = z.preprocess(
-  (v) => (typeof v === 'string' && v.trim() === '' ? null : v),
-  z.string().trim().max(256).nullable().optional(),
-);
+const optionalStringOrNull = blankOrNullToNull(z.string().trim().max(256));
 
 const updateSettingsSchema = z.object({
-  serverName: z.string().trim().min(1).max(64).optional(),
+  serverName: blankOrNullToUndefined(z.string().trim().min(1).max(64)),
   publicBaseUrl: optionalUrlOrNull,
-  authMode: z.nativeEnum(AuthMode).optional(),
-  oidcEnabled: z.boolean().optional(),
+  authMode: nullToUndefined(z.nativeEnum(AuthMode).optional()),
+  oidcEnabled: nullToUndefined(z.boolean().optional()),
   authentikIssuerUrl: optionalUrlOrNull,
   authentikJwksUri: optionalUrlOrNull,
   authentikAndroidClientId: optionalStringOrNull,
   authentikWebClientId: optionalStringOrNull,
   authentikWebClientSecret: optionalStringOrNull,
-  apkDownloadUrl: z.string().url().optional(),
+  apkDownloadUrl: blankOrNullToUndefined(z.string().url()),
 });
 
 const testOidcSchema = z.object({

@@ -7,6 +7,7 @@ import {
 } from '@prisma/client';
 import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
+import { blankOrNullToNull } from '../lib/zod-helpers.js';
 import {
   competitionRulesConfigSchema,
   parseRulesConfig,
@@ -22,15 +23,15 @@ const listTemplatesQuerySchema = z.object({
 });
 
 const createTemplateSchema = z.object({
-  guildId: z.string().uuid().nullable().optional(),
+  guildId: blankOrNullToNull(z.string().uuid()),
   name: z.string().trim().min(2).max(80),
-  description: z.string().trim().max(280).nullable().optional(),
+  description: blankOrNullToNull(z.string().trim().max(280)),
   sportCategory: z.nativeEnum(SportCategory),
   metricType: z.nativeEnum(MetricType),
   winCondition: z.nativeEnum(WinCondition),
   defaultTargetValue: z.number().positive().nullable().optional(),
   defaultDurationHours: z.number().int().min(1).max(24 * 366),
-  unitLabel: z.string().trim().max(32).nullable().optional(),
+  unitLabel: blankOrNullToNull(z.string().trim().max(32)),
   rulesConfig: competitionRulesConfigSchema.nullable().optional(),
 });
 

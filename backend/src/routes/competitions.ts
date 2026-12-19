@@ -9,6 +9,11 @@ import {
 import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
 import {
+  blankOrNullToNull,
+  blankOrNullToUndefined,
+  nullToUndefined,
+} from '../lib/zod-helpers.js';
+import {
   getCurrentPeriodForUser,
   previewCompetitionXp,
   type CompetitionSchedulerHooks,
@@ -34,21 +39,21 @@ const listCompetitionsQuerySchema = z.object({
 });
 
 const createCompetitionSchema = z.object({
-  templateId: z.string().uuid().nullable().optional(),
-  guildId: z.string().uuid().nullable().optional(),
+  templateId: blankOrNullToNull(z.string().uuid()),
+  guildId: blankOrNullToNull(z.string().uuid()),
   name: z.string().trim().min(2).max(80),
-  description: z.string().trim().max(300).nullable().optional(),
+  description: blankOrNullToNull(z.string().trim().max(300)),
   sportCategory: z.nativeEnum(SportCategory),
   metricType: z.nativeEnum(MetricType),
   winCondition: z.nativeEnum(WinCondition),
   targetValue: z.number().positive().nullable().optional(),
-  unitLabel: z.string().trim().max(32).nullable().optional(),
+  unitLabel: blankOrNullToNull(z.string().trim().max(32)),
   rulesConfig: competitionRulesConfigSchema.nullable().optional(),
-  startTime: z.string().datetime().optional(),
-  endTime: z.string().datetime().optional(),
-  durationHours: z.number().int().min(1).max(24 * 366).optional(),
-  invitedUserIds: z.array(z.string().uuid()).max(50).optional(),
-  saveAsTemplate: z.boolean().default(false),
+  startTime: blankOrNullToUndefined(z.string().datetime()),
+  endTime: blankOrNullToUndefined(z.string().datetime()),
+  durationHours: nullToUndefined(z.number().int().min(1).max(24 * 366).optional()),
+  invitedUserIds: nullToUndefined(z.array(z.string().uuid()).max(50).optional()),
+  saveAsTemplate: nullToUndefined(z.boolean().default(false)),
 });
 
 const previewXpSchema = z.object({
@@ -59,9 +64,9 @@ const previewXpSchema = z.object({
   durationHours: z.number().min(0),
   activeParticipants: z.number().int().min(1),
   averageWinningOutput: z.number().min(0).nullable().optional(),
-  startTime: z.string().datetime().nullable().optional(),
-  endTime: z.string().datetime().nullable().optional(),
-  unitLabel: z.string().trim().max(32).nullable().optional(),
+  startTime: blankOrNullToUndefined(z.string().datetime()),
+  endTime: blankOrNullToUndefined(z.string().datetime()),
+  unitLabel: blankOrNullToNull(z.string().trim().max(32)),
   rulesConfig: competitionRulesConfigSchema.nullable().optional(),
 });
 

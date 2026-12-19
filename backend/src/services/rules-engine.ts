@@ -1,50 +1,58 @@
 import { MetricType, type WinCondition } from '@prisma/client';
 import { z } from 'zod';
+import { blankOrNullToUndefined, nullToUndefined } from '../lib/zod-helpers.js';
 
-const validTimeZone = z.string().min(1).max(64).default('UTC').refine(
-  (tz) => {
-    try {
-      new Intl.DateTimeFormat('en-US', { timeZone: tz });
-      return true;
-    } catch {
-      return false;
-    }
-  },
-  { message: 'Invalid IANA timezone identifier' },
-);
+const validTimeZone = blankOrNullToUndefined(
+  z
+    .string()
+    .min(1)
+    .max(64)
+    .default('UTC')
+    .refine(
+      (tz) => {
+        try {
+          new Intl.DateTimeFormat('en-US', { timeZone: tz });
+          return true;
+        } catch {
+          return false;
+        }
+      },
+      { message: 'Invalid IANA timezone identifier' },
+    ),
+).transform((v) => v ?? 'UTC');
 
 export const progressionConfigSchema = z.object({
   type: z.enum(['FIXED', 'LINEAR', 'STEP_UP', 'MULTIPLICATIVE', 'EXPLICIT_SCHEDULE']),
   baseTarget: z.number().positive().max(1_000_000),
-  increment: z.number().min(-100_000).max(100_000).optional(),
-  everyNPeriods: z.number().int().min(1).max(366).optional(),
-  multiplier: z.number().min(0.1).max(10).optional(),
-  maxTarget: z.number().positive().max(10_000_000).optional(),
-  schedule: z.array(z.number().min(0).max(10_000_000)).min(1).max(366).optional(),
+  increment: nullToUndefined(z.number().min(-100_000).max(100_000).optional()),
+  everyNPeriods: nullToUndefined(z.number().int().min(1).max(366).optional()),
+  multiplier: nullToUndefined(z.number().min(0.1).max(10).optional()),
+  maxTarget: nullToUndefined(z.number().positive().max(10_000_000).optional()),
+  schedule: nullToUndefined(z.array(z.number().min(0).max(10_000_000)).min(1).max(366).optional()),
 });
 
 export const metricWeightSchema = z.object({
   metricType: z.nativeEnum(MetricType),
-  exerciseFilter: z.string().trim().max(80).optional(),
+  exerciseFilter: blankOrNullToUndefined(z.string().trim().max(80)),
   pointsPerUnit: z.number().positive().max(10_000),
-  label: z.string().trim().max(40).optional(),
+  label: blankOrNullToUndefined(z.string().trim().max(40)),
 });
 
 export const competitionRulesConfigSchema = z.object({
-  version: z.literal(1).default(1),
-  unitLabel: z.string().trim().max(32).optional(),
-  exerciseFilter: z.string().trim().max(80).optional(),
+  version: nullToUndefined(z.literal(1).default(1)),
+  unitLabel: blankOrNullToUndefined(z.string().trim().max(32)),
+  exerciseFilter: blankOrNullToUndefined(z.string().trim().max(80)),
   timezone: validTimeZone,
-  cadence: z.enum(['NONE', 'DAILY', 'WEEKLY', 'CUSTOM_DAYS']).default('NONE'),
-  customPeriodDays: z.number().int().min(1).max(90).optional(),
-  activeDaysOfWeek: z.array(z.number().int().min(1).max(7)).min(1).max(7).optional(),
-  progression: progressionConfigSchema.optional(),
-  carryOverMode: z.enum(['NONE', 'BANK_SURPLUS', 'ROLLOVER_DEFICIT']).default('NONE'),
-  dailyCap: z.number().positive().max(10_000_000).optional(),
-  gracePeriods: z.number().int().min(0).max(30).default(0),
-  eliminateOnMiss: z.boolean().default(false),
-  weekendMultiplier: z.number().min(0.1).max(10).optional(),
-  metricWeights: z.array(metricWeightSchema).min(1).max(12).optional(),
+  cadence: nullToUndefined(z.enum(['NONE', 'DAILY', 'WEEKLY', 'CUSTOM_DAYS']).default('NONE')),
+  customPeriodDays: nullToUndefined(z.number().int().min(1).max(90).optional()),
+  activeDaysOfWeek: nullToUndefined(z.array(z.number().int().min(1).max(7)).min(1).max(7).optional()),
+  progression: nullToUndefined(progressionConfigSchema.optional()),
+  carryOverMode: nullToUndefined(z.enum(['NONE', 'BANK_SURPLUS', 'ROLLOVER_DEFICIT']).default('NONE')),
+  dailyCap: nullToUndefined(z.number().positive().max(10_000_000).optional()),
+  gracePeriods: nullToUndefined(z.number().int().min(0).max(30).default(0)),
+  eliminateOnMiss: nullToUndefined(z.boolean().default(false)),
+  weekendMultiplier: nullToUndefined(z.number().min(0.1).max(10).optional()),
+  metricWeights: nullToUndefined(z.array(metricWeightSchema).min(1).max(12).optional()),
 });
 
 export type ProgressionConfig = z.infer<typeof progressionConfigSchema>;

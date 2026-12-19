@@ -143,12 +143,14 @@ fun OnboardingFlowScreen(
                                     localError = "Enter a guild name (at least 2 characters)."
                                     return@Button
                                 }
+                                guildsViewModel.clearMessage()
                                 guildsViewModel.createGuild(
                                     trimmed,
                                     guildDescription.trim().ifBlank { null },
                                     null,
-                                )
-                                onComplete()
+                                ) {
+                                    onComplete()
+                                }
                             }
                         },
                         shape = RoundedCornerShape(12.dp),

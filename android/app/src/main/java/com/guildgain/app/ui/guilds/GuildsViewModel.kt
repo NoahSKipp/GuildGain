@@ -9,6 +9,7 @@ import com.guildgain.app.core.network.dto.GuildEventDto
 import com.guildgain.app.core.network.dto.GuildLeaderboardEntryDto
 import com.guildgain.app.core.network.dto.GuildSummaryDto
 import com.guildgain.app.core.network.dto.UserDto
+import com.guildgain.app.core.network.toUserErrorMessage
 import com.guildgain.app.data.repository.GuildGainRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -54,14 +55,20 @@ class GuildsViewModel @Inject constructor(
         }
     }
 
-    fun createGuild(name: String, description: String?, avatarUri: Uri?) {
+    fun createGuild(
+        name: String,
+        description: String?,
+        avatarUri: Uri?,
+        onCreated: ((String) -> Unit)? = null,
+    ) {
         viewModelScope.launch {
             repository.createGuild(name.trim(), description?.trim()?.ifBlank { null }, avatarUri)
                 .onSuccess {
                     _message.value = "Created ${it.name}!"
                     refreshAll()
+                    onCreated?.invoke(it.id)
                 }
-                .onFailure { _message.value = it.message ?: "Failed to create guild" }
+                .onFailure { _message.value = it.toUserErrorMessage("Failed to create guild") }
         }
     }
 
@@ -73,7 +80,7 @@ class GuildsViewModel @Inject constructor(
                     refreshAll()
                     onJoined?.invoke(guildId)
                 }
-                .onFailure { _message.value = it.message ?: "Invalid invite code" }
+                .onFailure { _message.value = it.toUserErrorMessage("Invalid invite code") }
         }
     }
 
@@ -94,7 +101,7 @@ class GuildsViewModel @Inject constructor(
                     _message.value = "Friend request sent to @$username"
                     refreshAll()
                 }
-                .onFailure { _message.value = it.message ?: "Failed to send request" }
+                .onFailure { _message.value = it.toUserErrorMessage("Failed to send request") }
         }
     }
 
@@ -131,7 +138,7 @@ class GuildsViewModel @Inject constructor(
                     _message.value = "New invite code: $it"
                     loadGuildDetail(guildId)
                 }
-                .onFailure { _message.value = it.message ?: "Unable to rotate code" }
+                .onFailure { _message.value = it.toUserErrorMessage("Unable to rotate code") }
         }
     }
 
@@ -139,7 +146,7 @@ class GuildsViewModel @Inject constructor(
         viewModelScope.launch {
             repository.updateMemberRole(guildId, userId, role)
                 .onSuccess { loadGuildDetail(guildId) }
-                .onFailure { _message.value = it.message ?: "Failed to update role" }
+                .onFailure { _message.value = it.toUserErrorMessage("Failed to update role") }
         }
     }
 
@@ -150,7 +157,7 @@ class GuildsViewModel @Inject constructor(
                     refreshAll()
                     loadGuildDetail(guildId)
                 }
-                .onFailure { _message.value = it.message ?: "Failed to remove member" }
+                .onFailure { _message.value = it.toUserErrorMessage("Failed to remove member") }
         }
     }
 

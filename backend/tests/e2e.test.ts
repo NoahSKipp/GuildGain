@@ -556,4 +556,124 @@ describe('GuildGain Backend E2E Integration', () => {
     expect(templatesRes.statusCode).toBe(200);
     expect(templatesRes.json().templates.length).toBeGreaterThanOrEqual(12);
   });
+
+  it('accepts null and blank optional fields on guilds, activities, friends, and competitions', async () => {
+    const aliceToken = await mintToken('sub-alice', 'alice', 'Alice Runner');
+    // Provision friend record before sending request
+    const friendToken = await mintToken('sub-null-friend', 'nullfriend', 'Null Friend');
+    await app.inject({
+      method: 'GET',
+      url: '/api/v1/me',
+      headers: { authorization: `Bearer ${friendToken}` },
+    });
+
+    const guildNullRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/guilds',
+      headers: { authorization: `Bearer ${aliceToken}` },
+      payload: { name: 'Null Desc Club', description: null },
+    });
+    expect(guildNullRes.statusCode).toBe(201);
+    expect(guildNullRes.json().description).toBeNull();
+
+    const guildBlankRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/guilds',
+      headers: { authorization: `Bearer ${aliceToken}` },
+      payload: { name: 'Empty Desc Club', description: '   ' },
+    });
+    expect(guildBlankRes.statusCode).toBe(201);
+    expect(guildBlankRes.json().description).toBeNull();
+
+    const syncRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/activities/sync',
+      headers: { authorization: `Bearer ${aliceToken}` },
+      payload: {
+        records: [
+          {
+            externalRecordId: `null-meta-${Date.now()}`,
+            metricType: 'STEPS',
+            value: 1200,
+            recordedAt: new Date().toISOString(),
+            metadata: null,
+          },
+        ],
+      },
+    });
+    expect(syncRes.statusCode).toBe(200);
+    expect(syncRes.json().inserted).toBe(1);
+
+    const manualRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/activities/manual',
+      headers: { authorization: `Bearer ${aliceToken}` },
+      payload: {
+        competitionId: null,
+        metricType: 'STEPS',
+        value: 500,
+        exerciseName: null,
+        sets: null,
+        reps: null,
+        weightKg: null,
+        recordedAt: null,
+      },
+    });
+    expect(manualRes.statusCode).toBe(201);
+
+    const friendRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/friends/request',
+      headers: { authorization: `Bearer ${aliceToken}` },
+      payload: { userId: null, username: 'nullfriend' },
+    });
+    expect([200, 201]).toContain(friendRes.statusCode);
+
+    const compRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/competitions',
+      headers: { authorization: `Bearer ${aliceToken}` },
+      payload: {
+        templateId: null,
+        guildId: null,
+        name: 'Null Optional Pushups',
+        description: null,
+        sportCategory: 'STRENGTH',
+        metricType: 'REPS',
+        winCondition: 'DAILY_QUOTA_STREAK',
+        targetValue: null,
+        unitLabel: 'pushups',
+        startTime: null,
+        endTime: null,
+        durationHours: 168,
+        invitedUserIds: [],
+        saveAsTemplate: false,
+        rulesConfig: {
+          version: 1,
+          timezone: 'UTC',
+          cadence: 'DAILY',
+          progression: {
+            type: 'LINEAR',
+            baseTarget: 1,
+            increment: 1,
+            everyNPeriods: null,
+            multiplier: null,
+            maxTarget: null,
+            schedule: null,
+          },
+          customPeriodDays: null,
+          activeDaysOfWeek: null,
+          dailyCap: null,
+          weekendMultiplier: null,
+          metricWeights: null,
+          carryOverMode: 'NONE',
+          gracePeriods: 0,
+          eliminateOnMiss: false,
+        },
+      },
+    });
+    expect(compRes.statusCode).toBe(201);
+    expect(compRes.json().name).toBe('Null Optional Pushups');
+    expect(compRes.json().targetValue).toBeGreaterThan(0);
+  });
 });

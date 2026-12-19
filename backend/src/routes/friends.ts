@@ -1,6 +1,7 @@
 import type { PrismaClient } from '@prisma/client';
 import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
+import { blankOrNullToUndefined } from '../lib/zod-helpers.js';
 
 export interface FriendRoutesOptions {
   prisma: PrismaClient;
@@ -8,10 +9,10 @@ export interface FriendRoutesOptions {
 
 const requestFriendSchema = z
   .object({
-    userId: z.string().uuid().optional(),
-    username: z.string().trim().min(2).max(64).optional(),
+    userId: blankOrNullToUndefined(z.string().uuid()),
+    username: blankOrNullToUndefined(z.string().trim().min(2).max(64)),
   })
-  .refine((v) => v.userId || v.username, {
+  .refine((v) => Boolean(v.userId || v.username), {
     message: 'Provide either userId or username',
   });
 

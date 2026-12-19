@@ -4,6 +4,7 @@ import type { FastifyPluginAsync } from 'fastify';
 import type { Redis } from 'ioredis';
 import { z } from 'zod';
 import type { AppEnv } from '../config/env.js';
+import { blankOrNullToNull, nullToUndefined } from '../lib/zod-helpers.js';
 import { invalidateGuildLeaderboardCache } from '../lib/redis.js';
 import { saveAvatarUpload } from '../services/upload-service.js';
 
@@ -15,12 +16,12 @@ export interface GuildRoutesOptions {
 
 const createGuildSchema = z.object({
   name: z.string().trim().min(2).max(64),
-  description: z.string().trim().max(280).optional(),
+  description: blankOrNullToNull(z.string().trim().max(280)),
 });
 
 const updateGuildSchema = z.object({
-  name: z.string().trim().min(2).max(64).optional(),
-  description: z.string().trim().max(280).nullable().optional(),
+  name: nullToUndefined(z.string().trim().min(2).max(64).optional()),
+  description: blankOrNullToNull(z.string().trim().max(280)),
 });
 
 const joinGuildSchema = z.object({

@@ -3,6 +3,11 @@ import { MetricType, Prisma, type PrismaClient } from '@prisma/client';
 import type { FastifyPluginAsync } from 'fastify';
 import type { Redis } from 'ioredis';
 import { z } from 'zod';
+import {
+  blankOrNullToNull,
+  blankOrNullToUndefined,
+  nullToUndefined,
+} from '../lib/zod-helpers.js';
 import { recalculateParticipantProgress } from '../services/competition-service.js';
 import { recordActivityStreak } from '../services/streak-service.js';
 import { calculateStrengthVolumeKg } from '../services/xp-engine.js';
@@ -17,7 +22,7 @@ const syncItemSchema = z.object({
   metricType: z.nativeEnum(MetricType),
   value: z.number().min(0).max(10_000_000),
   recordedAt: z.string().datetime(),
-  metadata: z.record(z.unknown()).optional(),
+  metadata: z.record(z.unknown()).nullable().optional(),
 });
 
 const syncBatchSchema = z.object({
@@ -25,14 +30,14 @@ const syncBatchSchema = z.object({
 });
 
 const manualActivitySchema = z.object({
-  competitionId: z.string().uuid().nullable().optional(),
+  competitionId: blankOrNullToNull(z.string().uuid()),
   metricType: z.nativeEnum(MetricType),
-  value: z.number().min(0).max(10_000_000).optional(),
-  exerciseName: z.string().trim().min(1).max(80).optional(),
-  sets: z.number().int().min(1).max(100).optional(),
-  reps: z.number().int().min(1).max(500).optional(),
-  weightKg: z.number().min(0).max(2000).optional(),
-  recordedAt: z.string().datetime().optional(),
+  value: nullToUndefined(z.number().min(0).max(10_000_000).optional()),
+  exerciseName: blankOrNullToUndefined(z.string().trim().min(1).max(80)),
+  sets: nullToUndefined(z.number().int().min(1).max(100).optional()),
+  reps: nullToUndefined(z.number().int().min(1).max(500).optional()),
+  weightKg: nullToUndefined(z.number().min(0).max(2000).optional()),
+  recordedAt: blankOrNullToUndefined(z.string().datetime()),
 });
 
 const meActivitiesQuerySchema = z.object({

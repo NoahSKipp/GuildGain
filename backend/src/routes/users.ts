@@ -2,6 +2,7 @@ import type { PrismaClient } from '@prisma/client';
 import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
 import type { AppEnv } from '../config/env.js';
+import { blankOrNullToUndefined } from '../lib/zod-helpers.js';
 import { computeUserBadges } from '../services/badge-service.js';
 import { saveAvatarUpload } from '../services/upload-service.js';
 import { getLevelProgress } from '../services/xp-engine.js';
@@ -12,14 +13,15 @@ export interface UserRoutesOptions {
 }
 
 const updateMeSchema = z.object({
-  displayName: z.string().trim().min(1).max(64).optional(),
-  username: z
-    .string()
-    .trim()
-    .min(3)
-    .max(32)
-    .regex(/^[a-zA-Z0-9_.-]+$/, 'Username may only contain letters, numbers, _, ., -')
-    .optional(),
+  displayName: blankOrNullToUndefined(z.string().trim().min(1).max(64)),
+  username: blankOrNullToUndefined(
+    z
+      .string()
+      .trim()
+      .min(3)
+      .max(32)
+      .regex(/^[a-zA-Z0-9_.-]+$/, 'Username may only contain letters, numbers, _, ., -'),
+  ),
 });
 
 const xpHistoryQuerySchema = z.object({

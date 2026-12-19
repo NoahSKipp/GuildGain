@@ -303,6 +303,44 @@ describe('Complex Competition Rules Engine', () => {
     expect(midDayEval.currentPeriodNumber).toBe(2);
     expect(midDayEval.currentPeriodTarget).toBe(2);
   });
+
+  it('accepts explicit null values for optional and defaulted rulesConfig fields', () => {
+    const parsed = competitionRulesConfigSchema.safeParse({
+      version: null,
+      unitLabel: null,
+      exerciseFilter: null,
+      timezone: null,
+      cadence: 'DAILY',
+      customPeriodDays: null,
+      activeDaysOfWeek: null,
+      progression: {
+        type: 'LINEAR',
+        baseTarget: 5,
+        increment: 2,
+        everyNPeriods: null,
+        multiplier: null,
+        maxTarget: null,
+        schedule: null,
+      },
+      carryOverMode: null,
+      dailyCap: null,
+      gracePeriods: null,
+      eliminateOnMiss: null,
+      weekendMultiplier: null,
+      metricWeights: null,
+    });
+
+    expect(parsed.success).toBe(true);
+    if (parsed.success) {
+      expect(parsed.data.version).toBe(1);
+      expect(parsed.data.timezone).toBe('UTC');
+      expect(parsed.data.carryOverMode).toBe('NONE');
+      expect(parsed.data.gracePeriods).toBe(0);
+      expect(parsed.data.eliminateOnMiss).toBe(false);
+      expect(parsed.data.progression?.increment).toBe(2);
+      expect(parsed.data.progression?.everyNPeriods).toBeUndefined();
+    }
+  });
 });
 
 describe('ServerSettings Password & Local JWT Helpers', () => {

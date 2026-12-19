@@ -244,7 +244,9 @@ class GuildGainRepository @Inject constructor(
     }
 
     suspend fun createGuild(name: String, description: String?, avatarUri: Uri?): Result<GuildSummaryDto> = runCatching {
-        val created = api.createGuild(CreateGuildRequestDto(name, description))
+        val cleanName = name.trim()
+        val cleanDescription = description?.trim()?.ifBlank { null }
+        val created = api.createGuild(CreateGuildRequestDto(cleanName, cleanDescription))
         if (avatarUri != null) {
             uriToMultipart(avatarUri)?.let { api.uploadGuildAvatar(created.id, it) }
         }

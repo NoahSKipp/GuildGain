@@ -7,6 +7,7 @@ import com.guildgain.app.core.auth.AuthManager
 import com.guildgain.app.core.auth.AuthSessionState
 import com.guildgain.app.core.network.dto.MeResponseDto
 import com.guildgain.app.core.network.dto.XpLedgerEntryDto
+import com.guildgain.app.core.network.toUserErrorMessage
 import com.guildgain.app.data.repository.GuildGainRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -55,7 +56,7 @@ class ProfileViewModel @Inject constructor(
                     _message.value = "Avatar updated!"
                     refresh()
                 }
-                .onFailure { _message.value = it.message ?: "Avatar upload failed" }
+                .onFailure { _message.value = it.toUserErrorMessage("Avatar upload failed") }
         }
     }
 
@@ -66,7 +67,7 @@ class ProfileViewModel @Inject constructor(
                     _message.value = "Synced ${it.inserted} records"
                     refresh()
                 }
-                .onFailure { _message.value = it.message ?: "Sync failed" }
+                .onFailure { _message.value = it.toUserErrorMessage("Sync failed") }
         }
     }
 

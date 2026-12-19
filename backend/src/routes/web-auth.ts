@@ -3,6 +3,7 @@ import type { FastifyPluginAsync } from 'fastify';
 import { decodeJwt } from 'jose';
 import { z } from 'zod';
 import type { AppEnv } from '../config/env.js';
+import { blankOrNullToUndefined } from '../lib/zod-helpers.js';
 import {
   discoverOidcMetadata,
   getOrInitServerSettings,
@@ -37,15 +38,9 @@ const refreshTokenSchema = z.object({
   refreshToken: z.string().min(1),
 });
 
-const optionalUrl = z.preprocess(
-  (v) => (typeof v === 'string' && v.trim() === '' ? undefined : v),
-  z.string().url().optional(),
-);
+const optionalUrl = blankOrNullToUndefined(z.string().url());
 
-const optionalString = z.preprocess(
-  (v) => (typeof v === 'string' && v.trim() === '' ? undefined : v),
-  z.string().trim().max(256).optional(),
-);
+const optionalString = blankOrNullToUndefined(z.string().trim().max(256));
 
 const bootstrapSchema = z.object({
   serverName: z.string().trim().min(1).max(64).default('GuildGain'),
@@ -57,10 +52,7 @@ const bootstrapSchema = z.object({
     .max(32)
     .regex(/^[a-zA-Z0-9_.-]+$/, 'Username may only contain letters, numbers, _, ., -'),
   adminDisplayName: z.string().trim().min(1).max(64),
-  adminEmail: z.preprocess(
-    (v) => (typeof v === 'string' && v.trim() === '' ? undefined : v),
-    z.string().email().optional(),
-  ),
+  adminEmail: blankOrNullToUndefined(z.string().email()),
   adminPassword: z.string().min(8).max(128),
   authMode: z.nativeEnum(AuthMode).default('LOCAL_AND_OIDC'),
   oidcEnabled: z.boolean().default(false),
@@ -84,10 +76,7 @@ const localRegisterSchema = z.object({
     .max(32)
     .regex(/^[a-zA-Z0-9_.-]+$/, 'Username may only contain letters, numbers, _, ., -'),
   displayName: z.string().trim().min(1).max(64),
-  email: z.preprocess(
-    (v) => (typeof v === 'string' && v.trim() === '' ? undefined : v),
-    z.string().email().optional(),
-  ),
+  email: blankOrNullToUndefined(z.string().email()),
   password: z.string().min(8).max(128),
 });
 

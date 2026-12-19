@@ -148,7 +148,7 @@ fun GuildGainNavHost(
                     viewModel = homeViewModel,
                     onCreateCompetition = {
                         competitionsViewModel.selectTemplateForCreate(null)
-                        navController.navigate("competition/create")
+                        navController.navigate("competition-create")
                     },
                     onOpenCompetition = { id -> navController.navigate("competition/$id") },
                     onOpenGuild = { id -> navController.navigate("guild/$id") },
@@ -159,17 +159,20 @@ fun GuildGainNavHost(
                 CompetitionsScreen(
                     viewModel = competitionsViewModel,
                     onOpenCompetition = { id -> navController.navigate("competition/$id") },
-                    onCreateCompetition = { navController.navigate("competition/create") },
+                    onCreateCompetition = { navController.navigate("competition-create") },
                 )
             }
 
-            composable("competition/create") {
+            composable("competition-create") {
                 CreateCompetitionScreen(
                     viewModel = competitionsViewModel,
                     onBack = { navController.popBackStack() },
                     onCreated = { id ->
-                        navController.popBackStack()
-                        navController.navigate("competition/$id")
+                        homeViewModel.refresh(syncHealth = false)
+                        navController.navigate("competition/$id") {
+                            popUpTo("competition-create") { inclusive = true }
+                            launchSingleTop = true
+                        }
                     },
                 )
             }

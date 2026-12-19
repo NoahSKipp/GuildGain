@@ -9,6 +9,7 @@ import com.guildgain.app.core.database.CachedUserEntity
 import com.guildgain.app.core.health.HealthConnectAvailability
 import com.guildgain.app.core.network.dto.CompetitionDetailDto
 import com.guildgain.app.core.network.dto.GuildLeaderboardEntryDto
+import com.guildgain.app.core.network.toUserErrorMessage
 import com.guildgain.app.data.repository.GuildGainRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -122,7 +123,7 @@ class HomeViewModel @Inject constructor(
                         }
                     }
                     .onFailure {
-                        _syncMessage.value = it.message ?: "Unable to sync Health Connect"
+                        _syncMessage.value = it.toUserErrorMessage("Unable to sync Health Connect")
                     }
             }
 
@@ -159,7 +160,7 @@ class HomeViewModel @Inject constructor(
                     _syncMessage.value = "Logged $exerciseName"
                     _selectedCompetitionId.value?.let { loadCompetitionDetail(it) }
                 }
-                .onFailure { _syncMessage.value = it.message ?: "Failed to log workout" }
+                .onFailure { _syncMessage.value = it.toUserErrorMessage("Failed to log workout") }
         }
     }
 

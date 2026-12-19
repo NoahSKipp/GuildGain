@@ -8,6 +8,7 @@ import com.guildgain.app.core.auth.AuthSessionState
 import com.guildgain.app.core.auth.ServerConfig
 import com.guildgain.app.core.auth.TokenStorage
 import com.guildgain.app.core.auth.normalizeServerBaseUrl
+import com.guildgain.app.core.network.toUserErrorMessage
 import com.guildgain.app.data.repository.GuildGainRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -90,7 +91,7 @@ class AuthViewModel @Inject constructor(
                     if (previousUrl.isNotBlank()) {
                         tokenStorage.saveApiBaseUrlOnly(previousUrl)
                     }
-                    _error.value = "Could not connect to $normalized — ${ex.message ?: "check URL and network"}"
+                    _error.value = "Could not connect to $normalized — ${ex.toUserErrorMessage("check URL and network")}"
                 }
             _isLoading.value = false
         }
@@ -111,7 +112,7 @@ class AuthViewModel @Inject constructor(
                     repository.refreshGuilds()
                 }
                 .onFailure { ex ->
-                    _error.value = ex.message ?: "Invalid username or password."
+                    _error.value = ex.toUserErrorMessage("Invalid username or password.")
                 }
             _isLoading.value = false
         }
@@ -132,7 +133,7 @@ class AuthViewModel @Inject constructor(
                     repository.refreshGuilds()
                 }
                 .onFailure { ex ->
-                    _error.value = ex.message ?: "Unable to create account."
+                    _error.value = ex.toUserErrorMessage("Unable to create account.")
                 }
             _isLoading.value = false
         }
@@ -143,7 +144,7 @@ class AuthViewModel @Inject constructor(
         _error.value = null
         return runCatching { authManager.createAuthorizationIntent() }
             .onFailure {
-                _error.value = it.message ?: "Unable to reach Authentik server"
+                _error.value = it.toUserErrorMessage("Unable to reach Authentik server")
                 _isLoading.value = false
             }
     }
@@ -161,7 +162,7 @@ class AuthViewModel @Inject constructor(
                     repository.refreshGuilds()
                 }
                 .onFailure {
-                    _error.value = it.message ?: "Authentication failed"
+                    _error.value = it.toUserErrorMessage("Authentication failed")
                 }
             _isLoading.value = false
         }

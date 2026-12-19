@@ -1,15 +1,20 @@
 package com.guildgain.app.ui.competitions
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -18,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -27,6 +33,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -37,25 +46,24 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import com.guildgain.app.core.network.dto.CompetitionRulesConfigDto
-import com.guildgain.app.core.network.dto.CreateCompetitionRequestDto
-import com.guildgain.app.core.network.dto.MetricWeightConfigDto
 import com.guildgain.app.core.network.dto.PreviewXpRequestDto
-import com.guildgain.app.core.network.dto.ProgressionConfigDto
 import com.guildgain.app.core.theme.AmberGold
 import com.guildgain.app.core.theme.GuildGainNumericStyles
 import com.guildgain.app.ui.components.HairlineSectionCard
 import com.guildgain.app.ui.components.XpPill
 import com.guildgain.app.ui.components.formatMetricValue
 import com.guildgain.app.ui.components.formatWinCondition
-import java.time.Instant
+import kotlinx.coroutines.launch
+import java.time.LocalDate
 import java.time.ZoneId
+import java.time.ZoneOffset
 import java.time.temporal.ChronoUnit
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -68,6 +76,20 @@ fun CreateCompetitionScreen(
     val template by viewModel.selectedTemplateForCreate.collectAsState()
     val guilds by viewModel.guilds.collectAsState()
     val xpPreview by viewModel.xpPreview.collectAsState()
+    val isSubmitting by viewModel.isSubmitting.collectAsState()
+    val createError by viewModel.createError.collectAsState()
+
+    val snackbarHostState = remember { SnackbarHostState() }
+    val coroutineScope = rememberCoroutineScope()
+    var validationError by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(Unit) {
+        viewModel.clearCreateError()
+    }
+
+    LaunchedEffect(createError) {
+        createError?.let { snackbarHostState.showSnackbar(it) }
+    }
 
     val sports = listOf("RUNNING", "WALKING", "STRENGTH", "CYCLING", "SWIMMING", "GENERAL_FITNESS")
     val metrics = listOf(
@@ -91,7 +113,10 @@ fun CreateCompetitionScreen(
     var unitLabel by remember(template) { mutableStateOf(template?.unitLabel ?: initRules?.unitLabel ?: "") }
     var exerciseFilter by remember(template) { mutableStateOf(initRules?.exerciseFilter ?: "") }
     var targetText by remember(template) {
-        mutableStateOf(template?.defaultTargetValue?.toString() ?: "10")
+        mutableStateOf(
+            template?.defaultTargetValue?.toString()
+                ?: if (template?.winCondition == "MOST_IN_TIMEFRAME") "" else "10",
+        )
     }
     var durationHoursText by remember(template) {
         mutableStateOf(template?.defaultDurationHours?.toString() ?: "168")
@@ -112,67 +137,53 @@ fun CreateCompetitionScreen(
     var selectedGuildId by remember { mutableStateOf<String?>(null) }
     var saveAsTemplate by remember { mutableStateOf(false) }
 
-    val parsedTarget = targetText.toDoubleOrNull()
-    val parsedDuration = durationHoursText.toIntOrNull() ?: 168
-    val showCadenceRules = cadence != "NONE" ||
-        winCondition == "DAILY_QUOTA_STREAK" ||
-        winCondition == "LAST_STANDING"
+    val parsedTarget = targetText.trim().toDoubleOrNull()
+    val parsedDuration = durationHoursText.trim().toIntOrNull() ?: 168
+    val showCadenceRules = usesCadenceRules(winCondition, cadence)
+    val deviceTimezone = remember { ZoneId.systemDefault().id }
 
     val computedStartIso = remember(startDateText) {
         val trimmed = startDateText.trim()
         if (Regex("^\\d{4}-\\d{2}-\\d{2}$").matches(trimmed)) {
-            runCatching { Instant.parse("${trimmed}T00:00:00Z").toString() }.getOrNull()
+            runCatching { LocalDate.parse(trimmed).atStartOfDay(ZoneOffset.UTC).toInstant().toString() }.getOrNull()
         } else {
             null
         }
     }
     val computedEndIso = remember(computedStartIso, parsedDuration) {
         computedStartIso?.let {
-            Instant.parse(it).plus(parsedDuration.coerceAtLeast(1).toLong(), ChronoUnit.HOURS).toString()
+            java.time.Instant.parse(it).plus(parsedDuration.coerceAtLeast(1).toLong(), ChronoUnit.HOURS).toString()
         }
     }
 
+    val currentFormInput = CreateCompetitionFormInput(
+        templateId = template?.id,
+        guildId = selectedGuildId,
+        name = name,
+        description = description,
+        sportCategory = sportCategory,
+        metricType = metricType,
+        winCondition = winCondition,
+        unitLabel = unitLabel,
+        exerciseFilter = exerciseFilter,
+        targetText = targetText,
+        durationHoursText = durationHoursText,
+        startDateText = startDateText,
+        cadence = cadence,
+        progType = progType,
+        baseTargetText = baseTargetText,
+        incrementText = incrementText,
+        graceText = graceText,
+        carryOverMode = carryOverMode,
+        saveAsTemplate = saveAsTemplate,
+        timezone = deviceTimezone,
+    )
+
     val builtRules = remember(
         cadence, winCondition, unitLabel, exerciseFilter, progType,
-        baseTargetText, incrementText, graceText, carryOverMode,
+        baseTargetText, incrementText, graceText, carryOverMode, deviceTimezone,
     ) {
-        val isMulti = winCondition == "MULTI_METRIC_POINTS"
-        val effectiveCadence = if (showCadenceRules && cadence == "NONE") "DAILY" else cadence
-        val hasExtras = unitLabel.isNotBlank() || exerciseFilter.isNotBlank()
-        if (!showCadenceRules && !isMulti && !hasExtras) {
-            null
-        } else {
-            val base = baseTargetText.toDoubleOrNull()?.coerceAtLeast(0.1) ?: 1.0
-            val inc = incrementText.toDoubleOrNull() ?: 0.0
-            CompetitionRulesConfigDto(
-                version = 1,
-                unitLabel = unitLabel.trim().ifBlank { null },
-                exerciseFilter = exerciseFilter.trim().ifBlank { null },
-                timezone = ZoneId.systemDefault().id,
-                cadence = effectiveCadence,
-                progression = if (effectiveCadence != "NONE") {
-                    ProgressionConfigDto(
-                        type = progType,
-                        baseTarget = base,
-                        increment = if (progType == "LINEAR" || progType == "STEP_UP") inc else null,
-                        everyNPeriods = if (progType == "STEP_UP") 7 else null,
-                        multiplier = if (progType == "MULTIPLICATIVE") 1.05 else null,
-                    )
-                } else null,
-                carryOverMode = carryOverMode,
-                gracePeriods = graceText.toIntOrNull()?.coerceIn(0, 30) ?: 0,
-                eliminateOnMiss = winCondition == "LAST_STANDING",
-                metricWeights = if (isMulti) {
-                    listOf(
-                        MetricWeightConfigDto("DISTANCE_KM", pointsPerUnit = 10.0),
-                        MetricWeightConfigDto("STEPS", pointsPerUnit = 0.002),
-                        MetricWeightConfigDto("VOLUME_KG", pointsPerUnit = 0.01),
-                        MetricWeightConfigDto("REPS", pointsPerUnit = 0.5),
-                        MetricWeightConfigDto("ACTIVE_MINUTES", pointsPerUnit = 1.0),
-                    )
-                } else null,
-            )
-        }
+        buildRulesConfigForForm(currentFormInput)
     }
 
     LaunchedEffect(
@@ -184,8 +195,8 @@ fun CreateCompetitionScreen(
                 sportCategory = sportCategory,
                 metricType = metricType,
                 winCondition = winCondition,
-                targetValue = if (cadence == "NONE") parsedTarget else null,
-                durationHours = parsedDuration.toDouble(),
+                targetValue = if (!showCadenceRules) parsedTarget?.takeIf { it > 0.0 } else null,
+                durationHours = parsedDuration.coerceAtLeast(1).toDouble(),
                 activeParticipants = 4,
                 startTime = computedStartIso,
                 endTime = computedEndIso,
@@ -195,8 +206,12 @@ fun CreateCompetitionScreen(
         )
     }
 
+    val inlineError = validationError ?: createError
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = WindowInsets(0),
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             Column {
                 TopAppBar(
@@ -211,6 +226,76 @@ fun CreateCompetitionScreen(
                     ),
                 )
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            }
+        },
+        bottomBar = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.background)
+                    .imePadding(),
+            ) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    if (!inlineError.isNullOrBlank()) {
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.errorContainer,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.35f)),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                text = inlineError,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                modifier = Modifier.padding(12.dp),
+                            )
+                        }
+                    }
+                    Button(
+                        onClick = {
+                            validationError = null
+                            viewModel.clearCreateError()
+                            when (val result = buildCreateCompetitionRequest(currentFormInput)) {
+                                is CreateCompetitionFormResult.Invalid -> {
+                                    validationError = result.message
+                                    coroutineScope.launch {
+                                        snackbarHostState.showSnackbar(result.message)
+                                    }
+                                }
+                                is CreateCompetitionFormResult.Valid -> {
+                                    viewModel.createCompetition(
+                                        result.request,
+                                        onCreated = onCreated,
+                                    )
+                                }
+                            }
+                        },
+                        enabled = !isSubmitting,
+                        elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(52.dp),
+                    ) {
+                        if (isSubmitting) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.onPrimary,
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Text("Starting challenge...")
+                        } else {
+                            Text("Start Challenge")
+                        }
+                    }
+                }
             }
         },
     ) { innerPadding ->
@@ -555,38 +640,6 @@ fun CreateCompetitionScreen(
             }
 
             Spacer(modifier = Modifier.height(6.dp))
-
-            Button(
-                onClick = {
-                    viewModel.createCompetition(
-                        CreateCompetitionRequestDto(
-                            templateId = template?.id,
-                            guildId = selectedGuildId,
-                            name = name.trim(),
-                            description = description.trim().ifBlank { null },
-                            sportCategory = sportCategory,
-                            metricType = metricType,
-                            winCondition = winCondition,
-                            targetValue = if (!showCadenceRules) parsedTarget else null,
-                            unitLabel = unitLabel.trim().ifBlank { null },
-                            rulesConfig = builtRules,
-                            startTime = computedStartIso,
-                            endTime = computedEndIso,
-                            durationHours = parsedDuration.coerceAtLeast(1),
-                            saveAsTemplate = saveAsTemplate,
-                        ),
-                        onCreated = onCreated,
-                    )
-                },
-                enabled = name.trim().length >= 2 && parsedDuration >= 1,
-                elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp),
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp),
-            ) {
-                Text("Start Challenge")
-            }
         }
     }
 }

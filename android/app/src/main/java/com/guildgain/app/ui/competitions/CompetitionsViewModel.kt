@@ -9,6 +9,7 @@ import com.guildgain.app.core.network.dto.CreateCompetitionRequestDto
 import com.guildgain.app.core.network.dto.GuildSummaryDto
 import com.guildgain.app.core.network.dto.PreviewXpRequestDto
 import com.guildgain.app.core.network.dto.PreviewXpResponseDto
+import com.guildgain.app.core.network.toUserErrorMessage
 import com.guildgain.app.data.repository.GuildGainRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -43,6 +44,12 @@ class CompetitionsViewModel @Inject constructor(
     private val _isLoading = MutableStateFlow(false)
     val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
 
+    private val _isSubmitting = MutableStateFlow(false)
+    val isSubmitting: StateFlow<Boolean> = _isSubmitting.asStateFlow()
+
+    private val _createError = MutableStateFlow<String?>(null)
+    val createError: StateFlow<String?> = _createError.asStateFlow()
+
     private val _selectedTemplateForCreate = MutableStateFlow<CompetitionTemplateDto?>(null)
     val selectedTemplateForCreate: StateFlow<CompetitionTemplateDto?> = _selectedTemplateForCreate.asStateFlow()
 
@@ -61,6 +68,7 @@ class CompetitionsViewModel @Inject constructor(
     }
 
     fun selectTemplateForCreate(template: CompetitionTemplateDto?) {
+        _createError.value = null
         _selectedTemplateForCreate.value = template
     }
 
@@ -69,7 +77,7 @@ class CompetitionsViewModel @Inject constructor(
             _isLoading.value = true
             repository.getCompetitionDetail(competitionId)
                 .onSuccess { _detail.value = it }
-                .onFailure { _message.value = it.message ?: "Failed to load competition" }
+                .onFailure { _message.value = it.toUserErrorMessage("Failed to load competition") }
             _isLoading.value = false
         }
     }
@@ -82,7 +90,7 @@ class CompetitionsViewModel @Inject constructor(
                     loadDetail(competitionId)
                     refreshAll()
                 }
-                .onFailure { _message.value = it.message ?: "Unable to join" }
+                .onFailure { _message.value = it.toUserErrorMessage("Unable to join") }
         }
     }
 
@@ -94,7 +102,7 @@ class CompetitionsViewModel @Inject constructor(
                     loadDetail(competitionId)
                     refreshAll()
                 }
-                .onFailure { _message.value = it.message ?: "Unable to leave" }
+                .onFailure { _message.value = it.toUserErrorMessage("Unable to leave") }
         }
     }
 
@@ -112,7 +120,7 @@ class CompetitionsViewModel @Inject constructor(
                     loadDetail(competitionId)
                     refreshAll()
                 }
-                .onFailure { _message.value = it.message ?: "Failed to log volume" }
+                .onFailure { _message.value = it.toUserErrorMessage("Failed to log volume") }
         }
     }
 
@@ -142,7 +150,7 @@ class CompetitionsViewModel @Inject constructor(
                     loadDetail(competitionId)
                     refreshAll()
                 }
-                .onFailure { _message.value = it.message ?: "Failed to log progress" }
+                .onFailure { _message.value = it.toUserErrorMessage("Failed to log progress") }
         }
     }
 
@@ -153,17 +161,31 @@ class CompetitionsViewModel @Inject constructor(
     }
 
     fun createCompetition(req: CreateCompetitionRequestDto, onCreated: (String) -> Unit) {
+        if (_isSubmitting.value) return
         viewModelScope.launch {
-            _isLoading.value = true
-            repository.createCompetition(req)
-                .onSuccess { created ->
-                    _selectedTemplateForCreate.value = null
-                    refreshAll()
-                    onCreated(created.id)
-                }
-                .onFailure { _message.value = it.message ?: "Failed to create competition" }
-            _isLoading.value = false
+            _isSubmitting.value = true
+            _createError.value = null
+            try {
+                repository.createCompetition(req)
+                    .onSuccess { created ->
+                        _selectedTemplateForCreate.value = null
+                        _message.value = "Started ${created.name}!"
+                        refreshAll()
+                        onCreated(created.id)
+                    }
+                    .onFailure { err ->
+                        val msg = err.toUserErrorMessage("Failed to create competition")
+                        _createError.value = msg
+                        _message.value = msg
+                    }
+            } finally {
+                _isSubmitting.value = false
+            }
         }
+    }
+
+    fun clearCreateError() {
+        _createError.value = null
     }
 
     fun clearMessage() {

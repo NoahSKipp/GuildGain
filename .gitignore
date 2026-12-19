@@ -1,9 +1,11 @@
 # Dependencies
 node_modules/
 backend/node_modules/
+web/node_modules/
 
 # Build outputs
 backend/dist/
+web/dist/
 android/.gradle/
 android/.kotlin/
 android/build/

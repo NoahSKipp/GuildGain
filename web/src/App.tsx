@@ -1,0 +1,213 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import {
+  createApiClient,
+  type ActivityLogItem,
+  type CompetitionSummary,
+  type CompetitionTemplate,
+  type FriendsResponse,
+  type GuildSummary,
+  type MeResponse,
+  type XpLedgerEntry,
+} from './lib/api';
+import { AuthProvider, useAuth } from './lib/auth';
+import { Layout } from './components/Layout';
+import { LogActivityModal } from './components/LogActivityModal';
+import { AuthCallbackPage } from './pages/AuthCallbackPage';
+import { CompetitionDetailPage } from './pages/CompetitionDetailPage';
+import { CompetitionsPage } from './pages/CompetitionsPage';
+import { DashboardPage } from './pages/DashboardPage';
+import { GuildDetailPage } from './pages/GuildDetailPage';
+import { GuildsPage } from './pages/GuildsPage';
+import { JoinGuildPage } from './pages/JoinGuildPage';
+import { LoginPage } from './pages/LoginPage';
+import { ProfilePage } from './pages/ProfilePage';
+
+const THEME_KEY = 'guildgain_theme';
+
+const AppRoutes: React.FC = () => {
+  const { accessToken, isAuthenticated, isReady, refreshTokens, signOut } = useAuth();
+  const tokenRef = useRef<string | null>(accessToken);
+  tokenRef.current = accessToken;
+
+  const [theme, setTheme] = useState<'dark' | 'light'>(() => {
+    const saved = localStorage.getItem(THEME_KEY);
+    return saved === 'light' ? 'light' : 'dark';
+  });
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+    localStorage.setItem(THEME_KEY, theme);
+  }, [theme]);
+
+  const toggleTheme = useCallback(() => {
+    setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
+  }, []);
+
+  const api = useMemo(
+    () => createApiClient(() => tokenRef.current, refreshTokens, signOut),
+    [refreshTokens, signOut],
+  );
+
+  const [me, setMe] = useState<MeResponse | null>(null);
+  const [competitions, setCompetitions] = useState<CompetitionSummary[]>([]);
+  const [templates, setTemplates] = useState<CompetitionTemplate[]>([]);
+  const [guilds, setGuilds] = useState<GuildSummary[]>([]);
+  const [friends, setFriends] = useState<FriendsResponse>({ accepted: [], incoming: [], outgoing: [] });
+  const [activities, setActivities] = useState<ActivityLogItem[]>([]);
+  const [xpHistory, setXpHistory] = useState<XpLedgerEntry[]>([]);
+  const [showQuickLog, setShowQuickLog] = useState(false);
+
+  const refreshAll = useCallback(async () => {
+    if (!tokenRef.current) return;
+    const [meRes, compsRes, tmplRes, guildsRes, friendsRes, actRes, xpRes] = await Promise.all([
+      api.getMe(),
+      api.getCompetitions(),
+      api.getTemplates(),
+      api.getGuilds(),
+      api.getFriends(),
+      api.getMyActivities(50),
+      api.getXpHistory(30),
+    ]);
+    setMe(meRes);
+    setCompetitions(compsRes.competitions);
+    setTemplates(tmplRes.templates);
+    setGuilds(guildsRes.guilds);
+    setFriends(friendsRes);
+    setActivities(actRes.activities);
+    setXpHistory(xpRes.entries);
+  }, [api]);
+
+  useEffect(() => {
+    if (isAuthenticated) {
+      void refreshAll().catch(() => {});
+    } else {
+      setMe(null);
+    }
+  }, [isAuthenticated, refreshAll]);
+
+  if (!isReady) {
+    return (
+      <div className="login-shell">
+        <div className="muted">Loading GuildGain…</div>
+      </div>
+    );
+  }
+
+  return (
+    <>
+      <Routes>
+        <Route
+          path="/login"
+          element={
+            isAuthenticated ? (
+              <Navigate to="/" replace />
+            ) : (
+              <LoginPage theme={theme} onToggleTheme={toggleTheme} />
+            )
+          }
+        />
+        <Route path="/auth/callback" element={<AuthCallbackPage />} />
+        <Route
+          path="/join/:inviteCode"
+          element={
+            <JoinGuildPage
+              theme={theme}
+              onToggleTheme={toggleTheme}
+              joinGuild={api.joinGuild}
+              onGlobalRefresh={refreshAll}
+            />
+          }
+        />
+        <Route
+          path="/"
+          element={
+            isAuthenticated ? (
+              <Layout
+                theme={theme}
+                onToggleTheme={toggleTheme}
+                onQuickLog={() => setShowQuickLog(true)}
+                onSignOut={signOut}
+              />
+            ) : (
+              <LoginPage theme={theme} onToggleTheme={toggleTheme} />
+            )
+          }
+        >
+          <Route
+            index
+            element={
+              <DashboardPage
+                me={me}
+                competitions={competitions}
+                activities={activities}
+                onQuickLog={() => setShowQuickLog(true)}
+              />
+            }
+          />
+          <Route
+            path="competitions"
+            element={
+              <CompetitionsPage
+                competitions={competitions}
+                templates={templates}
+                guilds={guilds}
+                onRefresh={refreshAll}
+                api={api}
+              />
+            }
+          />
+          <Route
+            path="competitions/:id"
+            element={<CompetitionDetailPage api={api} onGlobalRefresh={refreshAll} />}
+          />
+          <Route
+            path="guilds"
+            element={
+              <GuildsPage
+                guilds={guilds}
+                friends={friends}
+                onRefresh={refreshAll}
+                api={api}
+              />
+            }
+          />
+          <Route path="guilds/:id" element={<GuildDetailPage api={api} />} />
+          <Route
+            path="profile"
+            element={
+              <ProfilePage
+                me={me}
+                xpHistory={xpHistory}
+                theme={theme}
+                onToggleTheme={toggleTheme}
+                onSignOut={signOut}
+                onRefresh={refreshAll}
+                api={api}
+              />
+            }
+          />
+        </Route>
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+
+      {showQuickLog && (
+        <LogActivityModal
+          onClose={() => setShowQuickLog(false)}
+          onSubmit={async (payload) => {
+            await api.logManualActivity(payload);
+            await refreshAll();
+          }}
+        />
+      )}
+    </>
+  );
+};
+
+export const App: React.FC = () => (
+  <AuthProvider>
+    <BrowserRouter>
+      <AppRoutes />
+    </BrowserRouter>
+  </AuthProvider>
+);

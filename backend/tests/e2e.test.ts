@@ -11,7 +11,6 @@ import { buildApp } from '../src/app.js';
 import { loadEnv } from '../src/config/env.js';
 import { settleCompetition } from '../src/services/competition-service.js';
 
-const ISSUER = 'https://auth.local.test/application/o/guildgain/';
 const AUDIENCE = 'guildgain-android';
 const DATABASE_URL =
   process.env.DATABASE_URL ?? 'postgresql://guildgain:guildgain@127.0.0.1:5432/guildgain?schema=public';
@@ -25,6 +24,7 @@ const TINY_PNG = Buffer.from(
 
 describe('GuildGain Backend E2E Integration', () => {
   let jwksServer: http.Server;
+  let issuerUrl: string;
   let jwksUri: string;
   let privateKey: KeyLike;
   let uploadDir: string;
@@ -38,7 +38,7 @@ describe('GuildGain Backend E2E Integration', () => {
       email: `${username}@example.test`,
     })
       .setProtectedHeader({ alg: 'RS256', kid: 'test-key-1' })
-      .setIssuer(ISSUER)
+      .setIssuer(issuerUrl)
       .setAudience(AUDIENCE)
       .setSubject(sub)
       .setIssuedAt()
@@ -54,13 +54,51 @@ describe('GuildGain Backend E2E Integration', () => {
     publicJwk.alg = 'RS256';
     publicJwk.use = 'sig';
 
-    jwksServer = http.createServer((_req, res) => {
+    jwksServer = http.createServer(async (req, res) => {
+      const reqUrl = req.url || '/';
+      if (reqUrl.includes('/.well-known/openid-configuration')) {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(
+          JSON.stringify({
+            issuer: issuerUrl,
+            authorization_endpoint: `${issuerUrl}authorize/`,
+            token_endpoint: `${issuerUrl}token/`,
+            jwks_uri: jwksUri,
+            end_session_endpoint: `${issuerUrl}end-session/`,
+          }),
+        );
+        return;
+      }
+      if (req.method === 'POST' && reqUrl.endsWith('/token/')) {
+        const chunks: Buffer[] = [];
+        for await (const chunk of req) {
+          chunks.push(Buffer.from(chunk));
+        }
+        const form = new URLSearchParams(Buffer.concat(chunks).toString('utf-8'));
+        if (form.get('code') === 'valid-test-code' && form.get('code_verifier') === 'valid-verifier') {
+          const jwt = await mintToken('sub-web-user', 'webhero', 'Web Hero');
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end(
+            JSON.stringify({
+              access_token: jwt,
+              refresh_token: 'mock-refresh-token',
+              expires_in: 3600,
+              token_type: 'Bearer',
+            }),
+          );
+          return;
+        }
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_grant', error_description: 'Invalid test code' }));
+        return;
+      }
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ keys: [publicJwk] }));
     });
     await new Promise<void>((resolve) => jwksServer.listen(0, '127.0.0.1', resolve));
     const addr = jwksServer.address();
     if (!addr || typeof addr === 'string') throw new Error('Failed to bind JWKS server');
+    issuerUrl = `http://127.0.0.1:${addr.port}/application/o/guildgain/`;
     jwksUri = `http://127.0.0.1:${addr.port}/jwks/`;
 
     uploadDir = await fs.mkdtemp(path.join(os.tmpdir(), 'guildgain-uploads-'));
@@ -83,7 +121,8 @@ describe('GuildGain Backend E2E Integration', () => {
       NODE_ENV: 'test',
       DATABASE_URL,
       REDIS_URL,
-      AUTHENTIK_ISSUER_URL: ISSUER,
+      PUBLIC_BASE_URL: 'https://guildgain.test',
+      AUTHENTIK_ISSUER_URL: issuerUrl,
       AUTHENTIK_JWKS_URI: jwksUri,
       AUTHENTIK_CLIENT_ID: AUDIENCE,
       AUTHENTIK_AUDIENCE: AUDIENCE,
@@ -99,6 +138,42 @@ describe('GuildGain Backend E2E Integration', () => {
     if (prisma) await prisma.$disconnect();
     if (jwksServer) await new Promise<void>((resolve) => jwksServer.close(() => resolve()));
     if (uploadDir) await fs.rm(uploadDir, { recursive: true, force: true });
+  });
+
+  it('serves web config, OIDC discovery, and exchanges PKCE auth code for a valid JWT', async () => {
+    const configRes = await app.inject({ method: 'GET', url: '/api/v1/config' });
+    expect(configRes.statusCode).toBe(200);
+    expect(configRes.json()).toMatchObject({
+      appName: 'GuildGain',
+      authentikClientId: AUDIENCE,
+      webRedirectUri: 'https://guildgain.test/auth/callback',
+      apkDownloadUrl: 'https://github.com/NoahSKipp/GuildGain/releases/latest',
+    });
+
+    const oidcRes = await app.inject({ method: 'GET', url: '/api/v1/auth/oidc-config' });
+    expect(oidcRes.statusCode).toBe(200);
+    expect(oidcRes.json().authorizationEndpoint).toBe(`${issuerUrl}authorize/`);
+
+    const tokenRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/token',
+      payload: {
+        code: 'valid-test-code',
+        codeVerifier: 'valid-verifier',
+        redirectUri: 'https://guildgain.test/auth/callback',
+      },
+    });
+    expect(tokenRes.statusCode).toBe(200);
+    const { accessToken } = tokenRes.json();
+    expect(accessToken).toBeTruthy();
+
+    const meRes = await app.inject({
+      method: 'GET',
+      url: '/api/v1/me',
+      headers: { authorization: `Bearer ${accessToken}` },
+    });
+    expect(meRes.statusCode).toBe(200);
+    expect(meRes.json().user.username).toBe('webhero');
   });
 
   it('rejects missing/invalid tokens and auto-provisions Authentik users', async () => {

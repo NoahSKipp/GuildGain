@@ -12,6 +12,9 @@ const envSchema = z.object({
   AUTHENTIK_JWKS_URI: z.string().url(),
   AUTHENTIK_CLIENT_ID: z.string().min(1),
   AUTHENTIK_AUDIENCE: z.string().optional(),
+  AUTHENTIK_WEB_CLIENT_ID: z.string().optional(),
+  AUTHENTIK_WEB_CLIENT_SECRET: z.string().optional(),
+  WEB_DIST_DIR: z.string().optional(),
   UPLOAD_DIR: z.string().default('/app/uploads'),
   UPLOAD_MAX_SIZE_MB: z.coerce.number().positive().default(5),
   CORS_ORIGINS: z.string().default('*'),
@@ -21,6 +24,7 @@ const envSchema = z.object({
 
 export type AppEnv = z.infer<typeof envSchema> & {
   AUTHENTIK_AUDIENCE: string;
+  AUTHENTIK_WEB_CLIENT_ID: string;
 };
 
 export function loadEnv(overrides?: Partial<Record<string, string | undefined>>): AppEnv {
@@ -29,5 +33,6 @@ export function loadEnv(overrides?: Partial<Record<string, string | undefined>>)
   return {
     ...parsed,
     AUTHENTIK_AUDIENCE: parsed.AUTHENTIK_AUDIENCE || parsed.AUTHENTIK_CLIENT_ID,
+    AUTHENTIK_WEB_CLIENT_ID: parsed.AUTHENTIK_WEB_CLIENT_ID || parsed.AUTHENTIK_CLIENT_ID,
   };
 }

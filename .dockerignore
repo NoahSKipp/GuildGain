@@ -1,0 +1,10 @@
+**/node_modules
+android
+backend/dist
+web/dist
+.git
+.env
+.env.*
+backups
+uploads
+backend/uploads

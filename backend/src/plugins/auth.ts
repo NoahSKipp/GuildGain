@@ -109,9 +109,16 @@ const authPluginImpl: FastifyPluginAsync<AuthPluginOptions> = async (fastify, op
     }
 
     try {
+      const allowedAudiences = [
+        ...new Set([
+          opts.env.AUTHENTIK_AUDIENCE,
+          opts.env.AUTHENTIK_CLIENT_ID,
+          opts.env.AUTHENTIK_WEB_CLIENT_ID,
+        ]),
+      ];
       const { payload } = await jwtVerify(token, jwks, {
         issuer: [issuerWithSlash, issuerWithoutSlash],
-        audience: opts.env.AUTHENTIK_AUDIENCE,
+        audience: allowedAudiences,
       });
 
       const user = await provisionOrSyncUser(opts.prisma, payload);

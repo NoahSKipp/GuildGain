@@ -24,6 +24,24 @@ import { guildRoutes } from './routes/guilds.js';
 import { healthRoutes } from './routes/health.js';
 import { templateRoutes } from './routes/templates.js';
 import { userRoutes } from './routes/users.js';
+import { webAuthRoutes } from './routes/web-auth.js';
+
+async function resolveWebDistDir(configured?: string): Promise<string | null> {
+  const candidates = [
+    ...(configured ? [path.resolve(configured)] : []),
+    path.resolve(process.cwd(), 'public'),
+    path.resolve(process.cwd(), '../web/dist'),
+  ];
+  for (const dir of candidates) {
+    try {
+      await fs.access(path.join(dir, 'index.html'));
+      return dir;
+    } catch {
+      // Try next candidate
+    }
+  }
+  return null;
+}
 
 export interface BuildAppOptions {
   env: AppEnv;
@@ -121,6 +139,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   }
 
   await app.register(healthRoutes, { prisma, redis });
+  await app.register(webAuthRoutes, { env });
   await app.register(userRoutes, { prisma, env });
   await app.register(friendRoutes, { prisma });
   await app.register(guildRoutes, { prisma, redis, env });
@@ -132,6 +151,31 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
       : undefined,
   });
   await app.register(activityRoutes, { prisma, redis });
+
+  const webDistDir = await resolveWebDistDir(env.WEB_DIST_DIR);
+  if (webDistDir) {
+    const indexHtml = await fs.readFile(path.join(webDistDir, 'index.html'), 'utf-8');
+    await app.register(staticFiles, {
+      root: webDistDir,
+      prefix: '/',
+      decorateReply: false,
+      index: ['index.html'],
+      wildcard: false,
+    });
+
+    app.setNotFoundHandler((request, reply) => {
+      const cleanPath = request.url.split('?')[0] || '/';
+      const isApiOrDocs =
+        cleanPath.startsWith('/api/') ||
+        cleanPath.startsWith('/uploads/') ||
+        cleanPath.startsWith('/docs') ||
+        cleanPath === '/health';
+      if (request.method === 'GET' && !isApiOrDocs) {
+        return reply.code(200).type('text/html; charset=utf-8').send(indexHtml);
+      }
+      return reply.code(404).send({ error: 'Not Found', message: 'Route not found' });
+    });
+  }
 
   app.setErrorHandler((err, request, reply) => {
     request.log.error({ err }, 'Unhandled request error');

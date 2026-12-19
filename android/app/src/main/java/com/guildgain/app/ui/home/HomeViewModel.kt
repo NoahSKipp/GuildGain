@@ -4,14 +4,18 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.guildgain.app.core.database.CachedActivityEntity
 import com.guildgain.app.core.database.CachedCompetitionEntity
+import com.guildgain.app.core.database.CachedGuildEntity
 import com.guildgain.app.core.database.CachedUserEntity
 import com.guildgain.app.core.health.HealthConnectAvailability
+import com.guildgain.app.core.network.dto.CompetitionDetailDto
+import com.guildgain.app.core.network.dto.GuildLeaderboardEntryDto
 import com.guildgain.app.data.repository.GuildGainRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -33,6 +37,26 @@ class HomeViewModel @Inject constructor(
     val recentActivities: StateFlow<List<CachedActivityEntity>> = repository.cachedActivities
         .map { list -> list.sortedByDescending { it.recordedAt }.take(6) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val dailyHealthSummary: StateFlow<DailyHealthSummary> = repository.cachedActivities
+        .map { activities -> computeDailyHealthSummary(activities) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), DailyHealthSummary())
+
+    val primaryGuild: StateFlow<CachedGuildEntity?> = repository.cachedGuilds
+        .map { list -> list.firstOrNull() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    private val _selectedCompetitionId = MutableStateFlow<String?>(null)
+    val selectedCompetitionId: StateFlow<String?> = _selectedCompetitionId.asStateFlow()
+
+    private val _featuredDetail = MutableStateFlow<CompetitionDetailDto?>(null)
+    val featuredDetail: StateFlow<CompetitionDetailDto?> = _featuredDetail.asStateFlow()
+
+    private val _guildLeaderboardScope = MutableStateFlow("monthly")
+    val guildLeaderboardScope: StateFlow<String> = _guildLeaderboardScope.asStateFlow()
+
+    private val _guildLeaderboard = MutableStateFlow<List<GuildLeaderboardEntryDto>>(emptyList())
+    val guildLeaderboard: StateFlow<List<GuildLeaderboardEntryDto>> = _guildLeaderboard.asStateFlow()
 
     private val _isInitialLoading = MutableStateFlow(true)
     val isInitialLoading: StateFlow<Boolean> = _isInitialLoading.asStateFlow()
@@ -56,6 +80,24 @@ class HomeViewModel @Inject constructor(
 
     init {
         refresh(syncHealth = false)
+    }
+
+    fun selectCompetition(id: String) {
+        _selectedCompetitionId.value = id
+        viewModelScope.launch {
+            loadCompetitionDetail(id)
+        }
+    }
+
+    fun setGuildLeaderboardScope(scope: String) {
+        if (_guildLeaderboardScope.value == scope) return
+        _guildLeaderboardScope.value = scope
+        viewModelScope.launch {
+            val guildId = primaryGuild.value?.id ?: repository.cachedGuilds.firstOrNull()?.firstOrNull()?.id
+            if (guildId != null) {
+                loadGuildLeaderboard(guildId, scope)
+            }
+        }
     }
 
     fun checkPermissions() {
@@ -85,6 +127,25 @@ class HomeViewModel @Inject constructor(
             }
 
             repository.refreshDashboard()
+            repository.refreshGuilds()
+
+            val activeList = repository.cachedCompetitions.firstOrNull()?.filter { it.status == "ACTIVE" }.orEmpty()
+            val featuredId = _selectedCompetitionId.value?.takeIf { id -> activeList.any { it.id == id } }
+                ?: activeList.firstOrNull()?.id
+            if (featuredId != null) {
+                _selectedCompetitionId.value = featuredId
+                loadCompetitionDetail(featuredId)
+            } else {
+                _featuredDetail.value = null
+            }
+
+            val guildId = repository.cachedGuilds.firstOrNull()?.firstOrNull()?.id
+            if (guildId != null) {
+                loadGuildLeaderboard(guildId, _guildLeaderboardScope.value)
+            } else {
+                _guildLeaderboard.value = emptyList()
+            }
+
             updateLastSyncLabel()
             _isRefreshing.value = false
             _isInitialLoading.value = false
@@ -94,13 +155,26 @@ class HomeViewModel @Inject constructor(
     fun logStrengthVolume(exerciseName: String, sets: Int, reps: Int, weightKg: Double) {
         viewModelScope.launch {
             repository.logManualStrengthVolume(null, exerciseName, sets, reps, weightKg)
-                .onSuccess { _syncMessage.value = "Logged $exerciseName" }
+                .onSuccess {
+                    _syncMessage.value = "Logged $exerciseName"
+                    _selectedCompetitionId.value?.let { loadCompetitionDetail(it) }
+                }
                 .onFailure { _syncMessage.value = it.message ?: "Failed to log workout" }
         }
     }
 
     fun clearSyncMessage() {
         _syncMessage.value = null
+    }
+
+    private suspend fun loadCompetitionDetail(competitionId: String) {
+        repository.getCompetitionDetail(competitionId)
+            .onSuccess { detail -> _featuredDetail.value = detail }
+    }
+
+    private suspend fun loadGuildLeaderboard(guildId: String, scope: String) {
+        repository.getGuildLeaderboard(guildId, scope)
+            .onSuccess { entries -> _guildLeaderboard.value = entries }
     }
 
     private fun updateLastSyncLabel() {

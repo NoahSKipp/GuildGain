@@ -44,6 +44,7 @@ data class CachedCompetitionEntity(
     val metricType: String,
     val winCondition: String,
     val targetValue: Double?,
+    val unitLabel: String? = null,
     val startTime: String,
     val endTime: String,
     val status: String,

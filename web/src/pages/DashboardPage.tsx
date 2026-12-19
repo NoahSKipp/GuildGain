@@ -6,6 +6,7 @@ import type {
   CompetitionDetail,
   CompetitionSummary,
   GuildEvent,
+  GuildLeaderboardEntry,
   GuildSummary,
   MeResponse,
 } from '../lib/api';
@@ -17,6 +18,15 @@ import {
   formatTodayDate,
   formatWinCondition,
 } from '../lib/format';
+import {
+  computeCompetitionStandingInsight,
+  computeDailyHealthSummary,
+} from '../lib/insights';
+import { DailyHealthPanel } from '../components/DailyHealthPanel';
+import {
+  GuildLeaderboardCard,
+  type LeaderboardScope,
+} from '../components/GuildLeaderboardCard';
 import { ProgressRing } from '../components/ProgressRing';
 import { RaceTrack } from '../components/RaceTrack';
 import { DashboardSkeleton, LedgerRowSkeleton } from '../components/Skeleton';
@@ -32,6 +42,10 @@ interface DashboardPageProps {
   api: {
     getCompetitionDetail: (id: string) => Promise<CompetitionDetail>;
     getGuildFeed: (guildId: string) => Promise<{ events: GuildEvent[] }>;
+    getGuildLeaderboard: (
+      guildId: string,
+      scope: LeaderboardScope,
+    ) => Promise<{ entries: GuildLeaderboardEntry[] }>;
   };
   onQuickLog: (competitionId?: string | null) => void;
 }
@@ -66,7 +80,23 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
 
   const [featuredDetail, setFeaturedDetail] = useState<CompetitionDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
+
+  const [selectedGuildId, setSelectedGuildId] = useState<string | null>(null);
+  const activeGuildId = useMemo(
+    () => guilds.find((g) => g.id === selectedGuildId)?.id ?? guilds[0]?.id ?? null,
+    [guilds, selectedGuildId],
+  );
+
+  const [guildScope, setGuildScope] = useState<LeaderboardScope>('monthly');
+  const [guildEntries, setGuildEntries] = useState<GuildLeaderboardEntry[]>([]);
+  const [guildLbLoading, setGuildLbLoading] = useState(false);
+  const [guildLbError, setGuildLbError] = useState<string | null>(null);
   const [guildFeed, setGuildFeed] = useState<GuildEvent[]>([]);
+
+  const healthSummary = useMemo(
+    () => computeDailyHealthSummary(activities),
+    [activities],
+  );
 
   useEffect(() => {
     if (!featured) {
@@ -92,29 +122,47 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
   }, [featured?.id, api]);
 
   useEffect(() => {
-    const primaryGuild = guilds[0];
-    if (!primaryGuild) {
+    if (!activeGuildId) {
+      setGuildEntries([]);
       setGuildFeed([]);
+      setGuildLbError(null);
       return;
     }
     let active = true;
-    api
-      .getGuildFeed(primaryGuild.id)
-      .then((res) => {
-        if (active) setGuildFeed(res.events.slice(0, 5));
+    setGuildLbLoading(true);
+    setGuildLbError(null);
+    Promise.all([
+      api.getGuildLeaderboard(activeGuildId, guildScope),
+      api.getGuildFeed(activeGuildId),
+    ])
+      .then(([lbRes, feedRes]) => {
+        if (!active) return;
+        setGuildEntries(lbRes.entries);
+        setGuildFeed(feedRes.events.slice(0, 4));
       })
-      .catch(() => {
-        if (active) setGuildFeed([]);
+      .catch((err) => {
+        if (!active) return;
+        setGuildLbError(err instanceof Error ? err.message : 'Unable to load guild standings.');
+      })
+      .finally(() => {
+        if (active) setGuildLbLoading(false);
       });
     return () => {
       active = false;
     };
-  }, [guilds[0]?.id, api]);
+  }, [activeGuildId, guildScope, api]);
 
-  const lastHealthSync = useMemo(() => {
-    const hc = activities.find((a) => a.source === 'HEALTH_CONNECT');
-    return hc ? formatRelativeTime(hc.recordedAt) : null;
-  }, [activities]);
+  const standingInsight = useMemo(
+    () =>
+      featured
+        ? computeCompetitionStandingInsight(
+            featured,
+            featuredDetail && featuredDetail.id === featured.id ? featuredDetail : null,
+            me?.user.id,
+          )
+        : null,
+    [featured, featuredDetail, me?.user.id],
+  );
 
   if (loading && !me) {
     return <DashboardSkeleton />;
@@ -167,11 +215,10 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
 
       {/* Asymmetric 65% / 35% Split */}
       <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,65fr)_minmax(0,35fr)] gap-6 items-start">
-        {/* Left 65%: Single Primary Competition Anchor + Scannable Ledger */}
+        {/* Left 65%: Featured Competition Anchor + Google Health Insights + Other Active Ledger */}
         <div className="space-y-6 min-w-0">
           {featured ? (
             <section className="gg-panel overflow-hidden" aria-label="Featured active competition">
-              {/* Optional compact switcher when multiple active competitions exist */}
               {activeComps.length > 1 && (
                 <div className="px-5 py-2.5 border-b border-hairline flex items-center gap-1.5 overflow-x-auto">
                   {activeComps.map((c) => {
@@ -194,7 +241,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                 </div>
               )}
 
-              <div className="p-6 space-y-6">
+              <div className="p-6 space-y-5">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="space-y-1.5 min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
@@ -230,7 +277,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                         progress={progress}
                         valueText={`${Math.round(progress * 100)}%`}
                         labelText={featured.myRank ? `Rank #${featured.myRank}` : 'Open'}
-                        size={128}
+                        size={124}
                         strokeWidth={10}
                         color={isFirst ? 'var(--accent-amber-arc)' : 'var(--accent-teal-arc)'}
                       />
@@ -238,18 +285,25 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                         <div className="space-y-1">
                           <div className="flex items-baseline flex-wrap gap-x-2">
                             <span className="text-3xl font-semibold tabular-mono tracking-tight text-ink">
-                              {formatMetricValue(featured.myCurrentValue, featured.metricType)}
+                              {formatMetricValue(featured.myCurrentValue, featured.metricType, featured.unitLabel)}
                             </span>
                             {featured.targetValue && (
                               <span className="text-sm tabular-mono text-ink-muted">
-                                / {formatMetricValue(featured.targetValue, featured.metricType)}
+                                / {formatMetricValue(featured.targetValue, featured.metricType, featured.unitLabel)}
                               </span>
                             )}
                           </div>
                           <p className="text-xs text-ink-secondary tabular-mono">
                             {featured.participantCount} participants · Leader at{' '}
-                            {formatMetricValue(featured.leaderValue, featured.metricType)}
+                            {formatMetricValue(featured.leaderValue, featured.metricType, featured.unitLabel)}
                           </p>
+                          {featured.currentPeriod && (
+                            <p className="text-xs text-teal tabular-mono font-medium">
+                              {featured.currentPeriod.label}/{featured.currentPeriod.totalPeriods} · Quota:{' '}
+                              {formatMetricValue(featured.currentPeriod.effectiveTarget, featured.metricType, featured.unitLabel)}{' '}
+                              (logged {formatMetricValue(featured.currentPeriod.myValue, featured.metricType, featured.unitLabel)})
+                            </p>
+                          )}
                         </div>
 
                         <div className="flex flex-wrap items-center gap-2">
@@ -275,11 +329,47 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                   );
                 })()}
 
+                {/* Actionable Standing Insights Strip */}
+                {standingInsight && (
+                  <div className="grid grid-cols-1 sm:grid-cols-3 border border-hairline rounded-md divide-y sm:divide-y-0 sm:divide-x divide-hairline bg-canvas">
+                    <div className="px-3.5 py-2.5 space-y-0.5">
+                      <div className="text-[11px] uppercase tracking-[0.06em] text-ink-muted font-medium">
+                        Standing gap
+                      </div>
+                      <div className="text-xs tabular-mono font-medium text-ink">
+                        {standingInsight.gapLabel}
+                      </div>
+                    </div>
+                    <div className="px-3.5 py-2.5 space-y-0.5">
+                      <div className="text-[11px] uppercase tracking-[0.06em] text-ink-muted font-medium">
+                        Required pace
+                      </div>
+                      <div className="text-xs tabular-mono font-medium text-ink">
+                        {standingInsight.paceLabel ?? 'Open-ended'}
+                      </div>
+                    </div>
+                    <div className="px-3.5 py-2.5 space-y-0.5">
+                      <div className="text-[11px] uppercase tracking-[0.06em] text-ink-muted font-medium">
+                        Projected payout
+                      </div>
+                      <div
+                        className={`text-xs tabular-mono font-medium ${
+                          standingInsight.inPayoutZone && standingInsight.projectedXp > 0
+                            ? 'text-amber'
+                            : 'text-ink-secondary'
+                        }`}
+                      >
+                        {standingInsight.payoutLabel}
+                      </div>
+                    </div>
+                  </div>
+                )}
+
                 {/* Live Head-to-Head Race Track */}
                 <div className="pt-2 border-t border-hairline">
                   {detailLoading && !featuredDetail ? (
                     <LedgerRowSkeleton count={3} />
-                  ) : featuredDetail ? (
+                  ) : featuredDetail && featuredDetail.id === featured.id ? (
                     <RaceTrack
                       participants={featuredDetail.participants}
                       metricType={featuredDetail.metricType}
@@ -313,7 +403,10 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
             </section>
           )}
 
-          {/* Secondary Active Competitions Ledger */}
+          {/* Google Health Daily Insights */}
+          <DailyHealthPanel summary={healthSummary} />
+
+          {/* Secondary Active Competitions Ledger with live standing & mini progress */}
           {secondaryComps.length > 0 && (
             <section className="gg-panel overflow-hidden" aria-label="Other active competitions">
               <div className="px-5 py-3 border-b border-hairline flex items-center justify-between">
@@ -329,39 +422,74 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                 </button>
               </div>
               <div className="divide-y divide-hairline">
-                {secondaryComps.map((comp) => (
-                  <button
-                    key={comp.id}
-                    type="button"
-                    onClick={() => navigate(`/competitions/${comp.id}`)}
-                    className="w-full px-5 py-3.5 flex items-center justify-between gap-4 text-left hover:bg-hover transition-colors duration-150 ease-out"
-                  >
-                    <div className="min-w-0 space-y-0.5">
-                      <div className="text-sm font-medium text-ink truncate">{comp.name}</div>
-                      <div className="text-xs text-ink-muted">
-                        {formatSportLabel(comp.sportCategory)} · {formatTimeRemaining(comp.endTime)}
+                {secondaryComps.map((comp) => {
+                  const denom = comp.targetValue ?? Math.max(1, comp.leaderValue);
+                  const pct = Math.max(comp.myCurrentValue > 0 ? 3 : 0, Math.min(100, (comp.myCurrentValue / denom) * 100));
+                  const gap = Math.max(0, comp.leaderValue - comp.myCurrentValue);
+                  const isFirst = comp.myRank === 1;
+                  return (
+                    <button
+                      key={comp.id}
+                      type="button"
+                      onClick={() => navigate(`/competitions/${comp.id}`)}
+                      className="w-full px-5 py-3.5 flex items-center justify-between gap-4 text-left hover:bg-hover transition-colors duration-150 ease-out"
+                    >
+                      <div className="min-w-0 flex-1 space-y-1.5">
+                        <div className="flex items-baseline justify-between gap-2">
+                          <span className="text-sm font-medium text-ink truncate">{comp.name}</span>
+                          <span className="text-xs tabular-mono text-ink-muted shrink-0">
+                            {formatTimeRemaining(comp.endTime)}
+                          </span>
+                        </div>
+                        <div className="h-1 w-full rounded-full bg-subtle overflow-hidden">
+                          <div
+                            className="h-full rounded-full transition-[width] duration-200 ease-out"
+                            style={{
+                              width: `${pct}%`,
+                              backgroundColor: isFirst ? 'var(--accent-amber-arc)' : 'var(--accent-teal-arc)',
+                            }}
+                          />
+                        </div>
+                        <div className="flex items-center justify-between gap-2 text-xs tabular-mono">
+                          <span className="text-ink-muted">
+                            {formatSportLabel(comp.sportCategory)} · {formatMetricValue(comp.myCurrentValue, comp.metricType)}
+                          </span>
+                          <span className={isFirst ? 'text-amber font-medium' : 'text-ink-secondary'}>
+                            {isFirst
+                              ? '#1 · Leading'
+                              : comp.myRank
+                                ? `#${comp.myRank} · -${formatMetricValue(gap, comp.metricType)}`
+                                : 'Open'}
+                          </span>
+                        </div>
                       </div>
-                    </div>
-                    <div className="flex items-center gap-3 shrink-0 tabular-mono text-xs">
-                      <span className={comp.myRank === 1 ? 'text-amber font-semibold' : 'text-ink-secondary'}>
-                        {comp.myRank ? `#${comp.myRank}` : 'Open'}
-                      </span>
-                      <span className="text-ink font-medium hidden sm:inline">
-                        {formatMetricValue(comp.myCurrentValue, comp.metricType)}
-                      </span>
-                      <ChevronRight size={14} className="text-ink-muted" />
-                    </div>
-                  </button>
-                ))}
+                      <ChevronRight size={14} className="text-ink-muted shrink-0" />
+                    </button>
+                  );
+                })}
               </div>
             </section>
           )}
         </div>
 
-        {/* Right 35%: Sync Status, Recent Activity Ledger & Guild Feed */}
+        {/* Right 35%: Active Guild Leaderboard + Level Progress + Recent Logs + Guild Feed */}
         <aside className="space-y-6 min-w-0">
-          {/* Level Progress & Sync Status */}
-          <section className="gg-panel p-5 space-y-4">
+          <GuildLeaderboardCard
+            guilds={guilds}
+            selectedGuildId={activeGuildId}
+            onSelectGuild={setSelectedGuildId}
+            scope={guildScope}
+            onSelectScope={setGuildScope}
+            entries={guildEntries}
+            loading={guildLbLoading}
+            error={guildLbError}
+            currentUserId={me?.user.id}
+            onOpenGuild={(id) => navigate(`/guilds/${id}`)}
+            onOpenGuildsList={() => navigate('/guilds')}
+          />
+
+          {/* Level Progress & Streak */}
+          <section className="gg-panel p-5 space-y-3.5">
             <div className="flex items-baseline justify-between gap-2">
               <span className="text-xs font-medium uppercase tracking-[0.06em] text-ink-muted">
                 Level progress
@@ -382,16 +510,15 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                 <span>{me?.levelProgress.xpForNextLevel ?? 100} XP target</span>
               </div>
             </div>
-
             <div className="pt-3 border-t border-hairline flex items-center justify-between gap-2 text-xs">
-              <span className="text-ink-secondary">Health Connect</span>
+              <span className="text-ink-secondary">Active streak</span>
               <span className="tabular-mono text-ink font-medium">
-                {lastHealthSync ? `Synced ${lastHealthSync}` : 'Manual logs only'}
+                {me?.user.currentStreak ?? 0}d · best {me?.user.longestStreak ?? 0}d
               </span>
             </div>
           </section>
 
-          {/* Recent Activity Ledger */}
+          {/* Recent Logs Ledger */}
           <section className="gg-panel overflow-hidden">
             <div className="px-5 py-3 border-b border-hairline flex items-center justify-between">
               <h3 className="text-xs font-medium uppercase tracking-[0.06em] text-ink-muted">
@@ -437,48 +564,39 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
             )}
           </section>
 
-          {/* Guild Feed */}
-          <section className="gg-panel overflow-hidden">
-            <div className="px-5 py-3 border-b border-hairline flex items-center justify-between">
-              <h3 className="text-xs font-medium uppercase tracking-[0.06em] text-ink-muted">
-                {guilds[0] ? guilds[0].name : 'Guild feed'}
-              </h3>
-              <button
-                type="button"
-                className="text-xs text-teal hover:underline font-medium"
-                onClick={() => navigate(guilds[0] ? `/guilds/${guilds[0].id}` : '/guilds')}
-              >
-                {guilds[0] ? 'Open' : 'Guilds'}
-              </button>
-            </div>
-            {guildFeed.length === 0 ? (
-              <div className="px-5 py-6 space-y-2">
-                <p className="text-sm text-ink-secondary">
-                  {guilds[0] ? 'No guild events recorded yet.' : 'Join or create a guild to see team updates.'}
-                </p>
-                {!guilds[0] && (
-                  <button
-                    type="button"
-                    className="gg-btn-subtle gg-btn-sm"
-                    onClick={() => navigate('/guilds')}
-                  >
-                    Open guilds
-                  </button>
-                )}
+          {/* Guild Activity Feed */}
+          {guilds.length > 0 && (
+            <section className="gg-panel overflow-hidden">
+              <div className="px-5 py-3 border-b border-hairline flex items-center justify-between">
+                <h3 className="text-xs font-medium uppercase tracking-[0.06em] text-ink-muted">
+                  Guild activity
+                </h3>
+                <button
+                  type="button"
+                  className="text-xs text-teal hover:underline font-medium"
+                  onClick={() => navigate(activeGuildId ? `/guilds/${activeGuildId}` : '/guilds')}
+                >
+                  Open
+                </button>
               </div>
-            ) : (
-              <div className="divide-y divide-hairline">
-                {guildFeed.map((ev) => (
-                  <div key={ev.id} className="px-5 py-3 space-y-0.5">
-                    <div className="text-xs text-ink leading-snug">{ev.summary}</div>
-                    <div className="text-xs tabular-mono text-ink-muted">
-                      {formatRelativeTime(ev.createdAt)}
+              {guildFeed.length === 0 ? (
+                <div className="px-5 py-5 text-xs text-ink-secondary">
+                  No guild events recorded yet.
+                </div>
+              ) : (
+                <div className="divide-y divide-hairline">
+                  {guildFeed.map((ev) => (
+                    <div key={ev.id} className="px-5 py-3 space-y-0.5">
+                      <div className="text-xs text-ink leading-snug">{ev.summary}</div>
+                      <div className="text-xs tabular-mono text-ink-muted">
+                        {formatRelativeTime(ev.createdAt)}
+                      </div>
                     </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
+                  ))}
+                </div>
+              )}
+            </section>
+          )}
         </aside>
       </div>
     </div>

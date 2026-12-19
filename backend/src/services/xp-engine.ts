@@ -16,6 +16,9 @@ export const METRIC_REFERENCE_UNITS: Record<MetricType, number> = {
   ACTIVE_MINUTES: 60,
   CALORIES_KCAL: 500,
   WORKOUT_COUNT: 3,
+  REPS: 100,
+  DURATION_SECONDS: 300,
+  CUSTOM_POINTS: 100,
 };
 
 export const METRIC_MIN_THRESHOLDS: Record<MetricType, number> = {
@@ -25,6 +28,9 @@ export const METRIC_MIN_THRESHOLDS: Record<MetricType, number> = {
   ACTIVE_MINUTES: 15,
   CALORIES_KCAL: 100,
   WORKOUT_COUNT: 1,
+  REPS: 10,
+  DURATION_SECONDS: 30,
+  CUSTOM_POINTS: 10,
 };
 
 export const SPORT_INTENSITY_MULTIPLIERS: Record<SportCategory, number> = {
@@ -59,12 +65,18 @@ export interface ParticipantScore {
   userId: string;
   currentValue: number;
   goalCompletedAt?: Date | null;
+  completedPeriods?: number;
+  missedPeriods?: number;
+  isEliminated?: boolean;
 }
 
 export interface RankedParticipantPayout {
   userId: string;
   currentValue: number;
   goalCompletedAt: Date | null;
+  completedPeriods: number;
+  missedPeriods: number;
+  isEliminated: boolean;
   isActive: boolean;
   finalRank: number;
   xpAwarded: number;
@@ -98,12 +110,22 @@ export function calculateXpPool(input: XpPoolInput): XpPoolResult {
 
   // Determine effective task difficulty value
   let effectiveValue = 0;
-  if (input.winCondition === 'MOST_IN_TIMEFRAME') {
+  if (input.winCondition === 'MOST_IN_TIMEFRAME' || input.winCondition === 'MULTI_METRIC_POINTS') {
     effectiveValue =
       input.averageWinningOutput && input.averageWinningOutput > 0
         ? input.averageWinningOutput
         : input.targetValue && input.targetValue > 0
           ? input.targetValue
+          : referenceUnit;
+  } else if (
+    input.winCondition === 'DAILY_QUOTA_STREAK' ||
+    input.winCondition === 'LAST_STANDING'
+  ) {
+    effectiveValue =
+      input.targetValue && input.targetValue > 0
+        ? input.targetValue
+        : input.averageWinningOutput && input.averageWinningOutput > 0
+          ? input.averageWinningOutput
           : referenceUnit;
   } else {
     effectiveValue =
@@ -165,12 +187,51 @@ export function calculateXpPool(input: XpPoolInput): XpPoolResult {
   };
 }
 
+export function compareParticipantsForCondition<
+  T extends {
+    userId?: string;
+    currentValue: number;
+    goalCompletedAt?: Date | null;
+    completedPeriods?: number;
+    isEliminated?: boolean;
+  },
+>(a: T, b: T, winCondition: WinCondition): number {
+  if (winCondition === 'LAST_STANDING') {
+    const aElim = Boolean(a.isEliminated);
+    const bElim = Boolean(b.isEliminated);
+    if (aElim !== bElim) return aElim ? 1 : -1;
+    const cpDiff = (b.completedPeriods ?? 0) - (a.completedPeriods ?? 0);
+    if (cpDiff !== 0) return cpDiff;
+  } else if (winCondition === 'DAILY_QUOTA_STREAK') {
+    const cpDiff = (b.completedPeriods ?? 0) - (a.completedPeriods ?? 0);
+    if (cpDiff !== 0) return cpDiff;
+  } else if (winCondition === 'FIRST_TO_GOAL') {
+    const aDone = a.goalCompletedAt != null;
+    const bDone = b.goalCompletedAt != null;
+    if (aDone && bDone) {
+      const diff = a.goalCompletedAt!.getTime() - b.goalCompletedAt!.getTime();
+      if (diff !== 0) return diff;
+    } else if (aDone !== bDone) {
+      return aDone ? -1 : 1;
+    }
+  }
+  if (Math.abs(b.currentValue - a.currentValue) >= TIE_EPSILON) {
+    return b.currentValue - a.currentValue;
+  }
+  return (a.userId ?? '').localeCompare(b.userId ?? '');
+}
+
 function areParticipantsTied(
   a: ParticipantScore,
   b: ParticipantScore,
   winCondition: WinCondition,
 ): boolean {
-  if (winCondition === 'FIRST_TO_GOAL') {
+  if (winCondition === 'LAST_STANDING') {
+    if (Boolean(a.isEliminated) !== Boolean(b.isEliminated)) return false;
+    if ((a.completedPeriods ?? 0) !== (b.completedPeriods ?? 0)) return false;
+  } else if (winCondition === 'DAILY_QUOTA_STREAK') {
+    if ((a.completedPeriods ?? 0) !== (b.completedPeriods ?? 0)) return false;
+  } else if (winCondition === 'FIRST_TO_GOAL') {
     const aFinished = a.goalCompletedAt != null;
     const bFinished = b.goalCompletedAt != null;
     if (aFinished && bFinished) {
@@ -192,36 +253,29 @@ export function rankAndDistributeXp(params: {
   const minThreshold = METRIC_MIN_THRESHOLDS[metricType];
 
   const enriched = participants.map((p) => {
+    const completedPeriods = p.completedPeriods ?? 0;
+    const missedPeriods = p.missedPeriods ?? 0;
+    const isEliminated = Boolean(p.isEliminated);
     const meetsThreshold = p.currentValue + TIE_EPSILON >= minThreshold;
     const isActive =
       winCondition === 'GOAL_COMPLETION' && targetValue != null && targetValue > 0
         ? meetsThreshold && p.currentValue + TIE_EPSILON >= targetValue
-        : meetsThreshold;
+        : winCondition === 'DAILY_QUOTA_STREAK' || winCondition === 'LAST_STANDING'
+          ? completedPeriods >= 1 || meetsThreshold
+          : meetsThreshold;
     return {
       userId: p.userId,
       currentValue: p.currentValue,
       goalCompletedAt: p.goalCompletedAt ?? null,
+      completedPeriods,
+      missedPeriods,
+      isEliminated,
       isActive,
     };
   });
 
   // Sort leaderboard order
-  const sorted = [...enriched].sort((a, b) => {
-    if (winCondition === 'FIRST_TO_GOAL') {
-      const aDone = a.goalCompletedAt != null;
-      const bDone = b.goalCompletedAt != null;
-      if (aDone && bDone) {
-        const diff = a.goalCompletedAt!.getTime() - b.goalCompletedAt!.getTime();
-        if (diff !== 0) return diff;
-        return a.userId.localeCompare(b.userId);
-      }
-      if (aDone !== bDone) return aDone ? -1 : 1;
-    }
-    if (Math.abs(b.currentValue - a.currentValue) >= TIE_EPSILON) {
-      return b.currentValue - a.currentValue;
-    }
-    return a.userId.localeCompare(b.userId);
-  });
+  const sorted = [...enriched].sort((a, b) => compareParticipantsForCondition(a, b, winCondition));
 
   // Assign standard competition ranks (1, 1, 3...)
   const results: RankedParticipantPayout[] = [];

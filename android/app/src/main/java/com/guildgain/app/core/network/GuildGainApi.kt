@@ -19,11 +19,15 @@ import com.guildgain.app.core.network.dto.GuildsResponseDto
 import com.guildgain.app.core.network.dto.JoinCompetitionResponseDto
 import com.guildgain.app.core.network.dto.JoinGuildRequestDto
 import com.guildgain.app.core.network.dto.JoinGuildResponseDto
+import com.guildgain.app.core.network.dto.LocalAuthResponseDto
+import com.guildgain.app.core.network.dto.LocalLoginRequestDto
+import com.guildgain.app.core.network.dto.LocalRegisterRequestDto
 import com.guildgain.app.core.network.dto.ManualActivityRequestDto
 import com.guildgain.app.core.network.dto.MeResponseDto
 import com.guildgain.app.core.network.dto.PreviewXpRequestDto
 import com.guildgain.app.core.network.dto.PreviewXpResponseDto
 import com.guildgain.app.core.network.dto.RotateInviteResponseDto
+import com.guildgain.app.core.network.dto.ServerConfigResponseDto
 import com.guildgain.app.core.network.dto.TemplatesResponseDto
 import com.guildgain.app.core.network.dto.UpdateMeRequestDto
 import com.guildgain.app.core.network.dto.UpdateMeResponseDto
@@ -42,6 +46,16 @@ import retrofit2.http.Path
 import retrofit2.http.Query
 
 interface GuildGainApi {
+    // Public discovery & local auth
+    @GET("api/v1/config")
+    suspend fun getServerConfig(): ServerConfigResponseDto
+
+    @POST("api/v1/auth/local/login")
+    suspend fun localLogin(@Body request: LocalLoginRequestDto): LocalAuthResponseDto
+
+    @POST("api/v1/auth/local/register")
+    suspend fun localRegister(@Body request: LocalRegisterRequestDto): LocalAuthResponseDto
+
     // Users
     @GET("api/v1/me")
     suspend fun getMe(): MeResponseDto

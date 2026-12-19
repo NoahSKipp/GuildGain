@@ -1,5 +1,15 @@
 import { z } from 'zod';
 
+const optionalUrl = z.preprocess(
+  (v) => (typeof v === 'string' && v.trim() === '' ? undefined : v),
+  z.string().url().optional(),
+);
+
+const optionalNonEmpty = z.preprocess(
+  (v) => (typeof v === 'string' && v.trim() === '' ? undefined : v),
+  z.string().min(1).optional(),
+);
+
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().positive().default(8080),
@@ -8,13 +18,14 @@ const envSchema = z.object({
   PUBLIC_BASE_URL: z.string().default('http://127.0.0.1:8080'),
   DATABASE_URL: z.string().min(1),
   REDIS_URL: z.string().default('redis://127.0.0.1:6379'),
-  AUTHENTIK_ISSUER_URL: z.string().url(),
-  AUTHENTIK_JWKS_URI: z.string().url(),
-  AUTHENTIK_CLIENT_ID: z.string().min(1),
-  AUTHENTIK_AUDIENCE: z.string().optional(),
-  AUTHENTIK_WEB_CLIENT_ID: z.string().optional(),
-  AUTHENTIK_WEB_CLIENT_SECRET: z.string().optional(),
-  WEB_DIST_DIR: z.string().optional(),
+  JWT_SECRET: optionalNonEmpty,
+  AUTHENTIK_ISSUER_URL: optionalUrl,
+  AUTHENTIK_JWKS_URI: optionalUrl,
+  AUTHENTIK_CLIENT_ID: optionalNonEmpty,
+  AUTHENTIK_AUDIENCE: optionalNonEmpty,
+  AUTHENTIK_WEB_CLIENT_ID: optionalNonEmpty,
+  AUTHENTIK_WEB_CLIENT_SECRET: optionalNonEmpty,
+  WEB_DIST_DIR: optionalNonEmpty,
   UPLOAD_DIR: z.string().default('/app/uploads'),
   UPLOAD_MAX_SIZE_MB: z.coerce.number().positive().default(5),
   CORS_ORIGINS: z.string().default('*'),
@@ -22,10 +33,7 @@ const envSchema = z.object({
   TZ: z.string().default('Europe/Berlin'),
 });
 
-export type AppEnv = z.infer<typeof envSchema> & {
-  AUTHENTIK_AUDIENCE: string;
-  AUTHENTIK_WEB_CLIENT_ID: string;
-};
+export type AppEnv = z.infer<typeof envSchema>;
 
 export function loadEnv(overrides?: Partial<Record<string, string | undefined>>): AppEnv {
   const merged = { ...process.env, ...overrides };

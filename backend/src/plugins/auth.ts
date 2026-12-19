@@ -1,8 +1,13 @@
 import crypto from 'node:crypto';
 import type { PrismaClient, User } from '@prisma/client';
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
-import { createRemoteJWKSet, jwtVerify, type JWTPayload } from 'jose';
+import { createRemoteJWKSet, decodeJwt, jwtVerify, type JWTPayload } from 'jose';
 import type { AppEnv } from '../config/env.js';
+import {
+  getOrInitServerSettings,
+  LOCAL_JWT_ISSUER,
+  verifyLocalToken,
+} from '../services/server-settings-service.js';
 
 declare module 'fastify' {
   interface FastifyRequest {
@@ -11,6 +16,7 @@ declare module 'fastify' {
   }
   interface FastifyInstance {
     authenticate: (request: FastifyRequest, reply: FastifyReply) => Promise<void>;
+    requireAdmin: (request: FastifyRequest, reply: FastifyReply) => Promise<void>;
   }
 }
 
@@ -45,16 +51,16 @@ async function provisionOrSyncUser(prisma: PrismaClient, payload: JWTPayload): P
       : preferredUsername.slice(0, 64);
 
   const email = typeof payload.email === 'string' ? payload.email : null;
-  const oidcPicture = typeof payload.picture === 'string' && payload.picture.startsWith('http') ? payload.picture : null;
+  const oidcPicture =
+    typeof payload.picture === 'string' && payload.picture.startsWith('http')
+      ? payload.picture
+      : null;
 
   const existing = await prisma.user.findUnique({ where: { authentikSub: sub } });
   if (existing) {
     const shouldUpdateAvatar =
       oidcPicture !== null && (!existing.avatarUrl || !existing.avatarUrl.startsWith('/uploads/'));
-    if (
-      existing.email !== email ||
-      (shouldUpdateAvatar && existing.avatarUrl !== oidcPicture)
-    ) {
+    if (existing.email !== email || (shouldUpdateAvatar && existing.avatarUrl !== oidcPicture)) {
       return prisma.user.update({
         where: { id: existing.id },
         data: {
@@ -72,6 +78,8 @@ async function provisionOrSyncUser(prisma: PrismaClient, payload: JWTPayload): P
     candidateUsername = `${candidateUsername.slice(0, 18)}_${crypto.randomBytes(2).toString('hex')}`;
   }
 
+  const adminCount = await prisma.user.count({ where: { isAdmin: true } });
+
   return prisma.user.create({
     data: {
       authentikSub: sub,
@@ -79,6 +87,7 @@ async function provisionOrSyncUser(prisma: PrismaClient, payload: JWTPayload): P
       displayName,
       email,
       avatarUrl: oidcPicture,
+      isAdmin: adminCount === 0,
     },
   });
 }
@@ -89,13 +98,16 @@ export interface AuthPluginOptions {
 }
 
 const authPluginImpl: FastifyPluginAsync<AuthPluginOptions> = async (fastify, opts) => {
-  const jwks = createRemoteJWKSet(new URL(opts.env.AUTHENTIK_JWKS_URI));
+  const jwksCache = new Map<string, ReturnType<typeof createRemoteJWKSet>>();
 
-  // Normalize issuer matching with and without trailing slash
-  const issuerWithSlash = opts.env.AUTHENTIK_ISSUER_URL.endsWith('/')
-    ? opts.env.AUTHENTIK_ISSUER_URL
-    : `${opts.env.AUTHENTIK_ISSUER_URL}/`;
-  const issuerWithoutSlash = issuerWithSlash.slice(0, -1);
+  function getJwks(jwksUri: string) {
+    let remote = jwksCache.get(jwksUri);
+    if (!remote) {
+      remote = createRemoteJWKSet(new URL(jwksUri));
+      jwksCache.set(jwksUri, remote);
+    }
+    return remote;
+  }
 
   fastify.decorate('authenticate', async (request: FastifyRequest, reply: FastifyReply) => {
     const authHeader = request.headers.authorization;
@@ -109,16 +121,51 @@ const authPluginImpl: FastifyPluginAsync<AuthPluginOptions> = async (fastify, op
     }
 
     try {
+      const settings = await getOrInitServerSettings(opts.prisma, opts.env);
+      const unverified = decodeJwt(token);
+
+      if (unverified.iss === LOCAL_JWT_ISSUER) {
+        if (!settings.localJwtSecret) {
+          throw new Error('Local JWT secret not initialized');
+        }
+        const payload = await verifyLocalToken(token, settings.localJwtSecret, 'local_access');
+        const userId = typeof payload.sub === 'string' ? payload.sub : '';
+        if (!userId) {
+          throw new Error('Local JWT missing sub claim');
+        }
+        const user = await opts.prisma.user.findUnique({ where: { id: userId } });
+        if (!user) {
+          throw new Error('User account no longer exists');
+        }
+        request.user = user;
+        request.tokenPayload = payload;
+        return;
+      }
+
+      if (!settings.oidcEnabled || !settings.authentikIssuerUrl || !settings.authentikJwksUri) {
+        throw new Error('OIDC authentication is not configured on this server');
+      }
+
+      const issuerWithSlash = settings.authentikIssuerUrl.endsWith('/')
+        ? settings.authentikIssuerUrl
+        : `${settings.authentikIssuerUrl}/`;
+      const issuerWithoutSlash = issuerWithSlash.slice(0, -1);
+
       const allowedAudiences = [
-        ...new Set([
-          opts.env.AUTHENTIK_AUDIENCE,
-          opts.env.AUTHENTIK_CLIENT_ID,
-          opts.env.AUTHENTIK_WEB_CLIENT_ID,
-        ]),
+        ...new Set(
+          [
+            settings.authentikAndroidClientId,
+            settings.authentikWebClientId,
+            opts.env.AUTHENTIK_AUDIENCE,
+            opts.env.AUTHENTIK_CLIENT_ID,
+            opts.env.AUTHENTIK_WEB_CLIENT_ID,
+          ].filter((v): v is string => Boolean(v && v.trim().length > 0)),
+        ),
       ];
-      const { payload } = await jwtVerify(token, jwks, {
+
+      const { payload } = await jwtVerify(token, getJwks(settings.authentikJwksUri), {
         issuer: [issuerWithSlash, issuerWithoutSlash],
-        audience: allowedAudiences,
+        ...(allowedAudiences.length > 0 ? { audience: allowedAudiences } : {}),
       });
 
       const user = await provisionOrSyncUser(opts.prisma, payload);
@@ -129,9 +176,18 @@ const authPluginImpl: FastifyPluginAsync<AuthPluginOptions> = async (fastify, op
       return reply.code(401).send({ error: 'Unauthorized', message: 'Invalid or expired access token' });
     }
   });
+
+  fastify.decorate('requireAdmin', async (request: FastifyRequest, reply: FastifyReply) => {
+    if (!request.user?.isAdmin) {
+      return reply.code(403).send({
+        error: 'Forbidden',
+        message: 'Administrator privileges are required for this action',
+      });
+    }
+  });
 };
 
-// Expose `authenticate` decorator to sibling route plugins without adding a fastify-plugin dependency
+// Expose `authenticate` and `requireAdmin` decorators to sibling route plugins
 export const authPlugin: FastifyPluginAsync<AuthPluginOptions> = Object.assign(authPluginImpl, {
   [Symbol.for('skip-override')]: true,
 });

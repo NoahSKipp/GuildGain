@@ -10,7 +10,7 @@ import {
 } from '../lib/format';
 import { Avatar } from '../components/Avatar';
 import { HorizontalComparisonBar } from '../components/HorizontalComparisonBar';
-import { LogActivityModal } from '../components/LogActivityModal';
+import { LogActivityModal, type LogModalTab } from '../components/LogActivityModal';
 import { CompetitionDetailSkeleton } from '../components/Skeleton';
 
 interface CompetitionDetailPageProps {
@@ -69,11 +69,20 @@ export const CompetitionDetailPage: React.FC<CompetitionDetailPageProps> = ({
 
   if (!detail) return <CompetitionDetailSkeleton />;
 
+  const isPeriodRule = Boolean(detail.currentPeriod && detail.currentPeriod.totalPeriods > 0);
   const leaderMax = Math.max(
     detail.targetValue ?? 0,
     ...detail.participants.map((p) => p.currentValue),
     1,
   );
+  const defaultLogTab: LogModalTab =
+    detail.metricType === 'REPS'
+      ? 'reps'
+      : detail.metricType === 'DURATION_SECONDS'
+        ? 'duration'
+        : detail.metricType === 'VOLUME_KG'
+          ? 'strength'
+          : 'general';
 
   return (
     <div className="space-y-5">
@@ -83,7 +92,7 @@ export const CompetitionDetailPage: React.FC<CompetitionDetailPageProps> = ({
       </button>
 
       <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,65fr)_minmax(0,35fr)] gap-6 items-start">
-        {/* Left 65%: Header + Scannable Standings Ledger */}
+        {/* Left 65%: Header + Today's Quota + Standings Ledger */}
         <section className="gg-panel overflow-hidden">
           <div className="p-6 border-b border-hairline space-y-3">
             <div className="flex flex-wrap items-center gap-2">
@@ -99,6 +108,25 @@ export const CompetitionDetailPage: React.FC<CompetitionDetailPageProps> = ({
             {detail.description && (
               <p className="text-sm text-ink-secondary">{detail.description}</p>
             )}
+
+            {detail.currentPeriod && (
+              <div className="mt-2 p-3.5 rounded-md bg-subtle border border-hairline flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                <div className="space-y-0.5">
+                  <div className="text-xs uppercase tracking-[0.06em] text-ink-muted">
+                    {detail.currentPeriod.label} of {detail.currentPeriod.totalPeriods}
+                  </div>
+                  <div className="text-sm font-medium text-ink tabular-mono">
+                    Quota: {formatMetricValue(detail.currentPeriod.effectiveTarget, detail.metricType, detail.unitLabel)}
+                  </div>
+                </div>
+                <div className="text-xs tabular-mono text-ink-secondary">
+                  Logged today:{' '}
+                  <span className={detail.currentPeriod.myValue >= detail.currentPeriod.effectiveTarget ? 'text-teal font-semibold' : 'text-ink font-medium'}>
+                    {formatMetricValue(detail.currentPeriod.myValue, detail.metricType, detail.unitLabel)}
+                  </span>
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="px-6 py-3 border-b border-hairline flex items-center justify-between text-xs text-ink-muted">
@@ -107,7 +135,7 @@ export const CompetitionDetailPage: React.FC<CompetitionDetailPageProps> = ({
             </span>
             <span className="tabular-mono">
               {detail.targetValue
-                ? `Target ${formatMetricValue(detail.targetValue, detail.metricType)}`
+                ? `Target ${formatMetricValue(detail.targetValue, detail.metricType, detail.unitLabel)}`
                 : 'Open-ended'}
             </span>
           </div>
@@ -119,7 +147,12 @@ export const CompetitionDetailPage: React.FC<CompetitionDetailPageProps> = ({
           ) : (
             <div className="divide-y divide-hairline">
               {detail.participants.map((p) => {
-                const isFirst = p.rank === 1;
+                const isFirst = p.rank === 1 && !p.isEliminated;
+                const statusTag = p.isEliminated
+                  ? 'Eliminated'
+                  : isPeriodRule
+                    ? `${p.completedPeriods ?? 0} cleared${(p.missedPeriods ?? 0) > 0 ? ` · ${p.missedPeriods} missed` : ''}`
+                    : `Lvl ${p.level} · @${p.username}`;
                 return (
                   <div key={p.userId} className="px-6 py-4 flex items-center gap-4">
                     <span
@@ -132,14 +165,21 @@ export const CompetitionDetailPage: React.FC<CompetitionDetailPageProps> = ({
                     <Avatar name={p.displayName} avatarUrl={p.avatarUrl} size={36} />
                     <div className="flex-1 min-w-0 space-y-1.5">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-sm font-medium text-ink truncate">{p.displayName}</span>
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="text-sm font-medium text-ink truncate">{p.displayName}</span>
+                          {p.isEliminated && (
+                            <span className="px-1.5 py-0.5 rounded-sm text-[11px] bg-subtle border border-hairline text-error">
+                              Out
+                            </span>
+                          )}
+                        </div>
                         {p.xpAwarded > 0 && (
                           <span className="gg-xp-chip shrink-0">+{p.xpAwarded} XP</span>
                         )}
                       </div>
                       <HorizontalComparisonBar
-                        label={`Lvl ${p.level} · @${p.username}`}
-                        valueText={formatMetricValue(p.currentValue, detail.metricType)}
+                        label={statusTag}
+                        valueText={formatMetricValue(p.currentValue, detail.metricType, detail.unitLabel)}
                         fraction={p.currentValue / leaderMax}
                         color={isFirst ? 'var(--accent-amber-arc)' : 'var(--accent-teal-arc)'}
                       />
@@ -151,7 +191,7 @@ export const CompetitionDetailPage: React.FC<CompetitionDetailPageProps> = ({
           )}
         </section>
 
-        {/* Right 35%: Rules, Payout Breakdown & Actions */}
+        {/* Right 35%: Rules, Schedule Summary, Payout Breakdown & Actions */}
         <aside className="gg-panel p-5 space-y-5">
           <div className="flex items-baseline justify-between">
             <span className="text-xs font-medium uppercase tracking-[0.06em] text-ink-muted">
@@ -165,6 +205,32 @@ export const CompetitionDetailPage: React.FC<CompetitionDetailPageProps> = ({
               <dt className="text-ink-secondary">Win condition</dt>
               <dd className="text-ink font-medium">{formatWinCondition(detail.winCondition)}</dd>
             </div>
+            {detail.rulesConfig?.exerciseFilter && (
+              <div className="py-2.5 flex items-center justify-between gap-3">
+                <dt className="text-ink-secondary">Exercise</dt>
+                <dd className="text-ink font-medium">{detail.rulesConfig.exerciseFilter}</dd>
+              </div>
+            )}
+            {detail.rulesConfig?.gracePeriods != null && detail.rulesConfig.gracePeriods > 0 && (
+              <div className="py-2.5 flex items-center justify-between gap-3">
+                <dt className="text-ink-secondary">Grace periods</dt>
+                <dd className="tabular-mono text-ink font-medium">{detail.rulesConfig.gracePeriods}</dd>
+              </div>
+            )}
+            {detail.rulesConfig?.dailyCap != null && (
+              <div className="py-2.5 flex items-center justify-between gap-3">
+                <dt className="text-ink-secondary">Daily cap</dt>
+                <dd className="tabular-mono text-ink font-medium">
+                  {formatMetricValue(detail.rulesConfig.dailyCap, detail.metricType, detail.unitLabel)}
+                </dd>
+              </div>
+            )}
+            {detail.rulesConfig?.weekendMultiplier && detail.rulesConfig.weekendMultiplier !== 1 && (
+              <div className="py-2.5 flex items-center justify-between gap-3">
+                <dt className="text-ink-secondary">Weekend bonus</dt>
+                <dd className="tabular-mono text-ink font-medium">{detail.rulesConfig.weekendMultiplier}×</dd>
+              </div>
+            )}
             <div className="py-2.5 flex items-center justify-between gap-3">
               <dt className="text-ink-secondary">Time left</dt>
               <dd className="tabular-mono text-ink font-medium">
@@ -189,6 +255,22 @@ export const CompetitionDetailPage: React.FC<CompetitionDetailPageProps> = ({
               </div>
             )}
           </dl>
+
+          {detail.schedulePreview && detail.schedulePreview.totalPeriods > 0 && (
+            <div className="space-y-2 text-xs">
+              <div className="text-ink-muted">{detail.schedulePreview.summaryText}</div>
+              <div className="divide-y divide-hairline border-y border-hairline">
+                {detail.schedulePreview.checkpoints.map((cp) => (
+                  <div key={cp.periodNumber} className="py-1.5 flex items-center justify-between">
+                    <span className="text-ink-secondary">{cp.label}</span>
+                    <span className="tabular-mono text-ink">
+                      {formatMetricValue(cp.target, detail.metricType, detail.unitLabel)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
           <div className="space-y-2">
             {detail.joined && detail.status === 'ACTIVE' && (
@@ -247,7 +329,14 @@ export const CompetitionDetailPage: React.FC<CompetitionDetailPageProps> = ({
       {showLog && (
         <LogActivityModal
           competitionId={detail.id}
-          defaultTab={detail.metricType === 'VOLUME_KG' ? 'strength' : 'general'}
+          defaultTab={defaultLogTab}
+          defaultMetricType={detail.metricType}
+          defaultExerciseName={detail.rulesConfig?.exerciseFilter}
+          defaultValue={
+            detail.currentPeriod
+              ? Math.max(1, detail.currentPeriod.effectiveTarget - detail.currentPeriod.myValue)
+              : undefined
+          }
           onClose={() => setShowLog(false)}
           onSubmit={async (payload) => {
             await api.logManualActivity(payload);

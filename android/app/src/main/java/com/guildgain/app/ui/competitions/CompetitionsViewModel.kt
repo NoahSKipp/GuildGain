@@ -116,6 +116,36 @@ class CompetitionsViewModel @Inject constructor(
         }
     }
 
+    fun logManualMetricForCompetition(
+        competitionId: String,
+        metricType: String,
+        value: Double?,
+        exerciseName: String? = null,
+        sets: Int? = null,
+        reps: Int? = null,
+        weightKg: Double? = null,
+    ) {
+        viewModelScope.launch {
+            repository.logManualActivity(
+                com.guildgain.app.core.network.dto.ManualActivityRequestDto(
+                    competitionId = competitionId,
+                    metricType = metricType,
+                    value = value,
+                    exerciseName = exerciseName,
+                    sets = sets,
+                    reps = reps,
+                    weightKg = weightKg,
+                ),
+            )
+                .onSuccess {
+                    _message.value = "Progress logged!"
+                    loadDetail(competitionId)
+                    refreshAll()
+                }
+                .onFailure { _message.value = it.message ?: "Failed to log progress" }
+        }
+    }
+
     fun previewXp(req: PreviewXpRequestDto) {
         viewModelScope.launch {
             repository.previewXp(req).onSuccess { _xpPreview.value = it }

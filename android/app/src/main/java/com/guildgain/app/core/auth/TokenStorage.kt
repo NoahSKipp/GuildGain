@@ -13,13 +13,41 @@ import javax.inject.Singleton
 
 data class ServerConfig(
     val apiBaseUrl: String,
-    val authentikIssuerUrl: String,
-    val authentikClientId: String,
+    val serverName: String = "GuildGain",
+    val authMode: String = "LOCAL_AND_OIDC",
+    val oidcEnabled: Boolean = false,
+    val localAuthEnabled: Boolean = true,
+    val setupRequired: Boolean = false,
+    val authentikIssuerUrl: String = "",
+    val authentikClientId: String = "",
+    val isConnected: Boolean = false,
 )
 
 object RuntimeServerConfig {
     @Volatile
     var apiBaseUrl: String = BuildConfig.API_BASE_URL
+}
+
+/**
+ * Pure helper normalizing a user-entered GuildGain web server URL.
+ * - Trims whitespace and guarantees trailing `/`.
+ * - Adds `http://` for localhost/LAN IP literals, `https://` for domain names.
+ */
+fun normalizeServerBaseUrl(raw: String): String {
+    var trimmed = raw.trim()
+    if (trimmed.isEmpty()) return ""
+    if (!trimmed.startsWith("http://", ignoreCase = true) && !trimmed.startsWith("https://", ignoreCase = true)) {
+        val hostPart = trimmed.substringBefore("/").substringBefore(":").lowercase()
+        val isLocal = hostPart == "localhost" ||
+            hostPart == "127.0.0.1" ||
+            hostPart == "10.0.2.2" ||
+            hostPart.startsWith("192.168.") ||
+            hostPart.startsWith("10.") ||
+            hostPart.endsWith(".local") ||
+            Regex("^172\\.(1[6-9]|2[0-9]|3[0-1])\\.").containsMatchIn(hostPart)
+        trimmed = if (isLocal) "http://$trimmed" else "https://$trimmed"
+    }
+    return if (trimmed.endsWith("/")) trimmed else "$trimmed/"
 }
 
 @Singleton
@@ -46,37 +74,66 @@ class TokenStorage @Inject constructor(
 
     fun getServerConfig(): ServerConfig = ServerConfig(
         apiBaseUrl = getApiBaseUrl(),
+        serverName = prefs.getString(KEY_SERVER_NAME, null)?.takeIf { it.isNotBlank() } ?: "GuildGain",
+        authMode = prefs.getString(KEY_AUTH_MODE, null) ?: "LOCAL_AND_OIDC",
+        oidcEnabled = prefs.getBoolean(KEY_OIDC_ENABLED, false),
+        localAuthEnabled = prefs.getBoolean(KEY_LOCAL_AUTH_ENABLED, true),
+        setupRequired = prefs.getBoolean(KEY_SETUP_REQUIRED, false),
         authentikIssuerUrl = getAuthentikIssuerUrl(),
         authentikClientId = getAuthentikClientId(),
+        isConnected = prefs.getBoolean(KEY_SERVER_CONNECTED, false),
     )
 
+    fun saveApiBaseUrlOnly(rawUrl: String): String {
+        val normalized = normalizeServerBaseUrl(rawUrl)
+        prefs.edit().putString(KEY_API_BASE_URL, normalized).apply()
+        RuntimeServerConfig.apiBaseUrl = normalized
+        return normalized
+    }
+
     fun saveServerConfig(config: ServerConfig) {
-        val normalizedApi = normalizeBaseUrl(config.apiBaseUrl)
-        val normalizedIssuer = normalizeBaseUrl(config.authentikIssuerUrl)
+        val normalizedApi = normalizeServerBaseUrl(config.apiBaseUrl)
+        val normalizedIssuer = if (config.authentikIssuerUrl.isNotBlank()) {
+            normalizeServerBaseUrl(config.authentikIssuerUrl)
+        } else {
+            ""
+        }
         val trimmedClientId = config.authentikClientId.trim()
         prefs.edit()
             .putString(KEY_API_BASE_URL, normalizedApi)
+            .putString(KEY_SERVER_NAME, config.serverName.ifBlank { "GuildGain" })
+            .putString(KEY_AUTH_MODE, config.authMode)
+            .putBoolean(KEY_OIDC_ENABLED, config.oidcEnabled)
+            .putBoolean(KEY_LOCAL_AUTH_ENABLED, config.localAuthEnabled)
+            .putBoolean(KEY_SETUP_REQUIRED, config.setupRequired)
             .putString(KEY_AUTHENTIK_ISSUER_URL, normalizedIssuer)
             .putString(KEY_AUTHENTIK_CLIENT_ID, trimmedClientId)
+            .putBoolean(KEY_SERVER_CONNECTED, config.isConnected)
             .apply()
         RuntimeServerConfig.apiBaseUrl = normalizedApi
     }
 
-    fun getApiBaseUrl(): String =
-        normalizeBaseUrl(prefs.getString(KEY_API_BASE_URL, null)?.takeIf { it.isNotBlank() } ?: BuildConfig.API_BASE_URL)
-
-    fun getAuthentikIssuerUrl(): String =
-        normalizeBaseUrl(prefs.getString(KEY_AUTHENTIK_ISSUER_URL, null)?.takeIf { it.isNotBlank() } ?: BuildConfig.AUTHENTIK_ISSUER_URL)
-
-    fun getAuthentikClientId(): String =
-        prefs.getString(KEY_AUTHENTIK_CLIENT_ID, null)?.takeIf { it.isNotBlank() } ?: BuildConfig.AUTHENTIK_CLIENT_ID
-
-    private fun normalizeBaseUrl(raw: String): String {
-        val trimmed = raw.trim()
-        return if (trimmed.endsWith("/")) trimmed else "$trimmed/"
+    fun markServerDisconnected() {
+        prefs.edit().putBoolean(KEY_SERVER_CONNECTED, false).apply()
     }
 
+    fun getApiBaseUrl(): String =
+        normalizeServerBaseUrl(
+            prefs.getString(KEY_API_BASE_URL, null)?.takeIf { it.isNotBlank() } ?: BuildConfig.API_BASE_URL,
+        )
+
+    fun getAuthentikIssuerUrl(): String =
+        prefs.getString(KEY_AUTHENTIK_ISSUER_URL, null)?.takeIf { it.isNotBlank() }
+            ?.let { normalizeServerBaseUrl(it) }
+            ?: BuildConfig.AUTHENTIK_ISSUER_URL.takeIf { it.isNotBlank() }?.let { normalizeServerBaseUrl(it) }
+            ?: ""
+
+    fun getAuthentikClientId(): String =
+        prefs.getString(KEY_AUTHENTIK_CLIENT_ID, null)?.takeIf { it.isNotBlank() }
+            ?: BuildConfig.AUTHENTIK_CLIENT_ID
+
     fun saveAuthState(authState: AuthState) {
+        clearLocalTokens()
         prefs.edit()
             .putString(KEY_AUTH_STATE, authState.jsonSerializeString())
             .apply()
@@ -89,6 +146,27 @@ class TokenStorage @Inject constructor(
 
     fun clearAuthState() {
         prefs.edit().remove(KEY_AUTH_STATE).apply()
+    }
+
+    fun saveLocalTokens(accessToken: String, refreshToken: String?, expiresAtMillis: Long) {
+        clearAuthState()
+        prefs.edit()
+            .putString(KEY_LOCAL_ACCESS_TOKEN, accessToken)
+            .putString(KEY_LOCAL_REFRESH_TOKEN, refreshToken)
+            .putLong(KEY_LOCAL_EXPIRES_AT, expiresAtMillis)
+            .apply()
+    }
+
+    fun getLocalAccessToken(): String? = prefs.getString(KEY_LOCAL_ACCESS_TOKEN, null)
+    fun getLocalRefreshToken(): String? = prefs.getString(KEY_LOCAL_REFRESH_TOKEN, null)
+    fun getLocalExpiresAtMillis(): Long = prefs.getLong(KEY_LOCAL_EXPIRES_AT, 0L)
+
+    fun clearLocalTokens() {
+        prefs.edit()
+            .remove(KEY_LOCAL_ACCESS_TOKEN)
+            .remove(KEY_LOCAL_REFRESH_TOKEN)
+            .remove(KEY_LOCAL_EXPIRES_AT)
+            .apply()
     }
 
     fun getLastHealthSync(): Instant? {
@@ -119,10 +197,19 @@ class TokenStorage @Inject constructor(
     private companion object {
         const val PREFS_FILE = "guildgain_secure_store"
         const val KEY_AUTH_STATE = "oidc_auth_state"
+        const val KEY_LOCAL_ACCESS_TOKEN = "local_access_token"
+        const val KEY_LOCAL_REFRESH_TOKEN = "local_refresh_token"
+        const val KEY_LOCAL_EXPIRES_AT = "local_expires_at_ms"
         const val KEY_LAST_HEALTH_SYNC = "last_health_sync_iso"
         const val KEY_DARK_THEME = "dark_theme_preferred"
         const val KEY_ONBOARDING_COMPLETED = "onboarding_completed"
         const val KEY_API_BASE_URL = "server_api_base_url"
+        const val KEY_SERVER_NAME = "server_display_name"
+        const val KEY_AUTH_MODE = "server_auth_mode"
+        const val KEY_OIDC_ENABLED = "server_oidc_enabled"
+        const val KEY_LOCAL_AUTH_ENABLED = "server_local_auth_enabled"
+        const val KEY_SETUP_REQUIRED = "server_setup_required"
+        const val KEY_SERVER_CONNECTED = "server_connected"
         const val KEY_AUTHENTIK_ISSUER_URL = "server_authentik_issuer_url"
         const val KEY_AUTHENTIK_CLIENT_ID = "server_authentik_client_id"
     }

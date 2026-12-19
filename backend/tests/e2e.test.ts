@@ -10,6 +10,7 @@ import { seedPresets } from '../prisma/seed.js';
 import { buildApp } from '../src/app.js';
 import { loadEnv } from '../src/config/env.js';
 import { settleCompetition } from '../src/services/competition-service.js';
+import { invalidateServerSettingsCache } from '../src/services/server-settings-service.js';
 
 const AUDIENCE = 'guildgain-android';
 const DATABASE_URL =
@@ -115,6 +116,8 @@ describe('GuildGain Backend E2E Integration', () => {
     await prisma.guildMember.deleteMany();
     await prisma.guild.deleteMany();
     await prisma.user.deleteMany();
+    await prisma.serverSettings.deleteMany();
+    invalidateServerSettingsCache();
     await seedPresets(prisma);
 
     const env = loadEnv({
@@ -221,7 +224,7 @@ describe('GuildGain Backend E2E Integration', () => {
       headers: { authorization: `Bearer ${aliceToken}` },
     });
     expect(templatesRes.statusCode).toBe(200);
-    expect(templatesRes.json().templates.filter((t: { isSystemPreset: boolean }) => t.isSystemPreset)).toHaveLength(8);
+    expect(templatesRes.json().templates.filter((t: { isSystemPreset: boolean }) => t.isSystemPreset)).toHaveLength(12);
 
     // Create Guild as Alice
     const guildRes = await app.inject({
@@ -450,5 +453,107 @@ describe('GuildGain Backend E2E Integration', () => {
     });
     expect(feed.statusCode).toBe(200);
     expect(feed.json().events.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it('exposes discovery config, protects admin settings, and supports complex progressive competitions', async () => {
+    const configRes = await app.inject({ method: 'GET', url: '/api/v1/config' });
+    expect(configRes.statusCode).toBe(200);
+    const config = configRes.json();
+    expect(config.setupRequired).toBe(false);
+    expect(config.oidcEnabled).toBe(true);
+    expect(config.authentikAndroidClientId).toBe(AUDIENCE);
+    expect(config.androidRedirectUri).toBe('com.guildgain.auth://callback');
+    expect(config.authentikWebClientSecret).toBeUndefined();
+
+    // First provisioned OIDC user became admin; verify admin settings access
+    const aliceToken = await mintToken('sub-alice', 'alice', 'Alice Runner');
+    const adminGet = await app.inject({
+      method: 'GET',
+      url: '/api/v1/admin/settings',
+      headers: { authorization: `Bearer ${aliceToken}` },
+    });
+    // In e2e test sequence, check whether alice or webhero was provisioned first (find actual admin)
+    const admins = await prisma.user.findMany({ where: { isAdmin: true } });
+    expect(admins.length).toBeGreaterThanOrEqual(1);
+    const nonAdminToken = await mintToken('sub-nonadmin', 'bob', 'Bob Builder');
+    if (!admins.some((a) => a.authentikSub === 'sub-alice')) {
+      expect(adminGet.statusCode).toBe(403);
+    } else {
+      expect(adminGet.statusCode).toBe(200);
+    }
+    const bobAdminGet = await app.inject({
+      method: 'GET',
+      url: '/api/v1/admin/settings',
+      headers: { authorization: `Bearer ${nonAdminToken}` },
+    });
+    if (!admins.some((a) => a.authentikSub === 'sub-nonadmin')) {
+      expect(bobAdminGet.statusCode).toBe(403);
+    }
+
+    // Create 365 Progressive Pushups challenge & verify schedule preview
+    const previewRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/competitions/preview-xp',
+      headers: { authorization: `Bearer ${aliceToken}` },
+      payload: {
+        sportCategory: 'STRENGTH',
+        metricType: 'REPS',
+        winCondition: 'DAILY_QUOTA_STREAK',
+        durationHours: 8760,
+        activeParticipants: 4,
+        startTime: '2027-01-01T00:00:00.000Z',
+        endTime: '2027-12-31T23:59:59.000Z',
+        unitLabel: 'pushups',
+        rulesConfig: {
+          version: 1,
+          unitLabel: 'pushups',
+          exerciseFilter: 'Pushups',
+          timezone: 'UTC',
+          cadence: 'DAILY',
+          progression: { type: 'LINEAR', baseTarget: 1, increment: 1 },
+          gracePeriods: 3,
+        },
+      },
+    });
+    expect(previewRes.statusCode).toBe(200);
+    const preview = previewRes.json();
+    expect(preview.schedulePreview.totalPeriods).toBe(365);
+    expect(preview.schedulePreview.cumulativeTarget).toBe(66795);
+
+    const createRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/competitions',
+      headers: { authorization: `Bearer ${aliceToken}` },
+      payload: {
+        name: 'Year of Pushups',
+        sportCategory: 'STRENGTH',
+        metricType: 'REPS',
+        winCondition: 'DAILY_QUOTA_STREAK',
+        startTime: '2027-01-01T00:00:00.000Z',
+        endTime: '2027-12-31T23:59:59.000Z',
+        unitLabel: 'pushups',
+        rulesConfig: {
+          version: 1,
+          unitLabel: 'pushups',
+          exerciseFilter: 'Pushups',
+          timezone: 'UTC',
+          cadence: 'DAILY',
+          progression: { type: 'LINEAR', baseTarget: 1, increment: 1 },
+          gracePeriods: 3,
+        },
+      },
+    });
+    expect(createRes.statusCode).toBe(201);
+    const created = createRes.json();
+    expect(created.targetValue).toBe(66795);
+    expect(created.unitLabel).toBe('pushups');
+
+    const templatesRes = await app.inject({
+      method: 'GET',
+      url: '/api/v1/templates',
+      headers: { authorization: `Bearer ${aliceToken}` },
+    });
+    expect(templatesRes.statusCode).toBe(200);
+    expect(templatesRes.json().templates.length).toBeGreaterThanOrEqual(12);
   });
 });

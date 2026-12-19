@@ -38,13 +38,23 @@ class AuthManager @Inject constructor(
     private val authService = AuthorizationService(context)
     private var currentAuthState: AuthState? = tokenStorage.loadAuthState()
 
-    private val _sessionState = MutableStateFlow(toSessionState(currentAuthState))
+    private val _sessionState = MutableStateFlow(computeSessionState())
     val sessionState: StateFlow<AuthSessionState> = _sessionState.asStateFlow()
 
     val isAuthenticated: Boolean
-        get() = currentAuthState?.isAuthorized == true
+        get() = _sessionState.value is AuthSessionState.Authenticated
 
-    private fun toSessionState(state: AuthState?): AuthSessionState {
+    private fun computeSessionState(): AuthSessionState {
+        val localToken = tokenStorage.getLocalAccessToken()
+        val localExp = tokenStorage.getLocalExpiresAtMillis()
+        if (!localToken.isNullOrBlank() && localExp > System.currentTimeMillis() + 30_000L) {
+            return AuthSessionState.Authenticated(
+                accessToken = localToken,
+                issuerUrl = tokenStorage.getApiBaseUrl(),
+                tokenExpiresAtMillis = localExp,
+            )
+        }
+        val state = currentAuthState
         return if (state != null && state.isAuthorized) {
             AuthSessionState.Authenticated(
                 accessToken = state.accessToken,
@@ -56,9 +66,23 @@ class AuthManager @Inject constructor(
         }
     }
 
+    fun saveLocalSession(accessToken: String, refreshToken: String?, expiresInSeconds: Long) {
+        val expiresAtMillis = System.currentTimeMillis() + (expiresInSeconds * 1000L)
+        currentAuthState = null
+        tokenStorage.saveLocalTokens(accessToken, refreshToken, expiresAtMillis)
+        _sessionState.value = AuthSessionState.Authenticated(
+            accessToken = accessToken,
+            issuerUrl = tokenStorage.getApiBaseUrl(),
+            tokenExpiresAtMillis = expiresAtMillis,
+        )
+    }
+
     suspend fun createAuthorizationIntent(): Intent {
         val issuerUrl = tokenStorage.getAuthentikIssuerUrl()
         val clientId = tokenStorage.getAuthentikClientId()
+        require(issuerUrl.isNotBlank() && clientId.isNotBlank()) {
+            "Authentik OIDC is not configured on this server."
+        }
         val serviceConfig = suspendCancellableCoroutine { cont ->
             AuthorizationServiceConfiguration.fetchFromIssuer(
                 Uri.parse(issuerUrl),
@@ -107,10 +131,16 @@ class AuthManager @Inject constructor(
         state.update(tokenResponse, null)
         currentAuthState = state
         tokenStorage.saveAuthState(state)
-        _sessionState.value = toSessionState(state)
+        _sessionState.value = computeSessionState()
     }
 
     suspend fun getFreshAccessToken(): String? {
+        val localToken = tokenStorage.getLocalAccessToken()
+        val localExp = tokenStorage.getLocalExpiresAtMillis()
+        if (!localToken.isNullOrBlank() && localExp > System.currentTimeMillis() + 30_000L) {
+            return localToken
+        }
+
         val state = currentAuthState ?: return null
         if (!state.isAuthorized) return null
 
@@ -121,7 +151,7 @@ class AuthManager @Inject constructor(
                         cont.resumeWithException(ex)
                     } else {
                         tokenStorage.saveAuthState(state)
-                        _sessionState.value = toSessionState(state)
+                        _sessionState.value = computeSessionState()
                         cont.resume(accessToken)
                     }
                 }
@@ -132,6 +162,7 @@ class AuthManager @Inject constructor(
     fun signOut() {
         currentAuthState = null
         tokenStorage.clearAuthState()
+        tokenStorage.clearLocalTokens()
         _sessionState.value = AuthSessionState.Unauthenticated
     }
 }

@@ -25,10 +25,14 @@ import com.guildgain.app.core.network.dto.GuildEventDto
 import com.guildgain.app.core.network.dto.GuildLeaderboardEntryDto
 import com.guildgain.app.core.network.dto.GuildSummaryDto
 import com.guildgain.app.core.network.dto.JoinGuildRequestDto
+import com.guildgain.app.core.network.dto.LocalAuthResponseDto
+import com.guildgain.app.core.network.dto.LocalLoginRequestDto
+import com.guildgain.app.core.network.dto.LocalRegisterRequestDto
 import com.guildgain.app.core.network.dto.ManualActivityRequestDto
 import com.guildgain.app.core.network.dto.MeResponseDto
 import com.guildgain.app.core.network.dto.PreviewXpRequestDto
 import com.guildgain.app.core.network.dto.PreviewXpResponseDto
+import com.guildgain.app.core.network.dto.ServerConfigResponseDto
 import com.guildgain.app.core.network.dto.UpdateMemberRoleRequestDto
 import com.guildgain.app.core.network.dto.UserDto
 import com.guildgain.app.core.network.dto.XpLedgerEntryDto
@@ -54,6 +58,26 @@ class GuildGainRepository @Inject constructor(
     val cachedGuilds: Flow<List<CachedGuildEntity>> = dao.observeGuilds()
     val cachedCompetitions: Flow<List<CachedCompetitionEntity>> = dao.observeCompetitions()
     val cachedActivities: Flow<List<CachedActivityEntity>> = dao.observeActivities()
+
+    suspend fun fetchServerConfig(): Result<ServerConfigResponseDto> = runCatching { api.getServerConfig() }
+
+    suspend fun loginLocal(username: String, password: String): Result<LocalAuthResponseDto> = runCatching {
+        api.localLogin(LocalLoginRequestDto(username = username.trim(), password = password))
+    }
+
+    suspend fun registerLocal(
+        username: String,
+        displayName: String,
+        password: String,
+    ): Result<LocalAuthResponseDto> = runCatching {
+        api.localRegister(
+            LocalRegisterRequestDto(
+                username = username.trim(),
+                displayName = displayName.trim(),
+                password = password,
+            ),
+        )
+    }
 
     fun getLastHealthSync(): Instant? = tokenStorage.getLastHealthSync()
     fun checkHealthConnectAvailability(): HealthConnectAvailability = healthConnectManager.checkAvailability()
@@ -94,7 +118,7 @@ class GuildGainRepository @Inject constructor(
     }
 
     suspend fun refreshActivities(): Result<Unit> = runCatching {
-        val list = api.getMyActivities().activities
+        val list = api.getMyActivities(limit = 150).activities
         dao.clearActivities()
         dao.upsertActivities(
             list.map {
@@ -130,18 +154,20 @@ class GuildGainRepository @Inject constructor(
         sets: Int,
         reps: Int,
         weightKg: Double,
-    ): Result<Unit> = runCatching {
-        api.logManualActivity(
-            ManualActivityRequestDto(
-                competitionId = competitionId,
-                metricType = "VOLUME_KG",
-                exerciseName = exerciseName,
-                sets = sets,
-                reps = reps,
-                weightKg = weightKg,
-                recordedAt = Instant.now().toString(),
-            ),
-        )
+    ): Result<Unit> = logManualActivity(
+        ManualActivityRequestDto(
+            competitionId = competitionId,
+            metricType = "VOLUME_KG",
+            exerciseName = exerciseName,
+            sets = sets,
+            reps = reps,
+            weightKg = weightKg,
+            recordedAt = Instant.now().toString(),
+        ),
+    )
+
+    suspend fun logManualActivity(req: ManualActivityRequestDto): Result<Unit> = runCatching {
+        api.logManualActivity(req.copy(recordedAt = req.recordedAt ?: Instant.now().toString()))
         refreshCompetitions()
         refreshActivities()
     }
@@ -163,6 +189,7 @@ class GuildGainRepository @Inject constructor(
                     metricType = it.metricType,
                     winCondition = it.winCondition,
                     targetValue = it.targetValue,
+                    unitLabel = it.unitLabel,
                     startTime = it.startTime,
                     endTime = it.endTime,
                     status = it.status,

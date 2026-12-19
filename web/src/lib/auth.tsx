@@ -19,11 +19,34 @@ interface StoredPkce {
 
 export interface ServerConfig {
   appName: string;
+  serverName: string;
+  setupRequired: boolean;
+  authMode: 'LOCAL_AND_OIDC' | 'OIDC_ONLY' | 'LOCAL_ONLY';
+  oidcEnabled: boolean;
+  localAuthEnabled: boolean;
   publicBaseUrl: string;
-  authentikIssuerUrl: string;
-  authentikClientId: string;
+  authentikIssuerUrl: string | null;
+  authentikClientId: string | null;
+  authentikAndroidClientId: string | null;
   webRedirectUri: string;
+  androidRedirectUri: string;
   apkDownloadUrl: string;
+}
+
+export interface BootstrapPayload {
+  serverName: string;
+  publicBaseUrl?: string;
+  adminUsername: string;
+  adminDisplayName: string;
+  adminEmail?: string;
+  adminPassword: string;
+  authMode: 'LOCAL_AND_OIDC' | 'OIDC_ONLY' | 'LOCAL_ONLY';
+  oidcEnabled: boolean;
+  authentikIssuerUrl?: string;
+  authentikJwksUri?: string;
+  authentikAndroidClientId?: string;
+  authentikWebClientId?: string;
+  authentikWebClientSecret?: string;
 }
 
 interface AuthContextValue {
@@ -31,7 +54,11 @@ interface AuthContextValue {
   isAuthenticated: boolean;
   isReady: boolean;
   config: ServerConfig | null;
+  reloadConfig: () => Promise<ServerConfig | null>;
   startLogin: (returnTo?: string) => Promise<void>;
+  loginLocal: (username: string, password: string) => Promise<void>;
+  registerLocal: (username: string, displayName: string, password: string, email?: string) => Promise<void>;
+  completeSetupBootstrap: (payload: BootstrapPayload) => Promise<void>;
   completeCallback: (code: string, state: string | null) => Promise<string>;
   refreshTokens: () => Promise<string | null>;
   signOut: () => void;
@@ -63,15 +90,34 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [config, setConfig] = useState<ServerConfig | null>(null);
   const [isReady, setIsReady] = useState(false);
 
-  useEffect(() => {
-    fetch('/api/v1/config')
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data: ServerConfig | null) => {
-        if (data) setConfig(data);
-      })
-      .catch(() => {})
-      .finally(() => setIsReady(true));
+  const reloadConfig = useCallback(async (): Promise<ServerConfig | null> => {
+    try {
+      const res = await fetch('/api/v1/config');
+      if (!res.ok) return null;
+      const data = (await res.json()) as ServerConfig;
+      setConfig(data);
+      return data;
+    } catch {
+      return null;
+    }
   }, []);
+
+  useEffect(() => {
+    void reloadConfig().finally(() => setIsReady(true));
+  }, [reloadConfig]);
+
+  const applyTokenPayload = useCallback(
+    (data: { accessToken: string; refreshToken?: string | null; expiresIn?: number }) => {
+      const next: StoredTokens = {
+        accessToken: data.accessToken,
+        refreshToken: data.refreshToken ?? null,
+        expiresAt: Date.now() + ((data.expiresIn ?? 3600) - 30) * 1000,
+      };
+      saveTokens(next);
+      setTokens(next);
+    },
+    [],
+  );
 
   const refreshTokens = useCallback(async (): Promise<string | null> => {
     const current = loadTokens();
@@ -92,18 +138,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         refreshToken: string | null;
         expiresIn: number;
       };
-      const next: StoredTokens = {
+      applyTokenPayload({
         accessToken: data.accessToken,
         refreshToken: data.refreshToken ?? current.refreshToken,
-        expiresAt: Date.now() + (data.expiresIn - 30) * 1000,
-      };
-      saveTokens(next);
-      setTokens(next);
-      return next.accessToken;
+        expiresIn: data.expiresIn,
+      });
+      return data.accessToken;
     } catch {
       return null;
     }
-  }, []);
+  }, [applyTokenPayload]);
 
   const startLogin = useCallback(async (returnTo = '/') => {
     const res = await fetch('/api/v1/auth/oidc-config');
@@ -133,43 +177,121 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     window.location.assign(url.toString());
   }, []);
 
-  const completeCallback = useCallback(async (code: string, state: string | null) => {
-    const raw = sessionStorage.getItem(STORAGE_KEY_PKCE);
-    sessionStorage.removeItem(STORAGE_KEY_PKCE);
-    if (!raw) throw new Error('Missing PKCE session state. Please try signing in again.');
-    const pkce = JSON.parse(raw) as StoredPkce;
-    if (!state || state !== pkce.state) {
-      throw new Error('OIDC state mismatch. Please restart sign-in.');
-    }
+  const loginLocal = useCallback(
+    async (username: string, password: string) => {
+      const res = await fetch('/api/v1/auth/local/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username, password }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        accessToken?: string;
+        refreshToken?: string | null;
+        expiresIn?: number;
+        message?: string;
+      };
+      if (!res.ok || !data.accessToken) {
+        throw new Error(data.message || 'Invalid username or password.');
+      }
+      applyTokenPayload({
+        accessToken: data.accessToken,
+        refreshToken: data.refreshToken,
+        expiresIn: data.expiresIn,
+      });
+    },
+    [applyTokenPayload],
+  );
 
-    const res = await fetch('/api/v1/auth/token', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        code,
-        codeVerifier: pkce.codeVerifier,
-        redirectUri: pkce.redirectUri,
-      }),
-    });
-    const data = (await res.json().catch(() => ({}))) as {
-      accessToken?: string;
-      refreshToken?: string | null;
-      expiresIn?: number;
-      message?: string;
-    };
-    if (!res.ok || !data.accessToken) {
-      throw new Error(data.message || 'Token exchange failed');
-    }
+  const registerLocal = useCallback(
+    async (username: string, displayName: string, password: string, email?: string) => {
+      const res = await fetch('/api/v1/auth/local/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username, displayName, password, email: email || undefined }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        accessToken?: string;
+        refreshToken?: string | null;
+        expiresIn?: number;
+        message?: string;
+      };
+      if (!res.ok || !data.accessToken) {
+        throw new Error(data.message || 'Unable to create account.');
+      }
+      applyTokenPayload({
+        accessToken: data.accessToken,
+        refreshToken: data.refreshToken,
+        expiresIn: data.expiresIn,
+      });
+    },
+    [applyTokenPayload],
+  );
 
-    const next: StoredTokens = {
-      accessToken: data.accessToken,
-      refreshToken: data.refreshToken ?? null,
-      expiresAt: Date.now() + ((data.expiresIn ?? 3600) - 30) * 1000,
-    };
-    saveTokens(next);
-    setTokens(next);
-    return pkce.returnTo || '/';
-  }, []);
+  const completeSetupBootstrap = useCallback(
+    async (payload: BootstrapPayload) => {
+      const res = await fetch('/api/v1/setup/bootstrap', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        accessToken?: string;
+        refreshToken?: string | null;
+        expiresIn?: number;
+        config?: ServerConfig;
+        message?: string;
+      };
+      if (!res.ok || !data.accessToken) {
+        throw new Error(data.message || 'Setup failed. Check your fields and try again.');
+      }
+      if (data.config) setConfig(data.config);
+      applyTokenPayload({
+        accessToken: data.accessToken,
+        refreshToken: data.refreshToken,
+        expiresIn: data.expiresIn,
+      });
+    },
+    [applyTokenPayload],
+  );
+
+  const completeCallback = useCallback(
+    async (code: string, state: string | null) => {
+      const raw = sessionStorage.getItem(STORAGE_KEY_PKCE);
+      sessionStorage.removeItem(STORAGE_KEY_PKCE);
+      if (!raw) throw new Error('Missing PKCE session state. Please try signing in again.');
+      const pkce = JSON.parse(raw) as StoredPkce;
+      if (!state || state !== pkce.state) {
+        throw new Error('OIDC state mismatch. Please restart sign-in.');
+      }
+
+      const res = await fetch('/api/v1/auth/token', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          code,
+          codeVerifier: pkce.codeVerifier,
+          redirectUri: pkce.redirectUri,
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        accessToken?: string;
+        refreshToken?: string | null;
+        expiresIn?: number;
+        message?: string;
+      };
+      if (!res.ok || !data.accessToken) {
+        throw new Error(data.message || 'Token exchange failed');
+      }
+
+      applyTokenPayload({
+        accessToken: data.accessToken,
+        refreshToken: data.refreshToken,
+        expiresIn: data.expiresIn,
+      });
+      return pkce.returnTo || '/';
+    },
+    [applyTokenPayload],
+  );
 
   const signOut = useCallback(() => {
     saveTokens(null);
@@ -177,7 +299,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setTokens(null);
   }, []);
 
-  // Auto-refresh expired token on mount
   useEffect(() => {
     if (tokens && tokens.expiresAt <= Date.now() && tokens.refreshToken) {
       void refreshTokens();
@@ -191,7 +312,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         isAuthenticated: Boolean(tokens?.accessToken),
         isReady,
         config,
+        reloadConfig,
         startLogin,
+        loginLocal,
+        registerLocal,
+        completeSetupBootstrap,
         completeCallback,
         refreshTokens,
         signOut,

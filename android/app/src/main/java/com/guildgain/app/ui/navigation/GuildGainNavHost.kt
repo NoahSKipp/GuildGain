@@ -151,6 +151,7 @@ fun GuildGainNavHost(
                         navController.navigate("competition/create")
                     },
                     onOpenCompetition = { id -> navController.navigate("competition/$id") },
+                    onOpenGuild = { id -> navController.navigate("guild/$id") },
                 )
             }
 

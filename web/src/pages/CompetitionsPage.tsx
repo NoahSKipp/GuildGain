@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { ChevronRight, Play, Plus, X } from 'lucide-react';
+import { ChevronRight, Play, Plus } from 'lucide-react';
 import type {
+  CompetitionRulesConfig,
   CompetitionSummary,
   CompetitionTemplate,
+  CreateCompetitionPayload,
   GuildSummary,
   PreviewXpResponse,
 } from '../lib/api';
@@ -13,6 +15,7 @@ import {
   formatTimeRemaining,
   formatWinCondition,
 } from '../lib/format';
+import { ChallengeBuilderModal } from '../components/ChallengeBuilderModal';
 
 interface CompetitionsPageProps {
   competitions: CompetitionSummary[];
@@ -27,19 +30,12 @@ interface CompetitionsPageProps {
       targetValue?: number | null;
       durationHours: number;
       activeParticipants: number;
+      startTime?: string | null;
+      endTime?: string | null;
+      unitLabel?: string | null;
+      rulesConfig?: CompetitionRulesConfig | null;
     }) => Promise<PreviewXpResponse>;
-    createCompetition: (body: {
-      templateId?: string | null;
-      guildId?: string | null;
-      name: string;
-      description?: string | null;
-      sportCategory: string;
-      metricType: string;
-      winCondition: string;
-      targetValue?: number | null;
-      durationHours: number;
-      saveAsTemplate?: boolean;
-    }) => Promise<CompetitionSummary>;
+    createCompetition: (body: CreateCompetitionPayload) => Promise<CompetitionSummary>;
   };
 }
 
@@ -143,12 +139,16 @@ export const CompetitionsPage: React.FC<CompetitionsPageProps> = ({
               <div className="flex flex-wrap items-center gap-2 text-xs text-ink-muted">
                 <span className="gg-chip">{formatSportLabel(tmpl.sportCategory)}</span>
                 <span>{formatWinCondition(tmpl.winCondition)}</span>
-                {tmpl.defaultTargetValue && (
+                {tmpl.defaultTargetValue != null && (
                   <span className="tabular-mono">
-                    · {formatMetricValue(tmpl.defaultTargetValue, tmpl.metricType)}
+                    · {formatMetricValue(tmpl.defaultTargetValue, tmpl.metricType, tmpl.unitLabel)}
                   </span>
                 )}
-                <span className="tabular-mono">· {tmpl.defaultDurationHours}h</span>
+                <span className="tabular-mono">
+                  · {tmpl.defaultDurationHours >= 72
+                    ? `${Math.round(tmpl.defaultDurationHours / 24)}d`
+                    : `${tmpl.defaultDurationHours}h`}
+                </span>
               </div>
             </div>
           ))}
@@ -160,7 +160,7 @@ export const CompetitionsPage: React.FC<CompetitionsPageProps> = ({
               No {tab.toLowerCase()} competitions
             </h2>
             <p className="text-sm text-ink-secondary">
-              Launch a preset from the template library to start tracking standings.
+              Launch a preset from the template library or build a custom progressive challenge.
             </p>
           </div>
           <button
@@ -185,12 +185,20 @@ export const CompetitionsPage: React.FC<CompetitionsPageProps> = ({
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-sm font-semibold text-ink truncate">{comp.name}</span>
                     <span className="gg-chip">{formatSportLabel(comp.sportCategory)}</span>
+                    {comp.myIsEliminated && (
+                      <span className="px-1.5 py-0.5 rounded-sm text-[11px] font-medium bg-subtle border border-hairline text-error">
+                        Eliminated
+                      </span>
+                    )}
                     {comp.guildName && (
                       <span className="text-xs text-ink-muted">{comp.guildName}</span>
                     )}
                   </div>
                   <div className="text-xs text-ink-secondary tabular-mono">
                     {formatWinCondition(comp.winCondition)} · {comp.participantCount} participants
+                    {comp.currentPeriod
+                      ? ` · ${comp.currentPeriod.label}/${comp.currentPeriod.totalPeriods}`
+                      : ''}
                     {comp.status === 'ACTIVE' ? ` · ${formatTimeRemaining(comp.endTime)}` : ''}
                   </div>
                 </div>
@@ -213,7 +221,7 @@ export const CompetitionsPage: React.FC<CompetitionsPageProps> = ({
       )}
 
       {showCreate && (
-        <CreateCompetitionModal
+        <ChallengeBuilderModal
           template={selectedTemplate}
           guilds={guilds}
           api={api}
@@ -229,250 +237,6 @@ export const CompetitionsPage: React.FC<CompetitionsPageProps> = ({
           }}
         />
       )}
-    </div>
-  );
-};
-
-interface CreateModalProps {
-  template: CompetitionTemplate | null;
-  guilds: GuildSummary[];
-  api: CompetitionsPageProps['api'];
-  onClose: () => void;
-  onCreated: (id: string) => Promise<void>;
-}
-
-const CreateCompetitionModal: React.FC<CreateModalProps> = ({
-  template,
-  guilds,
-  api,
-  onClose,
-  onCreated,
-}) => {
-  const [name, setName] = useState(template?.name ?? '');
-  const [description, setDescription] = useState(template?.description ?? '');
-  const [sportCategory, setSportCategory] = useState(template?.sportCategory ?? 'RUNNING');
-  const [metricType, setMetricType] = useState(template?.metricType ?? 'DISTANCE_KM');
-  const [winCondition, setWinCondition] = useState(template?.winCondition ?? 'FIRST_TO_GOAL');
-  const [targetValue, setTargetValue] = useState(template?.defaultTargetValue?.toString() ?? '10');
-  const [durationHours, setDurationHours] = useState(template?.defaultDurationHours?.toString() ?? '168');
-  const [guildId, setGuildId] = useState<string>('');
-  const [saveAsTemplate, setSaveAsTemplate] = useState(false);
-  const [preview, setPreview] = useState<PreviewXpResponse | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState(false);
-
-  useEffect(() => {
-    const parsedTarget = Number(targetValue) || null;
-    const parsedDuration = Math.max(0, Number(durationHours) || 0);
-    api
-      .previewXp({
-        sportCategory,
-        metricType,
-        winCondition,
-        targetValue: parsedTarget,
-        durationHours: parsedDuration,
-        activeParticipants: 4,
-      })
-      .then(setPreview)
-      .catch(() => {});
-  }, [sportCategory, metricType, winCondition, targetValue, durationHours, api]);
-
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    setError(null);
-    if (name.trim().length < 2) {
-      setError('Enter a competition name (at least 2 characters).');
-      return;
-    }
-    setSubmitting(true);
-    try {
-      const created = await api.createCompetition({
-        templateId: template?.id ?? null,
-        guildId: guildId || null,
-        name: name.trim(),
-        description: description.trim() || null,
-        sportCategory,
-        metricType,
-        winCondition,
-        targetValue: Number(targetValue) > 0 ? Number(targetValue) : null,
-        durationHours: Math.max(1, Number(durationHours) || 168),
-        saveAsTemplate,
-      });
-      await onCreated(created.id);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to create competition.');
-    } finally {
-      setSubmitting(false);
-    }
-  }
-
-  return (
-    <div
-      className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4 overflow-y-auto"
-      onClick={onClose}
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="create-comp-title"
-    >
-      <div
-        className="gg-panel w-full max-w-lg p-6 space-y-5 my-auto"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center justify-between gap-4">
-          <h2 id="create-comp-title" className="text-lg font-semibold text-ink">
-            {template ? `Launch ${template.name}` : 'Create competition'}
-          </h2>
-          <button type="button" className="gg-btn-ghost gg-btn-sm p-1.5" onClick={onClose} aria-label="Close">
-            <X size={16} />
-          </button>
-        </div>
-
-        <form className="space-y-4" onSubmit={handleSubmit} noValidate>
-          <div>
-            <label className="gg-label" htmlFor="comp-name">Name</label>
-            <input
-              id="comp-name"
-              className="gg-input"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="10K Weekend Race"
-              required
-              minLength={2}
-            />
-          </div>
-          <div>
-            <label className="gg-label" htmlFor="comp-desc">Description</label>
-            <textarea
-              id="comp-desc"
-              className="gg-input"
-              rows={2}
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-            />
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="gg-label" htmlFor="comp-sport">Sport category</label>
-              <select
-                id="comp-sport"
-                className="gg-input"
-                value={sportCategory}
-                onChange={(e) => setSportCategory(e.target.value)}
-              >
-                {['RUNNING', 'WALKING', 'STRENGTH', 'CYCLING', 'SWIMMING', 'GENERAL_FITNESS'].map((s) => (
-                  <option key={s} value={s}>{formatSportLabel(s)}</option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="gg-label" htmlFor="comp-metric">Metric</label>
-              <select
-                id="comp-metric"
-                className="gg-input"
-                value={metricType}
-                onChange={(e) => setMetricType(e.target.value)}
-              >
-                <option value="DISTANCE_KM">Distance (km)</option>
-                <option value="STEPS">Steps</option>
-                <option value="VOLUME_KG">Volume (kg)</option>
-                <option value="ACTIVE_MINUTES">Active minutes</option>
-                <option value="CALORIES_KCAL">Calories (kcal)</option>
-                <option value="WORKOUT_COUNT">Workout count</option>
-              </select>
-            </div>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div>
-              <label className="gg-label" htmlFor="comp-win">Win rule</label>
-              <select
-                id="comp-win"
-                className="gg-input"
-                value={winCondition}
-                onChange={(e) => setWinCondition(e.target.value)}
-              >
-                <option value="FIRST_TO_GOAL">First to Goal</option>
-                <option value="MOST_IN_TIMEFRAME">Most in Timeframe</option>
-                <option value="GOAL_COMPLETION">Goal Completion</option>
-              </select>
-            </div>
-            <div>
-              <label className="gg-label" htmlFor="comp-target">Target</label>
-              <input
-                id="comp-target"
-                className="gg-input tabular-mono"
-                type="number"
-                step="any"
-                min={0}
-                value={targetValue}
-                onChange={(e) => setTargetValue(e.target.value)}
-              />
-            </div>
-            <div>
-              <label className="gg-label" htmlFor="comp-duration">Hours</label>
-              <input
-                id="comp-duration"
-                className="gg-input tabular-mono"
-                type="number"
-                min={1}
-                value={durationHours}
-                onChange={(e) => setDurationHours(e.target.value)}
-              />
-            </div>
-          </div>
-          {guilds.length > 0 && (
-            <div>
-              <label className="gg-label" htmlFor="comp-guild">Guild scope</label>
-              <select
-                id="comp-guild"
-                className="gg-input"
-                value={guildId}
-                onChange={(e) => setGuildId(e.target.value)}
-              >
-                <option value="">Friends / Open</option>
-                {guilds.map((g) => (
-                  <option key={g.id} value={g.id}>{g.name}</option>
-                ))}
-              </select>
-            </div>
-          )}
-          <label className="flex items-center gap-2 text-xs text-ink-secondary cursor-pointer">
-            <input
-              type="checkbox"
-              checked={saveAsTemplate}
-              onChange={(e) => setSaveAsTemplate(e.target.checked)}
-              className="accent-teal"
-            />
-            <span>Save to template library</span>
-          </label>
-
-          {preview && (
-            <div className="p-3.5 rounded-md bg-subtle border border-hairline space-y-1">
-              <div className="flex items-center justify-between gap-2 text-xs">
-                <span className="text-ink-secondary font-medium">Estimated pool (4 players)</span>
-                <span className="gg-xp-chip">{preview.poolXp} XP</span>
-              </div>
-              {preview.ineligibleReason ? (
-                <div className="text-xs text-error">{preview.ineligibleReason}</div>
-              ) : (
-                <div className="text-xs tabular-mono text-ink-muted">
-                  1st: {preview.payoutPreview.firstPlaceXp} XP · 2nd: {preview.payoutPreview.secondPlaceXp} XP · Effort {preview.effortScore}x
-                </div>
-              )}
-            </div>
-          )}
-
-          {error && <div className="gg-error-banner" role="alert">{error}</div>}
-
-          <div className="flex items-center justify-end gap-2 pt-2">
-            <button type="button" className="gg-btn-ghost" onClick={onClose}>
-              Cancel
-            </button>
-            <button type="submit" className="gg-btn-primary" disabled={submitting}>
-              {submitting ? 'Starting…' : 'Start competition'}
-            </button>
-          </div>
-        </form>
-      </div>
     </div>
   );
 };

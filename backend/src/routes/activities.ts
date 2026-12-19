@@ -133,12 +133,18 @@ export const activityRoutes: FastifyPluginAsync<ActivityRoutesOptions> = async (
       data.weightKg !== undefined
     ) {
       resolvedValue = calculateStrengthVolumeKg(data.sets, data.reps, data.weightKg);
+    } else if (
+      data.metricType === 'REPS' &&
+      resolvedValue <= 0 &&
+      data.reps !== undefined
+    ) {
+      resolvedValue = (data.sets ?? 1) * data.reps;
     }
 
     if (resolvedValue <= 0) {
       return reply.code(400).send({
         error: 'Validation Error',
-        message: 'Provide a positive value, or sets, reps, and weightKg for VOLUME_KG',
+        message: 'Provide a positive value, sets/reps for REPS, or sets/reps/weightKg for VOLUME_KG',
       });
     }
 

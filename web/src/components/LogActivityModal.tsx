@@ -2,9 +2,14 @@ import React, { useState } from 'react';
 import { X } from 'lucide-react';
 import { formatMetricValue } from '../lib/format';
 
+export type LogModalTab = 'strength' | 'reps' | 'duration' | 'general';
+
 interface LogActivityModalProps {
   competitionId?: string | null;
-  defaultTab?: 'strength' | 'general';
+  defaultTab?: LogModalTab;
+  defaultMetricType?: string;
+  defaultExerciseName?: string;
+  defaultValue?: number;
   onClose: () => void;
   onSubmit: (payload: {
     competitionId?: string | null;
@@ -20,17 +25,29 @@ interface LogActivityModalProps {
 export const LogActivityModal: React.FC<LogActivityModalProps> = ({
   competitionId = null,
   defaultTab = 'strength',
+  defaultMetricType = 'STEPS',
+  defaultExerciseName,
+  defaultValue,
   onClose,
   onSubmit,
 }) => {
-  const [tab, setTab] = useState<'strength' | 'general'>(defaultTab);
-  const [exerciseName, setExerciseName] = useState('Barbell Squat');
-  const [sets, setSets] = useState('4');
-  const [reps, setReps] = useState('8');
+  const [tab, setTab] = useState<LogModalTab>(defaultTab);
+  const [exerciseName, setExerciseName] = useState(
+    defaultExerciseName || (defaultTab === 'reps' ? 'Pushups' : defaultTab === 'duration' ? 'Plank' : 'Barbell Squat'),
+  );
+  const [sets, setSets] = useState(defaultTab === 'reps' ? '1' : '4');
+  const [reps, setReps] = useState(
+    defaultTab === 'reps' && defaultValue ? String(Math.ceil(defaultValue)) : '8',
+  );
   const [weightKg, setWeightKg] = useState('80');
+  const [durationSec, setDurationSec] = useState(
+    defaultTab === 'duration' && defaultValue ? String(Math.ceil(defaultValue)) : '60',
+  );
 
-  const [metricType, setMetricType] = useState('STEPS');
-  const [value, setValue] = useState('5000');
+  const [metricType, setMetricType] = useState(defaultMetricType);
+  const [value, setValue] = useState(
+    defaultValue && defaultTab === 'general' ? String(defaultValue) : '5000',
+  );
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -38,10 +55,12 @@ export const LogActivityModal: React.FC<LogActivityModalProps> = ({
   const parsedSets = Number(sets) || 0;
   const parsedReps = Number(reps) || 0;
   const parsedWeight = Number(weightKg) || 0;
+  const parsedDuration = Number(durationSec) || 0;
   const totalVolume =
     parsedSets >= 1 && parsedReps >= 1 && parsedWeight >= 0
       ? Number((parsedSets * parsedReps * parsedWeight).toFixed(2))
       : 0;
+  const totalReps = parsedSets >= 1 && parsedReps >= 1 ? parsedSets * parsedReps : 0;
   const parsedValue = Number(value) || 0;
 
   async function handleSubmit(e: React.FormEvent) {
@@ -49,6 +68,14 @@ export const LogActivityModal: React.FC<LogActivityModalProps> = ({
     setError(null);
     if (tab === 'strength' && (!exerciseName.trim() || totalVolume <= 0)) {
       setError('Enter an exercise name and valid sets, reps, and weight.');
+      return;
+    }
+    if (tab === 'reps' && (!exerciseName.trim() || totalReps <= 0)) {
+      setError('Enter an exercise name and valid sets × reps.');
+      return;
+    }
+    if (tab === 'duration' && (!exerciseName.trim() || parsedDuration <= 0)) {
+      setError('Enter an exercise name and positive duration in seconds.');
       return;
     }
     if (tab === 'general' && parsedValue <= 0) {
@@ -66,6 +93,22 @@ export const LogActivityModal: React.FC<LogActivityModalProps> = ({
           sets: parsedSets,
           reps: parsedReps,
           weightKg: parsedWeight,
+        });
+      } else if (tab === 'reps') {
+        await onSubmit({
+          competitionId,
+          metricType: 'REPS',
+          exerciseName: exerciseName.trim(),
+          sets: parsedSets,
+          reps: parsedReps,
+          value: totalReps,
+        });
+      } else if (tab === 'duration') {
+        await onSubmit({
+          competitionId,
+          metricType: 'DURATION_SECONDS',
+          exerciseName: exerciseName.trim(),
+          value: parsedDuration,
         });
       } else {
         await onSubmit({
@@ -108,39 +151,35 @@ export const LogActivityModal: React.FC<LogActivityModalProps> = ({
           </button>
         </div>
 
-        <div className="grid grid-cols-2 p-1 rounded-md bg-subtle border border-hairline gap-1" role="tablist">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab === 'strength'}
-            className={`py-1.5 text-xs font-medium rounded-sm transition-colors duration-150 ease-out ${
-              tab === 'strength' ? 'bg-surface text-ink border border-hairline' : 'text-ink-secondary hover:text-ink'
-            }`}
-            onClick={() => {
-              setError(null);
-              setTab('strength');
-            }}
-          >
-            Strength volume
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab === 'general'}
-            className={`py-1.5 text-xs font-medium rounded-sm transition-colors duration-150 ease-out ${
-              tab === 'general' ? 'bg-surface text-ink border border-hairline' : 'text-ink-secondary hover:text-ink'
-            }`}
-            onClick={() => {
-              setError(null);
-              setTab('general');
-            }}
-          >
-            General metric
-          </button>
+        <div className="grid grid-cols-4 p-1 rounded-md bg-subtle border border-hairline gap-1" role="tablist">
+          {([
+            ['strength', 'Volume'],
+            ['reps', 'Reps'],
+            ['duration', 'Hold'],
+            ['general', 'Metric'],
+          ] as const).map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              role="tab"
+              aria-selected={tab === key}
+              className={`py-1.5 text-xs font-medium rounded-sm transition-colors duration-150 ease-out ${
+                tab === key
+                  ? 'bg-surface text-ink border border-hairline'
+                  : 'text-ink-secondary hover:text-ink'
+              }`}
+              onClick={() => {
+                setError(null);
+                setTab(key);
+              }}
+            >
+              {label}
+            </button>
+          ))}
         </div>
 
         <form className="space-y-4" onSubmit={handleSubmit} noValidate>
-          {tab === 'strength' ? (
+          {tab === 'strength' && (
             <>
               <div>
                 <label className="gg-label" htmlFor="log-exercise">Exercise</label>
@@ -200,7 +239,88 @@ export const LogActivityModal: React.FC<LogActivityModalProps> = ({
                 </span>
               </div>
             </>
-          ) : (
+          )}
+
+          {tab === 'reps' && (
+            <>
+              <div>
+                <label className="gg-label" htmlFor="log-rep-ex">Exercise</label>
+                <input
+                  id="log-rep-ex"
+                  className="gg-input"
+                  value={exerciseName}
+                  onChange={(e) => setExerciseName(e.target.value)}
+                  placeholder="Pushups, Burpees, Pull-ups"
+                  required
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="gg-label" htmlFor="log-rep-sets">Sets</label>
+                  <input
+                    id="log-rep-sets"
+                    className="gg-input tabular-mono"
+                    type="number"
+                    min={1}
+                    max={100}
+                    value={sets}
+                    onChange={(e) => setSets(e.target.value)}
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="gg-label" htmlFor="log-rep-count">Reps per set</label>
+                  <input
+                    id="log-rep-count"
+                    className="gg-input tabular-mono"
+                    type="number"
+                    min={1}
+                    max={1000}
+                    value={reps}
+                    onChange={(e) => setReps(e.target.value)}
+                    required
+                  />
+                </div>
+              </div>
+              <div className="flex items-center justify-between px-3.5 py-3 rounded-md bg-subtle border border-hairline">
+                <span className="text-xs text-ink-secondary">Total reps</span>
+                <span className="text-sm font-semibold text-teal tabular-mono">
+                  {totalReps.toLocaleString('en-US')} reps
+                </span>
+              </div>
+            </>
+          )}
+
+          {tab === 'duration' && (
+            <>
+              <div>
+                <label className="gg-label" htmlFor="log-hold-ex">Exercise</label>
+                <input
+                  id="log-hold-ex"
+                  className="gg-input"
+                  value={exerciseName}
+                  onChange={(e) => setExerciseName(e.target.value)}
+                  placeholder="Plank, Dead Hang, Cold Plunge"
+                  required
+                />
+              </div>
+              <div>
+                <label className="gg-label" htmlFor="log-hold-sec">Duration (seconds)</label>
+                <input
+                  id="log-hold-sec"
+                  className="gg-input tabular-mono"
+                  type="number"
+                  min={1}
+                  step="any"
+                  value={durationSec}
+                  onChange={(e) => setDurationSec(e.target.value)}
+                  required
+                />
+              </div>
+            </>
+          )}
+
+          {tab === 'general' && (
             <>
               <div>
                 <label className="gg-label" htmlFor="log-metric-type">Metric type</label>
@@ -216,6 +336,8 @@ export const LogActivityModal: React.FC<LogActivityModalProps> = ({
                   <option value="CALORIES_KCAL">Calories (kcal)</option>
                   <option value="WORKOUT_COUNT">Workouts</option>
                   <option value="VOLUME_KG">Strength volume (kg)</option>
+                  <option value="REPS">Reps</option>
+                  <option value="DURATION_SECONDS">Duration (seconds)</option>
                 </select>
               </div>
               <div>
@@ -240,11 +362,7 @@ export const LogActivityModal: React.FC<LogActivityModalProps> = ({
             <button type="button" className="gg-btn-ghost" onClick={onClose}>
               Cancel
             </button>
-            <button
-              type="submit"
-              className="gg-btn-primary"
-              disabled={submitting}
-            >
+            <button type="submit" className="gg-btn-primary" disabled={submitting}>
               {submitting ? 'Saving…' : 'Save workout'}
             </button>
           </div>

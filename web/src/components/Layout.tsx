@@ -1,15 +1,16 @@
 import React from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
-import { Home, LogOut, Moon, Plus, Sun, Trophy, User, Users } from 'lucide-react';
+import { Home, LogOut, Moon, Plus, Settings, Sun, Trophy, User, Users } from 'lucide-react';
 
 interface LayoutProps {
   theme: 'dark' | 'light';
+  isAdmin?: boolean;
   onToggleTheme: () => void;
   onQuickLog: () => void;
   onSignOut: () => void;
 }
 
-const navItems = [
+const baseNavItems = [
   { to: '/', label: 'Today', icon: Home, end: true },
   { to: '/competitions', label: 'Compete', icon: Trophy, end: false },
   { to: '/guilds', label: 'Guilds', icon: Users, end: false },
@@ -35,10 +36,15 @@ export const GuildGainMark: React.FC<{ size?: number }> = ({ size = 20 }) => (
 
 export const Layout: React.FC<LayoutProps> = ({
   theme,
+  isAdmin = false,
   onToggleTheme,
   onQuickLog,
   onSignOut,
 }) => {
+  const navItems = isAdmin
+    ? [...baseNavItems, { to: '/admin', label: 'Admin', icon: Settings, end: false }]
+    : baseNavItems;
+
   return (
     <div className="min-h-screen flex bg-canvas text-ink">
       {/* Desktop Sidebar */}
@@ -104,7 +110,9 @@ export const Layout: React.FC<LayoutProps> = ({
 
       {/* Mobile Bottom Navigation */}
       <nav
-        className="lg:hidden fixed inset-x-0 bottom-0 z-40 bg-surface border-t border-hairline grid grid-cols-4 px-2 py-1.5"
+        className={`lg:hidden fixed inset-x-0 bottom-0 z-40 bg-surface border-t border-hairline grid ${
+          isAdmin ? 'grid-cols-5' : 'grid-cols-4'
+        } px-2 py-1.5`}
         aria-label="Mobile navigation"
       >
         {navItems.map(({ to, label, icon: Icon, end }) => (

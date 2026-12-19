@@ -26,12 +26,14 @@ export const RaceTrack: React.FC<RaceTrackProps> = ({
     );
   }
 
+  const sorted = [...participants].sort((a, b) => a.rank - b.rank);
+  const leaderValue = sorted[0]?.currentValue ?? 0;
   const maxValue = Math.max(
     targetValue ?? 0,
-    ...participants.map((p) => p.currentValue),
+    ...sorted.map((p) => p.currentValue),
     1,
   );
-  const shown = participants.slice(0, maxRows);
+  const shown = sorted.slice(0, maxRows);
 
   return (
     <div className="space-y-3" role="list" aria-label="Head-to-head race track">
@@ -48,11 +50,12 @@ export const RaceTrack: React.FC<RaceTrackProps> = ({
           const isLeader = p.rank === 1;
           const isMe = Boolean(currentUserId && p.userId === currentUserId);
           const barColor = isLeader ? 'var(--accent-amber-arc)' : isMe ? 'var(--accent-teal-arc)' : 'var(--text-muted)';
+          const gap = Math.max(0, leaderValue - p.currentValue);
 
           return (
             <div key={p.userId} className="py-3 flex items-center gap-3" role="listitem">
               <span
-                className={`w-6 text-xs tabular-mono font-semibold text-right shrink-0 ${
+                className={`w-5 text-xs tabular-mono font-semibold text-right shrink-0 ${
                   isLeader ? 'text-amber' : 'text-ink-muted'
                 }`}
               >
@@ -65,13 +68,16 @@ export const RaceTrack: React.FC<RaceTrackProps> = ({
                     {p.displayName}
                     {isMe && <span className="ml-1.5 text-xs text-ink-muted font-normal">(You)</span>}
                   </span>
-                  <span
-                    className={`text-xs tabular-mono font-medium shrink-0 ${
-                      isLeader ? 'text-amber' : 'text-ink-secondary'
-                    }`}
-                  >
-                    {formatMetricValue(p.currentValue, metricType)}
-                  </span>
+                  <div className="flex items-baseline gap-2 shrink-0 tabular-mono text-xs">
+                    {!isLeader && gap > 0 && (
+                      <span className="hidden sm:inline text-ink-muted">
+                        -{formatMetricValue(gap, metricType)}
+                      </span>
+                    )}
+                    <span className={`font-medium ${isLeader ? 'text-amber' : 'text-ink-secondary'}`}>
+                      {formatMetricValue(p.currentValue, metricType)}
+                    </span>
+                  </div>
                 </div>
                 <div className="relative h-1.5 w-full rounded-full bg-subtle overflow-hidden">
                   <div

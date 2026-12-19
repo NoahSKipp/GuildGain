@@ -19,28 +19,28 @@ Download the prebuilt **GuildGain** companion APK directly from GitHub Releases 
 ### Install & Connect to Your Server
 1. Download `GuildGain-v1.0.0.apk` on your Android phone (Android 8.0+ / API 26+).
 2. Open the APK and allow **Install unknown apps** if prompted.
-3. Launch **GuildGain**, tap **Edit Server** inside the *Server & Authentik (PKCE)* card, and enter:
-   - **API Server URL:** e.g. `https://guildgain.yourdomain.com/` (or `http://192.168.1.50:8080/` on LAN)
-   - **Authentik Issuer URL:** e.g. `https://auth.yourdomain.com/application/o/guildgain/` (include trailing slash)
-   - **Authentik Client ID:** e.g. `guildgain-android`
-4. Tap **Save Server**, then tap **Sign in with Authentik** (uses fixed redirect URI `com.guildgain.auth://callback`).
+3. Launch **GuildGain**, enter **only your Server URL** (e.g., `https://guildgain.yourdomain.com`), and tap **Connect**.
+4. GuildGain automatically discovers your server's name, Authentik OIDC settings (if enabled), and local sign-in options directly from `GET /api/v1/config` — no Client ID or Issuer URL entry required on mobile.
+5. Sign in with **Authentik** or your **local GuildGain account**.
 
 ---
 
 ## Features
 
-- **Built-in Self-Hosted Web UI (`/`):** Responsive Fitbit / Google Health–inspired React dashboard with dark & light mode, circular progress rings, 7-day sparklines, competition builder & live XP preview, guild leaderboards/invites/feed, profile/badges/XP history, and manual workout & gym volume (`sets × reps × weight kg`) logging.
-- **Authentik OIDC Login (Web & Android):** Authorization Code Flow + PKCE via `AppAuth-Android` on mobile and same-origin server-side token exchange (`/api/v1/auth/token`) in the browser to avoid CORS issues — plus backend JWKS JWT validation and automatic user provisioning.
+- **Zero-Env Web Admin Setup (`/setup` & `/admin`):** Start the container with just a Postgres password, visit your server URL in a browser to create the first admin account, and optionally configure/test Authentik OIDC discovery right from the Web UI.
+- **Single-URL Android Login:** Friends only paste your GuildGain web URL into the Android app — OIDC issuer, Client ID, and auth modes are auto-discovered.
+- **Built-in Self-Hosted Web UI (`/`):** Responsive Google Health / Fitbit–inspired React dashboard with dark & light mode, Today vitals & 7-day cadence strip, standing insights, guild leaderboard switcher, complex challenge builder, and quick workout logging.
+- **Complex Customizable Competitions:** 12 seeded presets including **365 Progressive Pushups** (Day 1 = 1, +1/day all year = 66,795 total), **Burpee Survival Ladder** (Last Standing elimination + grace days), **Weekday 10K Step Habit** (active days + surplus banking), and **All-Sport Guild Decathlon** (weighted multi-metric scoring + weekend bonus + daily cap).
+- **Authentik OIDC + Local Auth (Web & Android):** Dual JWT verification supporting both self-hosted Authentik OIDC PKCE (dynamic JWKS reload with zero restart) and local username/password accounts (`scrypt` + HS256 JWT).
 - **Guilds & Social System:** Guild creation with avatar upload, shareable invite codes & web/app deep links (`/join/<code>` and `guildgain://guild/join/<code>`), friend requests, `OWNER` / `ADMIN` / `MEMBER` roles, activity feed, and Redis-cached leaderboards (`All-Time XP`, `Monthly XP`, `Active Streaks`).
-- **Competitions & Template Library:** 8 seeded sports presets (Running, Walking, Strength, Cycling/Cardio), custom competition builder (`MOST_IN_TIMEFRAME`, `FIRST_TO_GOAL`, `GOAL_COMPLETION`), live XP pool preview, and one-tap **Save as Template**.
 - **Anti-Abuse XP Engine:** Deterministic Effort × Logarithmic Duration × Participation Multiplier (capped at `2.5×`) with minimum thresholds, winner-takes-all payouts for **2–3 participants** (`100% / 0%`), top-heavy payouts for **4+ participants** (`75% / 25% / 0%`), fair tie splitting, and RPG leveling (`100 × level^1.5`).
-- **Health Connect Sync & Strength Fallback:** Hourly background sync via `WorkManager`, pull-to-refresh sync, backend deduplication by `(user_id, external_record_id)`, plus quick-log sheets on both Web and Android.
+- **Health Connect Sync & Manual Fallback:** Hourly background sync via `WorkManager`, pull-to-refresh sync, backend deduplication by `(user_id, external_record_id)`, plus quick-log sheets for strength volume, reps, duration, and general metrics.
 
 ---
 
 ## 1. Self-Hosted Homelab Deployment (Copy-Paste Docker Compose)
 
-Create an empty directory on your server (e.g. `mkdir guildgain && cd guildgain`), save both files below, edit your secrets/URLs in `.env`, and run `docker compose up -d`.
+Create an empty directory on your server (e.g. `mkdir guildgain && cd guildgain`), save both files below, set `POSTGRES_PASSWORD` in `.env`, and run `docker compose up -d`. Then open `https://guildgain.yourdomain.com/` to complete the one-time Web Admin setup (`/setup`).
 
 ### `docker-compose.yml`
 
@@ -95,11 +95,13 @@ services:
       PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://127.0.0.1:8080}
       DATABASE_URL: ${DATABASE_URL:-postgresql://${POSTGRES_USER:-guildgain}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-guildgain}?schema=public}
       REDIS_URL: ${REDIS_URL:-redis://redis:6379}
-      AUTHENTIK_ISSUER_URL: ${AUTHENTIK_ISSUER_URL:?AUTHENTIK_ISSUER_URL must be set}
-      AUTHENTIK_JWKS_URI: ${AUTHENTIK_JWKS_URI:?AUTHENTIK_JWKS_URI must be set}
-      AUTHENTIK_CLIENT_ID: ${AUTHENTIK_CLIENT_ID:?AUTHENTIK_CLIENT_ID must be set}
-      AUTHENTIK_AUDIENCE: ${AUTHENTIK_AUDIENCE:-${AUTHENTIK_CLIENT_ID}}
-      AUTHENTIK_WEB_CLIENT_ID: ${AUTHENTIK_WEB_CLIENT_ID:-${AUTHENTIK_CLIENT_ID}}
+      JWT_SECRET: ${JWT_SECRET:-}
+      # Optional: configure Authentik in Web UI (/setup or /admin) or pre-seed here
+      AUTHENTIK_ISSUER_URL: ${AUTHENTIK_ISSUER_URL:-}
+      AUTHENTIK_JWKS_URI: ${AUTHENTIK_JWKS_URI:-}
+      AUTHENTIK_CLIENT_ID: ${AUTHENTIK_CLIENT_ID:-}
+      AUTHENTIK_AUDIENCE: ${AUTHENTIK_AUDIENCE:-}
+      AUTHENTIK_WEB_CLIENT_ID: ${AUTHENTIK_WEB_CLIENT_ID:-}
       AUTHENTIK_WEB_CLIENT_SECRET: ${AUTHENTIK_WEB_CLIENT_SECRET:-}
       UPLOAD_DIR: ${UPLOAD_DIR:-/app/uploads}
       UPLOAD_MAX_SIZE_MB: ${UPLOAD_MAX_SIZE_MB:-5}
@@ -149,11 +151,11 @@ POSTGRES_DB=guildgain
 
 REDIS_URL=redis://redis:6379
 
-AUTHENTIK_ISSUER_URL=https://auth.yourdomain.com/application/o/guildgain/
-AUTHENTIK_JWKS_URI=https://auth.yourdomain.com/application/o/guildgain/jwks/
-AUTHENTIK_CLIENT_ID=guildgain-android
-AUTHENTIK_AUDIENCE=guildgain-android
-# Optional: override if using a separate OIDC provider/client for the Web UI
+# Optional: leave blank to configure Authentik OIDC via the Web UI (/setup or /admin)
+# AUTHENTIK_ISSUER_URL=https://auth.yourdomain.com/application/o/guildgain/
+# AUTHENTIK_JWKS_URI=https://auth.yourdomain.com/application/o/guildgain/jwks/
+# AUTHENTIK_CLIENT_ID=guildgain-android
+# AUTHENTIK_AUDIENCE=guildgain-android
 # AUTHENTIK_WEB_CLIENT_ID=guildgain-web
 # AUTHENTIK_WEB_CLIENT_SECRET=
 
@@ -180,7 +182,7 @@ Expected health response:
 The Compose stack runs three isolated services on `guildgain_internal`:
 - `db` — PostgreSQL 16 Alpine (`postgres_data` volume, `pg_isready` healthcheck, no exposed host port)
 - `redis` — Redis 7 Alpine with AOF persistence (`redis_data` volume, `redis-cli ping` healthcheck)
-- `api` — Fastify TypeScript API + bundled React Web UI (non-root UID `1001`, auto-runs `prisma migrate deploy` and idempotent seeding of all 8 sports presets on startup, mounts `uploads_data:/app/uploads`, bound only to `127.0.0.1:8080`)
+- `api` — Fastify TypeScript API + bundled React Web UI (non-root UID `1001`, auto-runs `prisma migrate deploy` and idempotent seeding of all 12 sports & custom-rule presets on startup, mounts `uploads_data:/app/uploads`, bound only to `127.0.0.1:8080`)
 
 Open `https://guildgain.yourdomain.com/` for the **Web UI**, or `/docs` for interactive OpenAPI documentation. If you prefer building locally from source inside a clone of this repo, use the root [`docker-compose.yml`](./docker-compose.yml) with `docker compose up -d --build`.
 

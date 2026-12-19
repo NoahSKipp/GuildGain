@@ -1,4 +1,16 @@
-export function formatMetricValue(value: number, metricType: string): string {
+export function formatMetricValue(
+  value: number,
+  metricType: string,
+  unitLabel?: string | null,
+): string {
+  const custom = unitLabel?.trim();
+  if (custom) {
+    const formatted =
+      Number.isInteger(value) || Math.abs(value) >= 100
+        ? Math.round(value).toLocaleString('en-US')
+        : value.toFixed(1);
+    return `${formatted} ${custom}`;
+  }
   switch (metricType) {
     case 'DISTANCE_KM':
       return `${value.toFixed(1)} km`;
@@ -12,6 +24,12 @@ export function formatMetricValue(value: number, metricType: string): string {
       return `${Math.round(value).toLocaleString('en-US')} kcal`;
     case 'WORKOUT_COUNT':
       return `${Math.round(value)} workouts`;
+    case 'REPS':
+      return `${Math.round(value).toLocaleString('en-US')} reps`;
+    case 'DURATION_SECONDS':
+      return `${Math.round(value).toLocaleString('en-US')} s`;
+    case 'CUSTOM_POINTS':
+      return `${Number.isInteger(value) ? value : value.toFixed(1)} pts`;
     default:
       return `${value.toFixed(1)}`;
   }
@@ -33,8 +51,39 @@ export function formatWinCondition(condition: string): string {
       return 'Most in Timeframe';
     case 'GOAL_COMPLETION':
       return 'Goal Completion';
+    case 'DAILY_QUOTA_STREAK':
+      return 'Daily Quota Streak';
+    case 'LAST_STANDING':
+      return 'Last Standing';
+    case 'MULTI_METRIC_POINTS':
+      return 'Multi-Metric Points';
     default:
       return condition;
+  }
+}
+
+export function formatMetricLabel(metric: string): string {
+  switch (metric) {
+    case 'DISTANCE_KM':
+      return 'Distance (km)';
+    case 'STEPS':
+      return 'Steps';
+    case 'VOLUME_KG':
+      return 'Strength volume (kg)';
+    case 'ACTIVE_MINUTES':
+      return 'Active minutes';
+    case 'CALORIES_KCAL':
+      return 'Calories (kcal)';
+    case 'WORKOUT_COUNT':
+      return 'Workout count';
+    case 'REPS':
+      return 'Reps';
+    case 'DURATION_SECONDS':
+      return 'Duration (sec)';
+    case 'CUSTOM_POINTS':
+      return 'Custom points';
+    default:
+      return metric;
   }
 }
 

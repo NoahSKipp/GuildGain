@@ -86,7 +86,16 @@ fun sportIcon(sportCategory: String): ImageVector = when (sportCategory) {
 fun sportAccent(@Suppress("UNUSED_PARAMETER") sportCategory: String): Color =
     MaterialTheme.colorScheme.primary
 
-fun formatMetricValue(value: Double, metricType: String): String {
+fun formatMetricValue(value: Double, metricType: String, unitLabel: String? = null): String {
+    val custom = unitLabel?.trim()
+    if (!custom.isNullOrEmpty()) {
+        val numberStr = if (value % 1.0 == 0.0 || kotlin.math.abs(value) >= 100.0) {
+            String.format(Locale.US, "%,.0f", value)
+        } else {
+            String.format(Locale.US, "%.1f", value)
+        }
+        return "$numberStr $custom"
+    }
     return when (metricType) {
         "DISTANCE_KM" -> String.format(Locale.US, "%.1f km", value)
         "STEPS" -> String.format(Locale.US, "%,.0f steps", value)
@@ -94,6 +103,9 @@ fun formatMetricValue(value: Double, metricType: String): String {
         "ACTIVE_MINUTES" -> String.format(Locale.US, "%.0f min", value)
         "CALORIES_KCAL" -> String.format(Locale.US, "%,.0f kcal", value)
         "WORKOUT_COUNT" -> String.format(Locale.US, "%.0f workouts", value)
+        "REPS" -> String.format(Locale.US, "%,.0f reps", value)
+        "DURATION_SECONDS" -> String.format(Locale.US, "%,.0f s", value)
+        "CUSTOM_POINTS" -> String.format(Locale.US, if (value % 1.0 == 0.0) "%,.0f pts" else "%,.1f pts", value)
         else -> String.format(Locale.US, "%.1f", value)
     }
 }
@@ -105,6 +117,9 @@ fun formatMetricShort(metricType: String): String = when (metricType) {
     "ACTIVE_MINUTES" -> "min"
     "CALORIES_KCAL" -> "kcal"
     "WORKOUT_COUNT" -> "sessions"
+    "REPS" -> "reps"
+    "DURATION_SECONDS" -> "s"
+    "CUSTOM_POINTS" -> "pts"
     else -> ""
 }
 
@@ -112,6 +127,9 @@ fun formatWinCondition(condition: String): String = when (condition) {
     "FIRST_TO_GOAL" -> "First to Goal"
     "MOST_IN_TIMEFRAME" -> "Most in Timeframe"
     "GOAL_COMPLETION" -> "Goal Completion"
+    "DAILY_QUOTA_STREAK" -> "Daily Quota Streak"
+    "LAST_STANDING" -> "Last Standing"
+    "MULTI_METRIC_POINTS" -> "Multi-Metric Points"
     else -> condition
 }
 

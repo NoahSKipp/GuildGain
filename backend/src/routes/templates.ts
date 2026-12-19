@@ -1,6 +1,16 @@
-import { MetricType, SportCategory, WinCondition, type PrismaClient } from '@prisma/client';
+import {
+  MetricType,
+  Prisma,
+  SportCategory,
+  WinCondition,
+  type PrismaClient,
+} from '@prisma/client';
 import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
+import {
+  competitionRulesConfigSchema,
+  parseRulesConfig,
+} from '../services/rules-engine.js';
 
 export interface TemplateRoutesOptions {
   prisma: PrismaClient;
@@ -19,7 +29,9 @@ const createTemplateSchema = z.object({
   metricType: z.nativeEnum(MetricType),
   winCondition: z.nativeEnum(WinCondition),
   defaultTargetValue: z.number().positive().nullable().optional(),
-  defaultDurationHours: z.number().int().min(1).max(24 * 365),
+  defaultDurationHours: z.number().int().min(1).max(24 * 366),
+  unitLabel: z.string().trim().max(32).nullable().optional(),
+  rulesConfig: competitionRulesConfigSchema.nullable().optional(),
 });
 
 const templateParamSchema = z.object({ templateId: z.string().uuid() });
@@ -68,6 +80,8 @@ export const templateRoutes: FastifyPluginAsync<TemplateRoutesOptions> = async (
         winCondition: t.winCondition,
         defaultTargetValue: t.defaultTargetValue,
         defaultDurationHours: t.defaultDurationHours,
+        unitLabel: t.unitLabel ?? null,
+        rulesConfig: parseRulesConfig(t.rulesConfig),
         createdAt: t.createdAt.toISOString(),
       })),
     };
@@ -100,6 +114,10 @@ export const templateRoutes: FastifyPluginAsync<TemplateRoutesOptions> = async (
         winCondition: parsed.data.winCondition,
         defaultTargetValue: parsed.data.defaultTargetValue ?? null,
         defaultDurationHours: parsed.data.defaultDurationHours,
+        unitLabel: parsed.data.unitLabel ?? parsed.data.rulesConfig?.unitLabel ?? null,
+        rulesConfig: parsed.data.rulesConfig
+          ? (parsed.data.rulesConfig as Prisma.InputJsonValue)
+          : Prisma.DbNull,
       },
     });
 
@@ -115,6 +133,8 @@ export const templateRoutes: FastifyPluginAsync<TemplateRoutesOptions> = async (
       winCondition: template.winCondition,
       defaultTargetValue: template.defaultTargetValue,
       defaultDurationHours: template.defaultDurationHours,
+      unitLabel: template.unitLabel ?? null,
+      rulesConfig: parseRulesConfig(template.rulesConfig),
       createdAt: template.createdAt.toISOString(),
     });
   });

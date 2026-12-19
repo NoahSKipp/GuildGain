@@ -7,6 +7,7 @@ import com.guildgain.app.core.auth.AuthManager
 import com.guildgain.app.core.auth.AuthSessionState
 import com.guildgain.app.core.auth.ServerConfig
 import com.guildgain.app.core.auth.TokenStorage
+import com.guildgain.app.core.auth.normalizeServerBaseUrl
 import com.guildgain.app.data.repository.GuildGainRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -47,37 +48,94 @@ class AuthViewModel @Inject constructor(
         _onboardingCompleted.value = false
     }
 
-    fun saveServerConfig(
-        apiBaseUrl: String,
-        authentikIssuerUrl: String,
-        authentikClientId: String,
-    ): Result<Unit> = runCatching {
-        val trimmedApi = apiBaseUrl.trim()
-        val trimmedIssuer = authentikIssuerUrl.trim()
-        val trimmedClientId = authentikClientId.trim()
-
-        val parsedApi = trimmedApi.toHttpUrlOrNull()
-        require(parsedApi != null && (parsedApi.scheme == "http" || parsedApi.scheme == "https")) {
-            "API Server URL must start with http:// or https://"
-        }
-        val parsedIssuer = trimmedIssuer.toHttpUrlOrNull()
-        require(parsedIssuer != null && (parsedIssuer.scheme == "http" || parsedIssuer.scheme == "https")) {
-            "Authentik Issuer URL must start with http:// or https://"
-        }
-        require(trimmedClientId.isNotBlank()) {
-            "Authentik Client ID cannot be empty"
-        }
-
-        val updated = ServerConfig(
-            apiBaseUrl = trimmedApi,
-            authentikIssuerUrl = trimmedIssuer,
-            authentikClientId = trimmedClientId,
-        )
-        tokenStorage.saveServerConfig(updated)
+    fun changeServer() {
+        tokenStorage.markServerDisconnected()
         _serverConfig.value = tokenStorage.getServerConfig()
         _error.value = null
-    }.onFailure {
-        _error.value = it.message ?: "Invalid server configuration"
+    }
+
+    fun connectToServer(rawUrl: String) {
+        val normalized = normalizeServerBaseUrl(rawUrl)
+        val parsed = normalized.toHttpUrlOrNull()
+        if (parsed == null || (parsed.scheme != "http" && parsed.scheme != "https")) {
+            _error.value = "Enter a valid server address (e.g. https://guildgain.yourdomain.com)"
+            return
+        }
+
+        _isLoading.value = true
+        _error.value = null
+        val previousUrl = tokenStorage.getApiBaseUrl()
+        tokenStorage.saveApiBaseUrlOnly(normalized)
+
+        viewModelScope.launch {
+            repository.fetchServerConfig()
+                .onSuccess { dto ->
+                    val resolved = ServerConfig(
+                        apiBaseUrl = normalized,
+                        serverName = dto.serverName.ifBlank { dto.appName },
+                        authMode = dto.authMode,
+                        oidcEnabled = dto.oidcEnabled,
+                        localAuthEnabled = dto.localAuthEnabled,
+                        setupRequired = dto.setupRequired,
+                        authentikIssuerUrl = dto.authentikIssuerUrl ?: "",
+                        authentikClientId = dto.authentikAndroidClientId ?: dto.authentikClientId ?: "",
+                        isConnected = true,
+                    )
+                    tokenStorage.saveServerConfig(resolved)
+                    _serverConfig.value = tokenStorage.getServerConfig()
+                    _error.value = null
+                }
+                .onFailure { ex ->
+                    // Restore previous URL on failure so user isn't stuck with a typo
+                    if (previousUrl.isNotBlank()) {
+                        tokenStorage.saveApiBaseUrlOnly(previousUrl)
+                    }
+                    _error.value = "Could not connect to $normalized — ${ex.message ?: "check URL and network"}"
+                }
+            _isLoading.value = false
+        }
+    }
+
+    fun loginLocal(username: String, password: String) {
+        if (username.isBlank() || password.isBlank()) {
+            _error.value = "Enter your username and password."
+            return
+        }
+        _isLoading.value = true
+        _error.value = null
+        viewModelScope.launch {
+            repository.loginLocal(username, password)
+                .onSuccess { res ->
+                    authManager.saveLocalSession(res.accessToken, res.refreshToken, res.expiresIn)
+                    repository.refreshDashboard()
+                    repository.refreshGuilds()
+                }
+                .onFailure { ex ->
+                    _error.value = ex.message ?: "Invalid username or password."
+                }
+            _isLoading.value = false
+        }
+    }
+
+    fun registerLocal(username: String, displayName: String, password: String) {
+        if (username.trim().length < 3 || password.length < 8) {
+            _error.value = "Username must be 3+ chars and password 8+ chars."
+            return
+        }
+        _isLoading.value = true
+        _error.value = null
+        viewModelScope.launch {
+            repository.registerLocal(username, displayName.ifBlank { username }, password)
+                .onSuccess { res ->
+                    authManager.saveLocalSession(res.accessToken, res.refreshToken, res.expiresIn)
+                    repository.refreshDashboard()
+                    repository.refreshGuilds()
+                }
+                .onFailure { ex ->
+                    _error.value = ex.message ?: "Unable to create account."
+                }
+            _isLoading.value = false
+        }
     }
 
     suspend fun prepareLoginIntent(): Result<Intent> {

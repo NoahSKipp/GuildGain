@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Check, ChevronDown, ChevronUp, Copy, Download, Moon, Sun } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { Check, Copy, Download, Moon, Sun } from 'lucide-react';
 import { useAuth } from '../lib/auth';
 import { GuildGainMark } from '../components/Layout';
 
@@ -16,24 +17,34 @@ interface HealthState {
 }
 
 export const LoginPage: React.FC<LoginPageProps> = ({ theme, onToggleTheme, returnTo = '/' }) => {
-  const { config, startLogin } = useAuth();
+  const navigate = useNavigate();
+  const { config, startLogin, loginLocal, registerLocal } = useAuth();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
-  const [showDetails, setShowDetails] = useState(false);
+  const [copiedUrl, setCopiedUrl] = useState(false);
   const [health, setHealth] = useState<HealthState>({ status: 'checking' });
 
-  const callbackUrl = `${window.location.origin}/auth/callback`;
+  const [mode, setMode] = useState<'signin' | 'register'>('signin');
+  const [username, setUsername] = useState('');
+  const [displayName, setDisplayName] = useState('');
+  const [password, setPassword] = useState('');
+
+  useEffect(() => {
+    if (config?.setupRequired) {
+      navigate('/setup', { replace: true });
+    }
+  }, [config, navigate]);
+
   const apkUrl = config?.apkDownloadUrl || 'https://github.com/NoahSKipp/GuildGain/releases/latest';
+  const serverDisplayName = config?.serverName || 'GuildGain';
   const issuerHost = (() => {
-    if (!config?.authentikIssuerUrl) return 'Pending configuration';
+    if (!config?.oidcEnabled || !config.authentikIssuerUrl) return 'Local auth';
     try {
       return new URL(config.authentikIssuerUrl).host;
     } catch {
       return config.authentikIssuerUrl;
     }
   })();
-  const isPlaceholderIssuer = Boolean(config?.authentikIssuerUrl?.includes('yourdomain.com'));
 
   useEffect(() => {
     let active = true;
@@ -59,7 +70,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ theme, onToggleTheme, retu
     };
   }, []);
 
-  async function handleLogin() {
+  async function handleOidcLogin() {
     setError(null);
     setLoading(true);
     try {
@@ -70,10 +81,31 @@ export const LoginPage: React.FC<LoginPageProps> = ({ theme, onToggleTheme, retu
     }
   }
 
-  function handleCopy() {
-    navigator.clipboard?.writeText(callbackUrl).catch(() => {});
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1800);
+  async function handleLocalSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    if (!username.trim() || !password) {
+      setError('Enter your username and password.');
+      return;
+    }
+    setLoading(true);
+    try {
+      if (mode === 'register') {
+        await registerLocal(username.trim(), displayName.trim() || username.trim(), password);
+      } else {
+        await loginLocal(username.trim(), password);
+      }
+      navigate(returnTo, { replace: true });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Sign-in failed.');
+      setLoading(false);
+    }
+  }
+
+  function handleCopyServerUrl() {
+    navigator.clipboard?.writeText(window.location.origin).catch(() => {});
+    setCopiedUrl(true);
+    setTimeout(() => setCopiedUrl(false), 1800);
   }
 
   const healthDotColor =
@@ -92,6 +124,9 @@ export const LoginPage: React.FC<LoginPageProps> = ({ theme, onToggleTheme, retu
           ? 'API degraded · check database or Redis'
           : 'API unreachable';
 
+  const showOidc = Boolean(config?.oidcEnabled);
+  const showLocal = config ? config.localAuthEnabled : true;
+
   return (
     <div className="min-h-screen grid grid-cols-1 lg:grid-cols-[40%_60%] bg-canvas text-ink">
       {/* Left 40%: Editorial Brand & Real Server Status */}
@@ -100,7 +135,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ theme, onToggleTheme, retu
           <div className="w-8 h-8 rounded-md bg-subtle border border-hairline flex items-center justify-center text-ink">
             <GuildGainMark size={18} />
           </div>
-          <span className="text-base font-semibold tracking-tight">GuildGain</span>
+          <span className="text-base font-semibold tracking-tight">{serverDisplayName}</span>
         </div>
 
         <div className="py-10 lg:py-0 max-w-sm space-y-6">
@@ -112,22 +147,24 @@ export const LoginPage: React.FC<LoginPageProps> = ({ theme, onToggleTheme, retu
               GuildGain tracks guild challenges, workout logs, and standings on your server.
             </h1>
             <p className="text-sm text-ink-secondary leading-relaxed">
-              Sign in with Authentik to sync Google Health Connect data from Android or record lifts directly from the browser.
+              Sign in to sync Google Health Connect data from Android or record progressive challenges directly from the browser.
             </p>
           </div>
 
           <dl className="divide-y divide-hairline border-y border-hairline text-xs">
             <div className="py-2.5 flex items-center justify-between gap-4">
               <dt className="text-ink-secondary">Identity</dt>
-              <dd className="tabular-mono text-ink font-medium">Authentik OIDC PKCE</dd>
+              <dd className="tabular-mono text-ink font-medium">
+                {showOidc && showLocal ? 'OIDC + Local' : showOidc ? 'Authentik OIDC' : 'Local accounts'}
+              </dd>
             </div>
             <div className="py-2.5 flex items-center justify-between gap-4">
               <dt className="text-ink-secondary">Mobile sync</dt>
               <dd className="tabular-mono text-ink font-medium">Health Connect</dd>
             </div>
             <div className="py-2.5 flex items-center justify-between gap-4">
-              <dt className="text-ink-secondary">Scoring</dt>
-              <dd className="tabular-mono text-ink font-medium">Deterministic XP</dd>
+              <dt className="text-ink-secondary">Android connect</dt>
+              <dd className="tabular-mono text-ink font-medium">Single Server URL</dd>
             </div>
           </dl>
         </div>
@@ -138,7 +175,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ theme, onToggleTheme, retu
             <span className="tabular-mono">{healthLabel}</span>
           </div>
           <div className="text-xs text-ink-muted tabular-mono truncate">
-            OIDC issuer: {issuerHost}
+            Identity: {issuerHost}
           </div>
         </div>
       </aside>
@@ -158,19 +195,15 @@ export const LoginPage: React.FC<LoginPageProps> = ({ theme, onToggleTheme, retu
           </button>
         </div>
 
-        <div className="w-full max-w-[400px] mx-auto py-12 lg:py-0 space-y-7">
-          <div className="space-y-2">
-            <h2 className="text-2xl font-semibold tracking-tight text-ink">Sign in</h2>
+        <div className="w-full max-w-[400px] mx-auto py-12 lg:py-0 space-y-6">
+          <div className="space-y-1.5">
+            <h2 className="text-2xl font-semibold tracking-tight text-ink">
+              {mode === 'register' && showLocal ? 'Create account' : 'Sign in'}
+            </h2>
             <p className="text-sm text-ink-secondary">
-              Authenticate via your homelab Authentik provider to access active competitions and guild standings.
+              Connect to <span className="text-ink font-medium">{serverDisplayName}</span> to view standings and log workouts.
             </p>
           </div>
-
-          {isPlaceholderIssuer && (
-            <div className="px-3.5 py-2.5 text-xs rounded-md border border-hairline bg-subtle text-ink-secondary">
-              Placeholder OIDC issuer detected (<span className="tabular-mono text-ink">{issuerHost}</span>). Set <span className="tabular-mono text-ink">AUTHENTIK_ISSUER_URL</span> in your server environment before signing in.
-            </div>
-          )}
 
           {error && (
             <div className="gg-error-banner" role="alert">
@@ -178,16 +211,90 @@ export const LoginPage: React.FC<LoginPageProps> = ({ theme, onToggleTheme, retu
             </div>
           )}
 
-          <div className="space-y-3">
+          {showOidc && (
             <button
               id="authentik-signin-btn"
               type="button"
               className="gg-btn-primary w-full py-3"
-              onClick={handleLogin}
+              onClick={handleOidcLogin}
               disabled={loading}
             >
               {loading ? 'Redirecting to Authentik…' : 'Continue with Authentik'}
             </button>
+          )}
+
+          {showOidc && showLocal && (
+            <div className="flex items-center gap-3 text-xs text-ink-muted">
+              <div className="h-px flex-1 bg-hairline" />
+              <span>or local account</span>
+              <div className="h-px flex-1 bg-hairline" />
+            </div>
+          )}
+
+          {showLocal && (
+            <form className="space-y-3.5" onSubmit={handleLocalSubmit} noValidate>
+              <div>
+                <label className="gg-label" htmlFor="login-username">Username</label>
+                <input
+                  id="login-username"
+                  className="gg-input tabular-mono"
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  autoComplete="username"
+                  required
+                />
+              </div>
+              {mode === 'register' && (
+                <div>
+                  <label className="gg-label" htmlFor="login-display">Display name</label>
+                  <input
+                    id="login-display"
+                    className="gg-input"
+                    value={displayName}
+                    onChange={(e) => setDisplayName(e.target.value)}
+                    required
+                  />
+                </div>
+              )}
+              <div>
+                <label className="gg-label" htmlFor="login-password">Password</label>
+                <input
+                  id="login-password"
+                  className="gg-input"
+                  type="password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
+                  required
+                />
+              </div>
+              <button
+                type="submit"
+                className={showOidc ? 'gg-btn-secondary w-full py-2.5' : 'gg-btn-primary w-full py-3'}
+                disabled={loading}
+              >
+                {loading
+                  ? 'Signing in…'
+                  : mode === 'register'
+                    ? 'Create account'
+                    : 'Sign in'}
+              </button>
+              <button
+                type="button"
+                className="w-full text-xs text-ink-secondary hover:text-ink py-1"
+                onClick={() => {
+                  setError(null);
+                  setMode((m) => (m === 'signin' ? 'register' : 'signin'));
+                }}
+              >
+                {mode === 'register'
+                  ? 'Already have an account? Sign in'
+                  : 'New here? Create a local account'}
+              </button>
+            </form>
+          )}
+
+          <div className="pt-4 border-t border-hairline space-y-3">
             <a
               id="download-apk-link"
               href={apkUrl}
@@ -198,54 +305,25 @@ export const LoginPage: React.FC<LoginPageProps> = ({ theme, onToggleTheme, retu
               <Download size={15} />
               <span>Download Android APK</span>
             </a>
-          </div>
 
-          <div className="pt-4 border-t border-hairline">
-            <button
-              id="server-details-toggle"
-              type="button"
-              className="w-full flex items-center justify-between text-xs font-medium text-ink-secondary hover:text-ink transition-colors duration-150 ease-out py-1"
-              onClick={() => setShowDetails((prev) => !prev)}
-              aria-expanded={showDetails}
-              aria-controls="oidc-details-panel"
-            >
-              <span>OIDC provider details</span>
-              {showDetails ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-            </button>
-
-            {showDetails && (
-              <div id="oidc-details-panel" className="mt-3 space-y-3 text-xs">
-                <div className="space-y-1">
-                  <div className="text-ink-muted">Issuer URL</div>
-                  <div className="tabular-mono text-ink break-all bg-surface border border-hairline rounded-md px-3 py-2">
-                    {config?.authentikIssuerUrl || 'Loading…'}
-                  </div>
-                </div>
-                <div className="space-y-1">
-                  <div className="text-ink-muted">Client ID</div>
-                  <div className="tabular-mono text-ink bg-surface border border-hairline rounded-md px-3 py-2">
-                    {config?.authentikClientId || '—'}
-                  </div>
-                </div>
-                <div className="space-y-1">
-                  <div className="text-ink-muted">Web Redirect URI</div>
-                  <div className="flex items-center gap-2">
-                    <div className="tabular-mono text-ink flex-1 min-w-0 truncate bg-surface border border-hairline rounded-md px-3 py-2">
-                      {callbackUrl}
-                    </div>
-                    <button
-                      type="button"
-                      className="gg-btn-secondary gg-btn-sm py-2 px-2.5 shrink-0"
-                      onClick={handleCopy}
-                      title="Copy redirect URI"
-                      aria-label="Copy redirect URI"
-                    >
-                      {copied ? <Check size={14} className="text-teal" /> : <Copy size={14} />}
-                    </button>
-                  </div>
-                </div>
+            <div className="space-y-1.5">
+              <div className="text-xs text-ink-muted">
+                In the Android app, enter only this Server URL:
               </div>
-            )}
+              <div className="flex items-center gap-2">
+                <div className="tabular-mono text-xs text-ink flex-1 min-w-0 truncate bg-surface border border-hairline rounded-md px-3 py-2">
+                  {window.location.origin}
+                </div>
+                <button
+                  type="button"
+                  className="gg-btn-secondary gg-btn-sm py-2 px-2.5 shrink-0"
+                  onClick={handleCopyServerUrl}
+                  aria-label="Copy server URL"
+                >
+                  {copiedUrl ? <Check size={14} className="text-teal" /> : <Copy size={14} />}
+                </button>
+              </div>
+            </div>
           </div>
         </div>
 

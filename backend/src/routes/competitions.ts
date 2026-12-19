@@ -1,6 +1,7 @@
 import {
   CompetitionStatus,
   MetricType,
+  Prisma,
   SportCategory,
   WinCondition,
   type PrismaClient,
@@ -8,10 +9,19 @@ import {
 import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
 import {
+  getCurrentPeriodForUser,
   previewCompetitionXp,
   type CompetitionSchedulerHooks,
 } from '../services/competition-service.js';
-import { calculateXpPool } from '../services/xp-engine.js';
+import {
+  competitionRulesConfigSchema,
+  parseRulesConfig,
+  previewCompetitionSchedule,
+} from '../services/rules-engine.js';
+import {
+  calculateXpPool,
+  compareParticipantsForCondition,
+} from '../services/xp-engine.js';
 
 export interface CompetitionRoutesOptions {
   prisma: PrismaClient;
@@ -32,9 +42,11 @@ const createCompetitionSchema = z.object({
   metricType: z.nativeEnum(MetricType),
   winCondition: z.nativeEnum(WinCondition),
   targetValue: z.number().positive().nullable().optional(),
+  unitLabel: z.string().trim().max(32).nullable().optional(),
+  rulesConfig: competitionRulesConfigSchema.nullable().optional(),
   startTime: z.string().datetime().optional(),
   endTime: z.string().datetime().optional(),
-  durationHours: z.number().int().min(1).max(24 * 365).optional(),
+  durationHours: z.number().int().min(1).max(24 * 366).optional(),
   invitedUserIds: z.array(z.string().uuid()).max(50).optional(),
   saveAsTemplate: z.boolean().default(false),
 });
@@ -47,6 +59,10 @@ const previewXpSchema = z.object({
   durationHours: z.number().min(0),
   activeParticipants: z.number().int().min(1),
   averageWinningOutput: z.number().min(0).nullable().optional(),
+  startTime: z.string().datetime().nullable().optional(),
+  endTime: z.string().datetime().nullable().optional(),
+  unitLabel: z.string().trim().max(32).nullable().optional(),
+  rulesConfig: competitionRulesConfigSchema.nullable().optional(),
 });
 
 const competitionParamSchema = z.object({ competitionId: z.string().uuid() });
@@ -95,20 +111,26 @@ export const competitionRoutes: FastifyPluginAsync<CompetitionRoutesOptions> = a
               select: { id: true, displayName: true, username: true, avatarUrl: true },
             },
           },
-          orderBy: [{ finalRank: 'asc' }, { currentValue: 'desc' }],
         },
       },
       orderBy: [{ startTime: 'desc' }],
     });
 
-    return {
-      competitions: competitions.map((c) => {
+    const summaries = await Promise.all(
+      competitions.map(async (c) => {
         const myEntry = c.participants.find((p) => p.userId === request.user.id);
-        const sortedLive = [...c.participants].sort((a, b) => b.currentValue - a.currentValue);
+        const sortedLive = [...c.participants].sort((a, b) =>
+          compareParticipantsForCondition(a, b, c.winCondition),
+        );
         const liveRank = myEntry
           ? myEntry.finalRank ?? sortedLive.findIndex((p) => p.userId === request.user.id) + 1
           : null;
         const leaderValue = sortedLive[0]?.currentValue ?? 0;
+        const currentPeriod = await getCurrentPeriodForUser(
+          opts.prisma,
+          c,
+          myEntry ? request.user.id : null,
+        );
 
         return {
           id: c.id,
@@ -122,6 +144,9 @@ export const competitionRoutes: FastifyPluginAsync<CompetitionRoutesOptions> = a
           metricType: c.metricType,
           winCondition: c.winCondition,
           targetValue: c.targetValue,
+          unitLabel: c.unitLabel ?? null,
+          rulesConfig: parseRulesConfig(c.rulesConfig),
+          currentPeriod,
           startTime: c.startTime.toISOString(),
           endTime: c.endTime.toISOString(),
           status: c.status,
@@ -130,13 +155,18 @@ export const competitionRoutes: FastifyPluginAsync<CompetitionRoutesOptions> = a
           participantCount: c.participants.length,
           joined: Boolean(myEntry),
           myCurrentValue: myEntry?.currentValue ?? 0,
+          myCompletedPeriods: myEntry?.completedPeriods ?? 0,
+          myMissedPeriods: myEntry?.missedPeriods ?? 0,
+          myIsEliminated: myEntry?.isEliminated ?? false,
           myRank: liveRank,
           myXpAwarded: myEntry?.xpAwarded ?? 0,
           leaderValue,
           createdAt: c.createdAt.toISOString(),
         };
       }),
-    };
+    );
+
+    return { competitions: summaries };
   });
 
   fastify.post('/api/v1/competitions', async (request, reply) => {
@@ -146,9 +176,60 @@ export const competitionRoutes: FastifyPluginAsync<CompetitionRoutesOptions> = a
     }
 
     const data = parsed.data;
+    const now = new Date();
+    const startTime = data.startTime ? new Date(data.startTime) : now;
+    const durationHours = data.durationHours ?? 168;
+    const endTime = data.endTime
+      ? new Date(data.endTime)
+      : new Date(startTime.getTime() + durationHours * 3_600_000);
+
+    if (endTime <= startTime) {
+      return reply.code(400).send({ error: 'Validation Error', message: 'endTime must be after startTime' });
+    }
+
+    const rulesConfig = data.rulesConfig ?? null;
+    const unitLabel = data.unitLabel?.trim() || rulesConfig?.unitLabel?.trim() || null;
+
+    if (
+      (data.winCondition === 'DAILY_QUOTA_STREAK' || data.winCondition === 'LAST_STANDING') &&
+      (!rulesConfig || rulesConfig.cadence === 'NONE' || !rulesConfig.progression)
+    ) {
+      return reply.code(400).send({
+        error: 'Validation Error',
+        message: 'DAILY_QUOTA_STREAK and LAST_STANDING require rulesConfig with cadence and progression.',
+      });
+    }
+
+    if (
+      data.winCondition === 'MULTI_METRIC_POINTS' &&
+      (!rulesConfig?.metricWeights || rulesConfig.metricWeights.length === 0)
+    ) {
+      return reply.code(400).send({
+        error: 'Validation Error',
+        message: 'MULTI_METRIC_POINTS requires rulesConfig.metricWeights.',
+      });
+    }
+
+    const schedulePreview = previewCompetitionSchedule({
+      startTime,
+      endTime,
+      metricType: data.metricType,
+      winCondition: data.winCondition,
+      targetValue: data.targetValue ?? null,
+      unitLabel,
+      rulesConfig,
+    });
+
+    const resolvedTargetValue =
+      data.targetValue && data.targetValue > 0
+        ? data.targetValue
+        : schedulePreview.totalPeriods > 0 && schedulePreview.cumulativeTarget > 0
+          ? schedulePreview.cumulativeTarget
+          : null;
+
     if (
       (data.winCondition === 'FIRST_TO_GOAL' || data.winCondition === 'GOAL_COMPLETION') &&
-      (!data.targetValue || data.targetValue <= 0)
+      (!resolvedTargetValue || resolvedTargetValue <= 0)
     ) {
       return reply.code(400).send({
         error: 'Validation Error',
@@ -165,17 +246,6 @@ export const competitionRoutes: FastifyPluginAsync<CompetitionRoutesOptions> = a
       }
     }
 
-    const now = new Date();
-    const startTime = data.startTime ? new Date(data.startTime) : now;
-    const durationHours = data.durationHours ?? 168;
-    const endTime = data.endTime
-      ? new Date(data.endTime)
-      : new Date(startTime.getTime() + durationHours * 3_600_000);
-
-    if (endTime <= startTime) {
-      return reply.code(400).send({ error: 'Validation Error', message: 'endTime must be after startTime' });
-    }
-
     const initialStatus: CompetitionStatus =
       startTime.getTime() <= now.getTime() ? 'ACTIVE' : 'UPCOMING';
 
@@ -189,10 +259,12 @@ export const competitionRoutes: FastifyPluginAsync<CompetitionRoutesOptions> = a
       sportCategory: data.sportCategory,
       metricType: data.metricType,
       winCondition: data.winCondition,
-      targetValue: data.targetValue ?? null,
+      targetValue: resolvedTargetValue,
       durationHours: computedDurationHours,
       activeParticipants: Math.max(2, participantIds.size),
     });
+
+    const jsonRules = rulesConfig ? (rulesConfig as Prisma.InputJsonValue) : Prisma.DbNull;
 
     const created = await opts.prisma.$transaction(async (tx) => {
       let templateId = data.templateId ?? null;
@@ -207,8 +279,10 @@ export const competitionRoutes: FastifyPluginAsync<CompetitionRoutesOptions> = a
             sportCategory: data.sportCategory,
             metricType: data.metricType,
             winCondition: data.winCondition,
-            defaultTargetValue: data.targetValue ?? null,
+            defaultTargetValue: resolvedTargetValue,
             defaultDurationHours: Math.max(1, Math.round(computedDurationHours)),
+            unitLabel,
+            rulesConfig: jsonRules,
           },
         });
         templateId = savedTemplate.id;
@@ -224,7 +298,9 @@ export const competitionRoutes: FastifyPluginAsync<CompetitionRoutesOptions> = a
           sportCategory: data.sportCategory,
           metricType: data.metricType,
           winCondition: data.winCondition,
-          targetValue: data.targetValue ?? null,
+          targetValue: resolvedTargetValue,
+          unitLabel,
+          rulesConfig: jsonRules,
           startTime,
           endTime,
           status: initialStatus,
@@ -280,6 +356,8 @@ export const competitionRoutes: FastifyPluginAsync<CompetitionRoutesOptions> = a
       metricType: created.competition.metricType,
       winCondition: created.competition.winCondition,
       targetValue: created.competition.targetValue,
+      unitLabel: created.competition.unitLabel,
+      rulesConfig: parseRulesConfig(created.competition.rulesConfig),
       startTime: created.competition.startTime.toISOString(),
       endTime: created.competition.endTime.toISOString(),
       status: created.competition.status,
@@ -327,14 +405,7 @@ export const competitionRoutes: FastifyPluginAsync<CompetitionRoutesOptions> = a
 
     const sorted = [...competition.participants].sort((a, b) => {
       if (a.finalRank != null && b.finalRank != null) return a.finalRank - b.finalRank;
-      if (competition.winCondition === 'FIRST_TO_GOAL') {
-        if (a.goalCompletedAt && b.goalCompletedAt) {
-          return a.goalCompletedAt.getTime() - b.goalCompletedAt.getTime();
-        }
-        if (a.goalCompletedAt) return -1;
-        if (b.goalCompletedAt) return 1;
-      }
-      return b.currentValue - a.currentValue;
+      return compareParticipantsForCondition(a, b, competition.winCondition);
     });
 
     const participantCount = sorted.length;
@@ -350,6 +421,22 @@ export const competitionRoutes: FastifyPluginAsync<CompetitionRoutesOptions> = a
         ? 0
         : competition.calculatedXpPool - firstPlaceXp;
 
+    const rulesConfig = parseRulesConfig(competition.rulesConfig);
+    const currentPeriod = await getCurrentPeriodForUser(
+      opts.prisma,
+      competition,
+      isParticipant ? request.user.id : null,
+    );
+    const schedulePreview = previewCompetitionSchedule({
+      startTime: competition.startTime,
+      endTime: competition.endTime,
+      metricType: competition.metricType,
+      winCondition: competition.winCondition,
+      targetValue: competition.targetValue,
+      unitLabel: competition.unitLabel,
+      rulesConfig,
+    });
+
     return {
       id: competition.id,
       templateId: competition.templateId,
@@ -362,6 +449,10 @@ export const competitionRoutes: FastifyPluginAsync<CompetitionRoutesOptions> = a
       metricType: competition.metricType,
       winCondition: competition.winCondition,
       targetValue: competition.targetValue,
+      unitLabel: competition.unitLabel ?? null,
+      rulesConfig,
+      currentPeriod,
+      schedulePreview,
       startTime: competition.startTime.toISOString(),
       endTime: competition.endTime.toISOString(),
       status: competition.status,
@@ -382,6 +473,9 @@ export const competitionRoutes: FastifyPluginAsync<CompetitionRoutesOptions> = a
         avatarUrl: p.user.avatarUrl,
         level: p.user.level,
         currentValue: p.currentValue,
+        completedPeriods: p.completedPeriods,
+        missedPeriods: p.missedPeriods,
+        isEliminated: p.isEliminated,
         rank: p.finalRank ?? index + 1,
         xpAwarded: p.xpAwarded,
         goalCompletedAt: p.goalCompletedAt?.toISOString() ?? null,
@@ -481,7 +575,7 @@ export const competitionRoutes: FastifyPluginAsync<CompetitionRoutesOptions> = a
       return reply.code(400).send({ error: 'Bad Request', message: 'Cannot cancel a completed competition' });
     }
 
-    let allowed = competition.creatorId === request.user.id;
+    let allowed = competition.creatorId === request.user.id || request.user.isAdmin;
     if (!allowed && competition.guildId) {
       const member = await opts.prisma.guildMember.findUnique({
         where: { guildId_userId: { guildId: competition.guildId, userId: request.user.id } },

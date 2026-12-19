@@ -30,6 +30,12 @@ enum SportCategory {
   GENERAL_FITNESS
 }
 
+enum AuthMode {
+  LOCAL_AND_OIDC
+  OIDC_ONLY
+  LOCAL_ONLY
+}
+
 enum MetricType {
   DISTANCE_KM
   STEPS
@@ -37,12 +43,18 @@ enum MetricType {
   ACTIVE_MINUTES
   CALORIES_KCAL
   WORKOUT_COUNT
+  REPS
+  DURATION_SECONDS
+  CUSTOM_POINTS
 }
 
 enum WinCondition {
   MOST_IN_TIMEFRAME
   FIRST_TO_GOAL
   GOAL_COMPLETION
+  DAILY_QUOTA_STREAK
+  LAST_STANDING
+  MULTI_METRIC_POINTS
 }
 
 enum CompetitionStatus {
@@ -57,13 +69,34 @@ enum ActivitySource {
   MANUAL
 }
 
+model ServerSettings {
+  id                       String   @id @default("default")
+  setupCompleted           Boolean  @default(false) @map("setup_completed")
+  serverName               String   @default("GuildGain") @map("server_name")
+  publicBaseUrl            String?  @map("public_base_url")
+  authMode                 AuthMode @default(LOCAL_AND_OIDC) @map("auth_mode")
+  oidcEnabled              Boolean  @default(false) @map("oidc_enabled")
+  authentikIssuerUrl       String?  @map("authentik_issuer_url")
+  authentikJwksUri         String?  @map("authentik_jwks_uri")
+  authentikAndroidClientId String?  @map("authentik_android_client_id")
+  authentikWebClientId     String?  @map("authentik_web_client_id")
+  authentikWebClientSecret String?  @map("authentik_web_client_secret")
+  localJwtSecret           String?  @map("local_jwt_secret")
+  apkDownloadUrl           String   @default("https://github.com/NoahSKipp/GuildGain/releases/latest") @map("apk_download_url")
+  updatedAt                DateTime @updatedAt @map("updated_at")
+
+  @@map("server_settings")
+}
+
 model User {
   id                 String    @id @default(uuid()) @db.Uuid
-  authentikSub       String    @unique @map("authentik_sub")
+  authentikSub       String?   @unique @map("authentik_sub")
   username           String    @unique
   displayName        String    @map("display_name")
   email              String?
   avatarUrl          String?   @map("avatar_url")
+  isAdmin            Boolean   @default(false) @map("is_admin")
+  passwordHash       String?   @map("password_hash")
   totalXp            Int       @default(0) @map("total_xp")
   level              Int       @default(1)
   currentStreak      Int       @default(0) @map("current_streak")
@@ -147,6 +180,8 @@ model CompetitionTemplate {
   winCondition         WinCondition  @map("win_condition")
   defaultTargetValue   Float?        @map("default_target_value")
   defaultDurationHours Int           @map("default_duration_hours")
+  unitLabel            String?       @map("unit_label")
+  rulesConfig          Json?         @map("rules_config")
   createdAt            DateTime      @default(now()) @map("created_at")
 
   creator      User?         @relation("TemplateCreator", fields: [creatorId], references: [id], onDelete: SetNull)
@@ -169,6 +204,8 @@ model Competition {
   metricType       MetricType        @map("metric_type")
   winCondition     WinCondition      @map("win_condition")
   targetValue      Float?            @map("target_value")
+  unitLabel        String?           @map("unit_label")
+  rulesConfig      Json?             @map("rules_config")
   startTime        DateTime          @map("start_time")
   endTime          DateTime          @map("end_time")
   status           CompetitionStatus @default(UPCOMING)
@@ -192,13 +229,16 @@ model Competition {
 }
 
 model CompetitionParticipant {
-  competitionId   String    @map("competition_id") @db.Uuid
-  userId          String    @map("user_id") @db.Uuid
-  currentValue    Float     @default(0) @map("current_value")
-  finalRank       Int?      @map("final_rank")
-  xpAwarded       Int       @default(0) @map("xp_awarded")
-  goalCompletedAt DateTime? @map("goal_completed_at")
-  joinedAt        DateTime  @default(now()) @map("joined_at")
+  competitionId    String    @map("competition_id") @db.Uuid
+  userId           String    @map("user_id") @db.Uuid
+  currentValue     Float     @default(0) @map("current_value")
+  completedPeriods Int       @default(0) @map("completed_periods")
+  missedPeriods    Int       @default(0) @map("missed_periods")
+  isEliminated     Boolean   @default(false) @map("is_eliminated")
+  finalRank        Int?      @map("final_rank")
+  xpAwarded        Int       @default(0) @map("xp_awarded")
+  goalCompletedAt  DateTime? @map("goal_completed_at")
+  joinedAt         DateTime  @default(now()) @map("joined_at")
 
   competition Competition @relation(fields: [competitionId], references: [id], onDelete: Cascade)
   user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)

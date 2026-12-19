@@ -1,5 +1,6 @@
 package com.guildgain.app.ui.competitions
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -16,18 +17,20 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -37,12 +40,23 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.guildgain.app.core.network.dto.CompetitionRulesConfigDto
 import com.guildgain.app.core.network.dto.CreateCompetitionRequestDto
+import com.guildgain.app.core.network.dto.MetricWeightConfigDto
 import com.guildgain.app.core.network.dto.PreviewXpRequestDto
-import com.guildgain.app.core.theme.AmberXp
+import com.guildgain.app.core.network.dto.ProgressionConfigDto
+import com.guildgain.app.core.theme.AmberGold
+import com.guildgain.app.core.theme.GuildGainNumericStyles
+import com.guildgain.app.ui.components.HairlineSectionCard
 import com.guildgain.app.ui.components.XpPill
+import com.guildgain.app.ui.components.formatMetricValue
+import com.guildgain.app.ui.components.formatWinCondition
+import java.time.Instant
+import java.time.ZoneId
+import java.time.temporal.ChronoUnit
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -56,49 +70,148 @@ fun CreateCompetitionScreen(
     val xpPreview by viewModel.xpPreview.collectAsState()
 
     val sports = listOf("RUNNING", "WALKING", "STRENGTH", "CYCLING", "SWIMMING", "GENERAL_FITNESS")
-    val metrics = listOf("DISTANCE_KM", "STEPS", "VOLUME_KG", "ACTIVE_MINUTES", "CALORIES_KCAL", "WORKOUT_COUNT")
-    val conditions = listOf("MOST_IN_TIMEFRAME", "FIRST_TO_GOAL", "GOAL_COMPLETION")
+    val metrics = listOf(
+        "DISTANCE_KM", "STEPS", "VOLUME_KG", "REPS",
+        "DURATION_SECONDS", "ACTIVE_MINUTES", "CALORIES_KCAL", "WORKOUT_COUNT", "CUSTOM_POINTS",
+    )
+    val conditions = listOf(
+        "FIRST_TO_GOAL", "MOST_IN_TIMEFRAME", "GOAL_COMPLETION",
+        "DAILY_QUOTA_STREAK", "LAST_STANDING", "MULTI_METRIC_POINTS",
+    )
+    val cadences = listOf("NONE", "DAILY", "WEEKLY")
+    val progressions = listOf("FIXED", "LINEAR", "STEP_UP", "MULTIPLICATIVE")
+    val carryOvers = listOf("NONE", "BANK_SURPLUS", "ROLLOVER_DEFICIT")
 
+    val initRules = template?.rulesConfig
     var name by remember(template) { mutableStateOf(template?.name ?: "") }
     var description by remember(template) { mutableStateOf(template?.description ?: "") }
     var sportCategory by remember(template) { mutableStateOf(template?.sportCategory ?: "RUNNING") }
     var metricType by remember(template) { mutableStateOf(template?.metricType ?: "DISTANCE_KM") }
     var winCondition by remember(template) { mutableStateOf(template?.winCondition ?: "FIRST_TO_GOAL") }
+    var unitLabel by remember(template) { mutableStateOf(template?.unitLabel ?: initRules?.unitLabel ?: "") }
+    var exerciseFilter by remember(template) { mutableStateOf(initRules?.exerciseFilter ?: "") }
     var targetText by remember(template) {
         mutableStateOf(template?.defaultTargetValue?.toString() ?: "10")
     }
     var durationHoursText by remember(template) {
         mutableStateOf(template?.defaultDurationHours?.toString() ?: "168")
     }
+    var startDateText by remember { mutableStateOf("") }
+    var cadence by remember(template) { mutableStateOf(initRules?.cadence ?: "NONE") }
+    var progType by remember(template) { mutableStateOf(initRules?.progression?.type ?: "LINEAR") }
+    var baseTargetText by remember(template) {
+        mutableStateOf(initRules?.progression?.baseTarget?.toString() ?: "1")
+    }
+    var incrementText by remember(template) {
+        mutableStateOf(initRules?.progression?.increment?.toString() ?: "1")
+    }
+    var graceText by remember(template) {
+        mutableStateOf((initRules?.gracePeriods ?: 0).toString())
+    }
+    var carryOverMode by remember(template) { mutableStateOf(initRules?.carryOverMode ?: "NONE") }
     var selectedGuildId by remember { mutableStateOf<String?>(null) }
     var saveAsTemplate by remember { mutableStateOf(false) }
 
     val parsedTarget = targetText.toDoubleOrNull()
     val parsedDuration = durationHoursText.toIntOrNull() ?: 168
+    val showCadenceRules = cadence != "NONE" ||
+        winCondition == "DAILY_QUOTA_STREAK" ||
+        winCondition == "LAST_STANDING"
 
-    LaunchedEffect(sportCategory, metricType, winCondition, parsedTarget, parsedDuration) {
+    val computedStartIso = remember(startDateText) {
+        val trimmed = startDateText.trim()
+        if (Regex("^\\d{4}-\\d{2}-\\d{2}$").matches(trimmed)) {
+            runCatching { Instant.parse("${trimmed}T00:00:00Z").toString() }.getOrNull()
+        } else {
+            null
+        }
+    }
+    val computedEndIso = remember(computedStartIso, parsedDuration) {
+        computedStartIso?.let {
+            Instant.parse(it).plus(parsedDuration.coerceAtLeast(1).toLong(), ChronoUnit.HOURS).toString()
+        }
+    }
+
+    val builtRules = remember(
+        cadence, winCondition, unitLabel, exerciseFilter, progType,
+        baseTargetText, incrementText, graceText, carryOverMode,
+    ) {
+        val isMulti = winCondition == "MULTI_METRIC_POINTS"
+        val effectiveCadence = if (showCadenceRules && cadence == "NONE") "DAILY" else cadence
+        val hasExtras = unitLabel.isNotBlank() || exerciseFilter.isNotBlank()
+        if (!showCadenceRules && !isMulti && !hasExtras) {
+            null
+        } else {
+            val base = baseTargetText.toDoubleOrNull()?.coerceAtLeast(0.1) ?: 1.0
+            val inc = incrementText.toDoubleOrNull() ?: 0.0
+            CompetitionRulesConfigDto(
+                version = 1,
+                unitLabel = unitLabel.trim().ifBlank { null },
+                exerciseFilter = exerciseFilter.trim().ifBlank { null },
+                timezone = ZoneId.systemDefault().id,
+                cadence = effectiveCadence,
+                progression = if (effectiveCadence != "NONE") {
+                    ProgressionConfigDto(
+                        type = progType,
+                        baseTarget = base,
+                        increment = if (progType == "LINEAR" || progType == "STEP_UP") inc else null,
+                        everyNPeriods = if (progType == "STEP_UP") 7 else null,
+                        multiplier = if (progType == "MULTIPLICATIVE") 1.05 else null,
+                    )
+                } else null,
+                carryOverMode = carryOverMode,
+                gracePeriods = graceText.toIntOrNull()?.coerceIn(0, 30) ?: 0,
+                eliminateOnMiss = winCondition == "LAST_STANDING",
+                metricWeights = if (isMulti) {
+                    listOf(
+                        MetricWeightConfigDto("DISTANCE_KM", pointsPerUnit = 10.0),
+                        MetricWeightConfigDto("STEPS", pointsPerUnit = 0.002),
+                        MetricWeightConfigDto("VOLUME_KG", pointsPerUnit = 0.01),
+                        MetricWeightConfigDto("REPS", pointsPerUnit = 0.5),
+                        MetricWeightConfigDto("ACTIVE_MINUTES", pointsPerUnit = 1.0),
+                    )
+                } else null,
+            )
+        }
+    }
+
+    LaunchedEffect(
+        sportCategory, metricType, winCondition, parsedTarget, parsedDuration,
+        computedStartIso, computedEndIso, unitLabel, builtRules,
+    ) {
         viewModel.previewXp(
             PreviewXpRequestDto(
                 sportCategory = sportCategory,
                 metricType = metricType,
                 winCondition = winCondition,
-                targetValue = parsedTarget,
+                targetValue = if (cadence == "NONE") parsedTarget else null,
                 durationHours = parsedDuration.toDouble(),
                 activeParticipants = 4,
+                startTime = computedStartIso,
+                endTime = computedEndIso,
+                unitLabel = unitLabel.trim().ifBlank { null },
+                rulesConfig = builtRules,
             ),
         )
     }
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
-                title = { Text(if (template != null) "Launch Preset" else "Create Competition") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
-                    }
-                },
-            )
+            Column {
+                TopAppBar(
+                    title = { Text(if (template != null) "Launch Preset" else "Create Challenge") },
+                    navigationIcon = {
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.background,
+                    ),
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            }
         },
     ) { innerPadding ->
         Column(
@@ -109,10 +222,57 @@ fun CreateCompetitionScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
+            // One-tap recipe shortcuts
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedButton(
+                    onClick = {
+                        name = "365 Progressive Pushups"
+                        description = "1 pushup Day 1, +1/day all year."
+                        sportCategory = "STRENGTH"
+                        metricType = "REPS"
+                        winCondition = "DAILY_QUOTA_STREAK"
+                        unitLabel = "pushups"
+                        exerciseFilter = "Pushups"
+                        cadence = "DAILY"
+                        progType = "LINEAR"
+                        baseTargetText = "1"
+                        incrementText = "1"
+                        graceText = "3"
+                        durationHoursText = "8736"
+                        startDateText = "2027-01-01"
+                    },
+                    shape = RoundedCornerShape(8.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                ) { Text("365 Pushups (+1/d)") }
+                OutlinedButton(
+                    onClick = {
+                        name = "Burpee Survival Ladder"
+                        description = "10 burpees Day 1, +5/day. 1 grace day."
+                        sportCategory = "GENERAL_FITNESS"
+                        metricType = "REPS"
+                        winCondition = "LAST_STANDING"
+                        unitLabel = "burpees"
+                        exerciseFilter = "Burpees"
+                        cadence = "DAILY"
+                        progType = "LINEAR"
+                        baseTargetText = "10"
+                        incrementText = "5"
+                        graceText = "1"
+                        durationHoursText = "696"
+                        startDateText = ""
+                    },
+                    shape = RoundedCornerShape(8.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                ) { Text("Burpee Survival") }
+            }
+
             OutlinedTextField(
                 value = name,
                 onValueChange = { name = it },
-                label = { Text("Competition name") },
+                label = { Text("Challenge name") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -137,7 +297,7 @@ fun CreateCompetitionScreen(
                 }
             }
 
-            Text("Metric Type", style = MaterialTheme.typography.titleSmall)
+            Text("Metric", style = MaterialTheme.typography.titleSmall)
             Row(
                 modifier = Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -151,7 +311,7 @@ fun CreateCompetitionScreen(
                 }
             }
 
-            Text("Win Condition", style = MaterialTheme.typography.titleSmall)
+            Text("Win Rule", style = MaterialTheme.typography.titleSmall)
             Row(
                 modifier = Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -159,29 +319,155 @@ fun CreateCompetitionScreen(
                 conditions.forEach { c ->
                     FilterChip(
                         selected = winCondition == c,
-                        onClick = { winCondition = c },
-                        label = { Text(c.replace("_", " ").lowercase().replaceFirstChar { it.uppercase() }) },
+                        onClick = {
+                            winCondition = c
+                            if ((c == "DAILY_QUOTA_STREAK" || c == "LAST_STANDING") && cadence == "NONE") {
+                                cadence = "DAILY"
+                            }
+                            if (c == "MULTI_METRIC_POINTS") {
+                                metricType = "CUSTOM_POINTS"
+                                if (unitLabel.isBlank()) unitLabel = "pts"
+                            }
+                        },
+                        label = { Text(formatWinCondition(c)) },
                     )
                 }
             }
 
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
+                    value = unitLabel,
+                    onValueChange = { unitLabel = it },
+                    label = { Text("Custom unit") },
+                    placeholder = { Text("pushups") },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f),
+                )
+                OutlinedTextField(
+                    value = exerciseFilter,
+                    onValueChange = { exerciseFilter = it },
+                    label = { Text("Exercise filter") },
+                    placeholder = { Text("Pushups") },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+
+            Text("Duration", style = MaterialTheme.typography.titleSmall)
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                listOf("48h" to "48", "7d" to "168", "14d" to "336", "30d" to "696", "365d" to "8736")
+                    .forEach { (label, hrs) ->
+                        FilterChip(
+                            selected = durationHoursText == hrs,
+                            onClick = { durationHoursText = hrs },
+                            label = { Text(label) },
+                        )
+                    }
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = durationHoursText,
+                    onValueChange = { durationHoursText = it.filter(Char::isDigit) },
+                    label = { Text("Hours") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
+                    modifier = Modifier.weight(1f),
+                )
+                OutlinedTextField(
+                    value = startDateText,
+                    onValueChange = { startDateText = it },
+                    label = { Text("Start (YYYY-MM-DD)") },
+                    placeholder = { Text("Now") },
+                    singleLine = true,
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
+                    modifier = Modifier.weight(1f),
+                )
+            }
+
+            if (!showCadenceRules) {
+                OutlinedTextField(
                     value = targetText,
                     onValueChange = { targetText = it },
                     label = { Text("Target value") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     singleLine = true,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.fillMaxWidth(),
                 )
-                OutlinedTextField(
-                    value = durationHoursText,
-                    onValueChange = { durationHoursText = it.filter(Char::isDigit) },
-                    label = { Text("Duration (hrs)") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    singleLine = true,
-                    modifier = Modifier.weight(1f),
-                )
+            } else {
+                HairlineSectionCard {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Text("Cadence & Progression", style = MaterialTheme.typography.titleSmall)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            cadences.forEach { c ->
+                                FilterChip(
+                                    selected = cadence == c,
+                                    onClick = { cadence = c },
+                                    label = { Text(c.lowercase().replaceFirstChar { it.uppercase() }) },
+                                )
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            progressions.forEach { p ->
+                                FilterChip(
+                                    selected = progType == p,
+                                    onClick = { progType = p },
+                                    label = { Text(p.replace("_", " ").lowercase().replaceFirstChar { it.uppercase() }) },
+                                )
+                            }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            OutlinedTextField(
+                                value = baseTargetText,
+                                onValueChange = { baseTargetText = it },
+                                label = { Text("Start target") },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                singleLine = true,
+                                modifier = Modifier.weight(1f),
+                            )
+                            if (progType == "LINEAR" || progType == "STEP_UP") {
+                                OutlinedTextField(
+                                    value = incrementText,
+                                    onValueChange = { incrementText = it },
+                                    label = { Text("+ Step") },
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                    singleLine = true,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                            OutlinedTextField(
+                                value = graceText,
+                                onValueChange = { graceText = it.filter(Char::isDigit) },
+                                label = { Text("Grace") },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                singleLine = true,
+                                modifier = Modifier.weight(0.8f),
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            carryOvers.forEach { cm ->
+                                FilterChip(
+                                    selected = carryOverMode == cm,
+                                    onClick = { carryOverMode = cm },
+                                    label = { Text(cm.replace("_", " ").lowercase().replaceFirstChar { it.uppercase() }) },
+                                )
+                            }
+                        }
+                    }
+                }
             }
 
             if (guilds.isNotEmpty()) {
@@ -222,14 +508,10 @@ fun CreateCompetitionScreen(
             }
 
             xpPreview?.let { preview ->
-                Card(
-                    shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
+                HairlineSectionCard {
                     Column(
                         modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -239,6 +521,22 @@ fun CreateCompetitionScreen(
                             Text("Estimated XP Pool (4 players)", style = MaterialTheme.typography.titleSmall)
                             XpPill(preview.poolXp)
                         }
+                        preview.schedulePreview?.let { sched ->
+                            if (sched.summaryText.isNotBlank()) {
+                                Text(
+                                    text = sched.summaryText,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            if (sched.totalPeriods > 0) {
+                                Text(
+                                    text = "Total: ${formatMetricValue(sched.cumulativeTarget, metricType, unitLabel.ifBlank { null })}",
+                                    style = GuildGainNumericStyles.MetricSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                        }
                         if (preview.ineligibleReason != null) {
                             Text(
                                 text = preview.ineligibleReason,
@@ -247,16 +545,16 @@ fun CreateCompetitionScreen(
                             )
                         } else {
                             Text(
-                                text = "1st: ${preview.payoutPreview.firstPlaceXp} XP • 2nd: ${preview.payoutPreview.secondPlaceXp} XP • Effort ${preview.effortScore}×",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = AmberXp,
+                                text = "1st: ${preview.payoutPreview.firstPlaceXp} XP · 2nd: ${preview.payoutPreview.secondPlaceXp} XP · Effort ${preview.effortScore}×",
+                                style = GuildGainNumericStyles.MetricSmall,
+                                color = AmberGold,
                             )
                         }
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(6.dp))
 
             Button(
                 onClick = {
@@ -269,7 +567,11 @@ fun CreateCompetitionScreen(
                             sportCategory = sportCategory,
                             metricType = metricType,
                             winCondition = winCondition,
-                            targetValue = parsedTarget,
+                            targetValue = if (!showCadenceRules) parsedTarget else null,
+                            unitLabel = unitLabel.trim().ifBlank { null },
+                            rulesConfig = builtRules,
+                            startTime = computedStartIso,
+                            endTime = computedEndIso,
                             durationHours = parsedDuration.coerceAtLeast(1),
                             saveAsTemplate = saveAsTemplate,
                         ),
@@ -277,12 +579,13 @@ fun CreateCompetitionScreen(
                     )
                 },
                 enabled = name.trim().length >= 2 && parsedDuration >= 1,
-                shape = RoundedCornerShape(16.dp),
+                elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp),
+                shape = RoundedCornerShape(12.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(52.dp),
             ) {
-                Text("Start Competition")
+                Text("Start Challenge")
             }
         }
     }

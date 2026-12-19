@@ -12,7 +12,12 @@ class AuthInterceptor @Inject constructor(
 ) : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response {
         val original = chain.request()
-        if (original.header("Authorization") != null) {
+        val path = original.url.encodedPath
+        if (
+            original.header("Authorization") != null ||
+            path.endsWith("/api/v1/config") ||
+            path.contains("/api/v1/auth/local/")
+        ) {
             return chain.proceed(original)
         }
 

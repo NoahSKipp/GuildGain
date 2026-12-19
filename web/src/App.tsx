@@ -13,6 +13,7 @@ import {
 import { AuthProvider, useAuth } from './lib/auth';
 import { Layout } from './components/Layout';
 import { LogActivityModal } from './components/LogActivityModal';
+import { AdminSettingsPage } from './pages/AdminSettingsPage';
 import { AuthCallbackPage } from './pages/AuthCallbackPage';
 import { CompetitionDetailPage } from './pages/CompetitionDetailPage';
 import { CompetitionsPage } from './pages/CompetitionsPage';
@@ -22,11 +23,12 @@ import { GuildsPage } from './pages/GuildsPage';
 import { JoinGuildPage } from './pages/JoinGuildPage';
 import { LoginPage } from './pages/LoginPage';
 import { ProfilePage } from './pages/ProfilePage';
+import { SetupPage } from './pages/SetupPage';
 
 const THEME_KEY = 'guildgain_theme';
 
 const AppRoutes: React.FC = () => {
-  const { accessToken, isAuthenticated, isReady, refreshTokens, signOut } = useAuth();
+  const { accessToken, isAuthenticated, isReady, config, refreshTokens, signOut } = useAuth();
   const tokenRef = useRef<string | null>(accessToken);
   tokenRef.current = accessToken;
 
@@ -75,7 +77,7 @@ const AppRoutes: React.FC = () => {
         api.getTemplates(),
         api.getGuilds(),
         api.getFriends(),
-        api.getMyActivities(50),
+        api.getMyActivities(150),
         api.getXpHistory(30),
       ]);
       setMe(meRes);
@@ -109,6 +111,11 @@ const AppRoutes: React.FC = () => {
     setShowQuickLog(true);
   }, []);
 
+  const quickLogComp = useMemo(
+    () => (quickLogCompId ? competitions.find((c) => c.id === quickLogCompId) ?? null : null),
+    [quickLogCompId, competitions],
+  );
+
   if (!isReady) {
     return (
       <div className="min-h-screen bg-canvas text-ink-secondary flex items-center justify-center text-sm tabular-mono">
@@ -121,9 +128,15 @@ const AppRoutes: React.FC = () => {
     <>
       <Routes>
         <Route
+          path="/setup"
+          element={<SetupPage theme={theme} onToggleTheme={toggleTheme} />}
+        />
+        <Route
           path="/login"
           element={
-            isAuthenticated ? (
+            config?.setupRequired ? (
+              <Navigate to="/setup" replace />
+            ) : isAuthenticated ? (
               <Navigate to="/" replace />
             ) : (
               <LoginPage theme={theme} onToggleTheme={toggleTheme} />
@@ -145,9 +158,12 @@ const AppRoutes: React.FC = () => {
         <Route
           path="/"
           element={
-            isAuthenticated ? (
+            config?.setupRequired ? (
+              <Navigate to="/setup" replace />
+            ) : isAuthenticated ? (
               <Layout
                 theme={theme}
+                isAdmin={Boolean(me?.user.isAdmin)}
                 onToggleTheme={toggleTheme}
                 onQuickLog={() => openQuickLog(null)}
                 onSignOut={signOut}
@@ -215,6 +231,16 @@ const AppRoutes: React.FC = () => {
               />
             }
           />
+          <Route
+            path="admin"
+            element={
+              me?.user.isAdmin ? (
+                <AdminSettingsPage api={api} />
+              ) : (
+                <Navigate to="/" replace />
+              )
+            }
+          />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
@@ -222,6 +248,24 @@ const AppRoutes: React.FC = () => {
       {showQuickLog && (
         <LogActivityModal
           competitionId={quickLogCompId}
+          defaultTab={
+            quickLogComp?.metricType === 'REPS'
+              ? 'reps'
+              : quickLogComp?.metricType === 'DURATION_SECONDS'
+                ? 'duration'
+                : quickLogComp?.metricType === 'VOLUME_KG'
+                  ? 'strength'
+                  : quickLogComp
+                    ? 'general'
+                    : 'strength'
+          }
+          defaultMetricType={quickLogComp?.metricType}
+          defaultExerciseName={quickLogComp?.rulesConfig?.exerciseFilter}
+          defaultValue={
+            quickLogComp?.currentPeriod
+              ? Math.max(1, quickLogComp.currentPeriod.effectiveTarget - quickLogComp.currentPeriod.myValue)
+              : undefined
+          }
           onClose={() => setShowQuickLog(false)}
           onSubmit={async (payload) => {
             await api.logManualActivity(payload);

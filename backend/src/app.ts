@@ -18,6 +18,7 @@ import { getPrisma } from './lib/prisma.js';
 import { createRedisClient } from './lib/redis.js';
 import { authPlugin } from './plugins/auth.js';
 import { activityRoutes } from './routes/activities.js';
+import { adminRoutes } from './routes/admin.js';
 import { competitionRoutes } from './routes/competitions.js';
 import { friendRoutes } from './routes/friends.js';
 import { guildRoutes } from './routes/guilds.js';
@@ -139,7 +140,8 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   }
 
   await app.register(healthRoutes, { prisma, redis });
-  await app.register(webAuthRoutes, { env });
+  await app.register(webAuthRoutes, { env, prisma });
+  await app.register(adminRoutes, { env, prisma });
   await app.register(userRoutes, { prisma, env });
   await app.register(friendRoutes, { prisma });
   await app.register(guildRoutes, { prisma, redis, env });

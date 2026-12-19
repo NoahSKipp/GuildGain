@@ -4,6 +4,7 @@ export interface UserProfile {
   displayName: string;
   email: string | null;
   avatarUrl: string | null;
+  isAdmin?: boolean;
   totalXp: number;
   level: number;
   currentStreak: number;
@@ -124,6 +125,57 @@ export interface FriendsResponse {
   outgoing: FriendItem[];
 }
 
+export interface ProgressionConfig {
+  type: 'FIXED' | 'LINEAR' | 'STEP_UP' | 'MULTIPLICATIVE' | 'EXPLICIT_SCHEDULE';
+  baseTarget: number;
+  increment?: number;
+  everyNPeriods?: number;
+  multiplier?: number;
+  maxTarget?: number;
+  schedule?: number[];
+}
+
+export interface MetricWeightConfig {
+  metricType: string;
+  exerciseFilter?: string;
+  pointsPerUnit: number;
+  label?: string;
+}
+
+export interface CompetitionRulesConfig {
+  version: 1;
+  unitLabel?: string;
+  exerciseFilter?: string;
+  timezone: string;
+  cadence: 'NONE' | 'DAILY' | 'WEEKLY' | 'CUSTOM_DAYS';
+  customPeriodDays?: number;
+  activeDaysOfWeek?: number[];
+  progression?: ProgressionConfig;
+  carryOverMode: 'NONE' | 'BANK_SURPLUS' | 'ROLLOVER_DEFICIT';
+  dailyCap?: number;
+  gracePeriods: number;
+  eliminateOnMiss: boolean;
+  weekendMultiplier?: number;
+  metricWeights?: MetricWeightConfig[];
+}
+
+export interface SchedulePreview {
+  totalPeriods: number;
+  cumulativeTarget: number;
+  checkpoints: Array<{ periodNumber: number; label: string; target: number }>;
+  summaryText: string;
+}
+
+export interface CurrentPeriodInfo {
+  periodNumber: number;
+  totalPeriods: number;
+  label: string;
+  target: number;
+  effectiveTarget: number;
+  myValue: number;
+  cumulativeTarget: number;
+}
+
 export interface CompetitionTemplate {
   id: string;
   isSystemPreset: boolean;
@@ -134,6 +186,8 @@ export interface CompetitionTemplate {
   winCondition: string;
   defaultTargetValue: number | null;
   defaultDurationHours: number;
+  unitLabel?: string | null;
+  rulesConfig?: CompetitionRulesConfig | null;
 }
 
 export interface CompetitionSummary {
@@ -147,6 +201,9 @@ export interface CompetitionSummary {
   metricType: string;
   winCondition: string;
   targetValue: number | null;
+  unitLabel?: string | null;
+  rulesConfig?: CompetitionRulesConfig | null;
+  currentPeriod?: CurrentPeriodInfo | null;
   startTime: string;
   endTime: string;
   status: 'UPCOMING' | 'ACTIVE' | 'COMPLETED' | 'CANCELLED';
@@ -154,6 +211,9 @@ export interface CompetitionSummary {
   participantCount: number;
   joined: boolean;
   myCurrentValue: number;
+  myCompletedPeriods?: number;
+  myMissedPeriods?: number;
+  myIsEliminated?: boolean;
   myRank: number | null;
   myXpAwarded: number;
   leaderValue: number;
@@ -170,6 +230,10 @@ export interface CompetitionDetail {
   metricType: string;
   winCondition: string;
   targetValue: number | null;
+  unitLabel?: string | null;
+  rulesConfig?: CompetitionRulesConfig | null;
+  currentPeriod?: CurrentPeriodInfo | null;
+  schedulePreview?: SchedulePreview | null;
   startTime: string;
   endTime: string;
   status: 'UPCOMING' | 'ACTIVE' | 'COMPLETED' | 'CANCELLED';
@@ -188,6 +252,9 @@ export interface CompetitionDetail {
     avatarUrl: string | null;
     level: number;
     currentValue: number;
+    completedPeriods?: number;
+    missedPeriods?: number;
+    isEliminated?: boolean;
     rank: number;
     xpAwarded: number;
     goalCompletedAt: string | null;
@@ -206,6 +273,24 @@ export interface PreviewXpResponse {
     secondPlaceXp: number;
     thirdPlaceXp: number;
   };
+  schedulePreview?: SchedulePreview;
+}
+
+export interface CreateCompetitionPayload {
+  templateId?: string | null;
+  guildId?: string | null;
+  name: string;
+  description?: string | null;
+  sportCategory: string;
+  metricType: string;
+  winCondition: string;
+  targetValue?: number | null;
+  unitLabel?: string | null;
+  rulesConfig?: CompetitionRulesConfig | null;
+  startTime?: string;
+  endTime?: string;
+  durationHours?: number;
+  saveAsTemplate?: boolean;
 }
 
 export interface ActivityLogItem {
@@ -215,6 +300,45 @@ export interface ActivityLogItem {
   value: number;
   recordedAt: string;
   metadata?: Record<string, unknown> | null;
+}
+
+export interface AdminSettings {
+  setupCompleted: boolean;
+  serverName: string;
+  publicBaseUrl: string;
+  authMode: 'LOCAL_AND_OIDC' | 'OIDC_ONLY' | 'LOCAL_ONLY';
+  oidcEnabled: boolean;
+  authentikIssuerUrl: string | null;
+  authentikJwksUri: string | null;
+  authentikAndroidClientId: string | null;
+  authentikWebClientId: string | null;
+  hasWebClientSecret: boolean;
+  apkDownloadUrl: string;
+  webRedirectUri: string;
+  androidRedirectUri: string;
+  updatedAt: string;
+}
+
+export interface AdminUserItem {
+  id: string;
+  username: string;
+  displayName: string;
+  email: string | null;
+  avatarUrl: string | null;
+  isAdmin: boolean;
+  authType: 'OIDC' | 'LOCAL';
+  level: number;
+  totalXp: number;
+  createdAt: string;
+}
+
+export interface OidcDiscoveryResult {
+  ok: boolean;
+  issuer: string;
+  authorizationEndpoint: string;
+  tokenEndpoint: string;
+  jwksUri: string;
+  endSessionEndpoint: string | null;
 }
 
 export function createApiClient(
@@ -308,23 +432,16 @@ export function createApiClient(
       targetValue?: number | null;
       durationHours: number;
       activeParticipants: number;
+      startTime?: string | null;
+      endTime?: string | null;
+      unitLabel?: string | null;
+      rulesConfig?: CompetitionRulesConfig | null;
     }) =>
       request<PreviewXpResponse>('/api/v1/competitions/preview-xp', {
         method: 'POST',
         body: JSON.stringify(body),
       }),
-    createCompetition: (body: {
-      templateId?: string | null;
-      guildId?: string | null;
-      name: string;
-      description?: string | null;
-      sportCategory: string;
-      metricType: string;
-      winCondition: string;
-      targetValue?: number | null;
-      durationHours: number;
-      saveAsTemplate?: boolean;
-    }) =>
+    createCompetition: (body: CreateCompetitionPayload) =>
       request<CompetitionSummary>('/api/v1/competitions', {
         method: 'POST',
         body: JSON.stringify(body),
@@ -347,6 +464,35 @@ export function createApiClient(
       request('/api/v1/activities/manual', {
         method: 'POST',
         body: JSON.stringify(body),
+      }),
+
+    getAdminSettings: () => request<AdminSettings>('/api/v1/admin/settings'),
+    updateAdminSettings: (body: {
+      serverName?: string;
+      publicBaseUrl?: string | null;
+      authMode?: 'LOCAL_AND_OIDC' | 'OIDC_ONLY' | 'LOCAL_ONLY';
+      oidcEnabled?: boolean;
+      authentikIssuerUrl?: string | null;
+      authentikJwksUri?: string | null;
+      authentikAndroidClientId?: string | null;
+      authentikWebClientId?: string | null;
+      authentikWebClientSecret?: string | null;
+      apkDownloadUrl?: string;
+    }) =>
+      request<AdminSettings>('/api/v1/admin/settings', {
+        method: 'PATCH',
+        body: JSON.stringify(body),
+      }),
+    testOidcDiscovery: (issuerUrl: string) =>
+      request<OidcDiscoveryResult>('/api/v1/admin/settings/test-oidc', {
+        method: 'POST',
+        body: JSON.stringify({ issuerUrl }),
+      }),
+    getAdminUsers: () => request<{ users: AdminUserItem[] }>('/api/v1/admin/users'),
+    setUserAdmin: (userId: string, isAdmin: boolean) =>
+      request(`/api/v1/admin/users/${userId}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ isAdmin }),
       }),
   };
 }

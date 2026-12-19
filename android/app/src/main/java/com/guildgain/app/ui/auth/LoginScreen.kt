@@ -2,7 +2,6 @@ package com.guildgain.app.ui.auth
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -20,10 +19,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ExpandLess
-import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -36,6 +34,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -48,9 +47,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.guildgain.app.BuildConfig
 import com.guildgain.app.core.theme.GuildGainNumericStyles
 import kotlinx.coroutines.launch
 
@@ -63,10 +63,13 @@ fun LoginScreen(
     val serverConfig by viewModel.serverConfig.collectAsState()
     val scope = rememberCoroutineScope()
 
-    var showServerSettings by remember { mutableStateOf(false) }
-    var apiUrlInput by remember(serverConfig.apiBaseUrl) { mutableStateOf(serverConfig.apiBaseUrl) }
-    var issuerUrlInput by remember(serverConfig.authentikIssuerUrl) { mutableStateOf(serverConfig.authentikIssuerUrl) }
-    var clientIdInput by remember(serverConfig.authentikClientId) { mutableStateOf(serverConfig.authentikClientId) }
+    var serverUrlInput by remember(serverConfig.apiBaseUrl) {
+        mutableStateOf(serverConfig.apiBaseUrl.trimEnd('/'))
+    }
+    var username by remember { mutableStateOf("") }
+    var displayName by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var registerMode by remember { mutableStateOf(false) }
 
     val launcher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult(),
@@ -101,42 +104,100 @@ fun LoginScreen(
                     }
                 }
 
-                Button(
-                    onClick = {
-                        val pendingChanges = showServerSettings ||
-                            apiUrlInput != serverConfig.apiBaseUrl ||
-                            issuerUrlInput != serverConfig.authentikIssuerUrl ||
-                            clientIdInput != serverConfig.authentikClientId
-                        if (pendingChanges) {
-                            val saved = viewModel.saveServerConfig(apiUrlInput, issuerUrlInput, clientIdInput)
-                            if (saved.isFailure) return@Button
-                            showServerSettings = false
-                        }
-                        scope.launch {
-                            viewModel.prepareLoginIntent().onSuccess { intent ->
-                                launcher.launch(intent)
+                when {
+                    !serverConfig.isConnected -> {
+                        Button(
+                            onClick = { viewModel.connectToServer(serverUrlInput) },
+                            enabled = !isLoading && serverUrlInput.isNotBlank(),
+                            shape = RoundedCornerShape(12.dp),
+                            elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(52.dp),
+                        ) {
+                            if (isLoading) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(20.dp),
+                                    color = MaterialTheme.colorScheme.onPrimary,
+                                    strokeWidth = 2.dp,
+                                )
+                            } else {
+                                Text("Connect to server", fontWeight = FontWeight.Medium)
                             }
                         }
-                    },
-                    enabled = !isLoading,
-                    shape = RoundedCornerShape(12.dp),
-                    elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(52.dp),
-                ) {
-                    if (isLoading) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(20.dp),
-                            color = MaterialTheme.colorScheme.onPrimary,
-                            strokeWidth = 2.dp,
-                        )
-                    } else {
-                        Text(
-                            text = "Continue with Authentik",
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Medium,
-                        )
+                    }
+
+                    serverConfig.setupRequired -> {
+                        Button(
+                            onClick = { viewModel.connectToServer(serverConfig.apiBaseUrl) },
+                            enabled = !isLoading,
+                            shape = RoundedCornerShape(12.dp),
+                            elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(52.dp),
+                        ) {
+                            Text("Check setup status", fontWeight = FontWeight.Medium)
+                        }
+                    }
+
+                    serverConfig.oidcEnabled -> {
+                        Button(
+                            onClick = {
+                                scope.launch {
+                                    viewModel.prepareLoginIntent().onSuccess { intent ->
+                                        launcher.launch(intent)
+                                    }
+                                }
+                            },
+                            enabled = !isLoading,
+                            shape = RoundedCornerShape(12.dp),
+                            elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(52.dp),
+                        ) {
+                            if (isLoading) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(20.dp),
+                                    color = MaterialTheme.colorScheme.onPrimary,
+                                    strokeWidth = 2.dp,
+                                )
+                            } else {
+                                Text("Continue with Authentik", fontWeight = FontWeight.Medium)
+                            }
+                        }
+                    }
+
+                    serverConfig.localAuthEnabled -> {
+                        Button(
+                            onClick = {
+                                if (registerMode) {
+                                    viewModel.registerLocal(username, displayName, password)
+                                } else {
+                                    viewModel.loginLocal(username, password)
+                                }
+                            },
+                            enabled = !isLoading && username.isNotBlank() && password.isNotBlank(),
+                            shape = RoundedCornerShape(12.dp),
+                            elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(52.dp),
+                        ) {
+                            if (isLoading) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(20.dp),
+                                    color = MaterialTheme.colorScheme.onPrimary,
+                                    strokeWidth = 2.dp,
+                                )
+                            } else {
+                                Text(
+                                    if (registerMode) "Create account" else "Sign in",
+                                    fontWeight = FontWeight.Medium,
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -149,7 +210,7 @@ fun LoginScreen(
                 .padding(innerPadding)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 24.dp, vertical = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(24.dp),
+            verticalArrangement = Arrangement.spacedBy(22.dp),
         ) {
             // Quiet wordmark header
             Row(
@@ -172,152 +233,196 @@ fun LoginScreen(
                     )
                 }
                 Text(
-                    text = "GuildGain",
+                    text = if (serverConfig.isConnected) serverConfig.serverName else "GuildGain",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                 )
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(6.dp))
 
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    text = "STEP 1 OF AUTHENTICATION",
-                    style = GuildGainNumericStyles.Eyebrow,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    text = "Sign in to GuildGain",
-                    style = MaterialTheme.typography.displaySmall,
-                    color = MaterialTheme.colorScheme.onBackground,
-                )
-                Text(
-                    text = "Connect to your self-hosted server via Authentik OIDC to track competition standings, sync Health Connect records, and manage guilds.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-
-            // Configured server readout (hairline ledger, zero shadows)
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.surfaceContainer,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    ServerReadoutRow(label = "API Server", value = serverConfig.apiBaseUrl)
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    ServerReadoutRow(label = "OIDC Issuer", value = serverConfig.authentikIssuerUrl)
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    ServerReadoutRow(label = "Client ID", value = serverConfig.authentikClientId)
+            if (!serverConfig.isConnected) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "STEP 1 · CONNECT",
+                        style = GuildGainNumericStyles.Eyebrow,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = "Enter your server URL",
+                        style = MaterialTheme.typography.displaySmall,
+                        color = MaterialTheme.colorScheme.onBackground,
+                    )
+                    Text(
+                        text = "Enter the address where your GuildGain web app is hosted. Authentication settings are discovered automatically.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
-            }
 
-            // Collapsible inline server configuration
-            OutlinedButton(
-                onClick = { showServerSettings = !showServerSettings },
-                shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(
-                    text = if (showServerSettings) "Hide server settings" else "Edit server settings",
-                    style = MaterialTheme.typography.labelLarge,
-                    modifier = Modifier.weight(1f),
+                OutlinedTextField(
+                    value = serverUrlInput,
+                    onValueChange = { serverUrlInput = it },
+                    label = { Text("Server URL") },
+                    placeholder = { Text("https://guildgain.yourdomain.com") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
+                    modifier = Modifier.fillMaxWidth(),
                 )
-                Icon(
-                    imageVector = if (showServerSettings) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                )
-            }
-
-            AnimatedVisibility(visible = showServerSettings) {
+            } else {
+                // Connected server summary bar
                 Surface(
                     shape = RoundedCornerShape(12.dp),
                     color = MaterialTheme.colorScheme.surfaceContainer,
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        OutlinedTextField(
-                            value = apiUrlInput,
-                            onValueChange = { apiUrlInput = it },
-                            label = { Text("API Server URL") },
-                            placeholder = { Text("https://guildgain.yourdomain.com/") },
-                            singleLine = true,
-                            textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        OutlinedTextField(
-                            value = issuerUrlInput,
-                            onValueChange = { issuerUrlInput = it },
-                            label = { Text("Authentik Issuer URL") },
-                            placeholder = { Text("https://auth.yourdomain.com/application/o/guildgain/") },
-                            singleLine = true,
-                            textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        OutlinedTextField(
-                            value = clientIdInput,
-                            onValueChange = { clientIdInput = it },
-                            label = { Text("Authentik Client ID") },
-                            placeholder = { Text("guildgain-android") },
-                            singleLine = true,
-                            textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
-                            modifier = Modifier.fillMaxWidth(),
-                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = serverConfig.serverName,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = serverConfig.apiBaseUrl.trimEnd('/'),
+                                style = GuildGainNumericStyles.MetricSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        TextButton(onClick = { viewModel.changeServer() }) {
+                            Text("Change")
+                        }
+                    }
+                }
+
+                if (serverConfig.setupRequired) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
-                            text = "Redirect URI: ${BuildConfig.AUTHENTIK_REDIRECT_URI}",
-                            style = GuildGainNumericStyles.MetricSmall,
+                            text = "SERVER SETUP REQUIRED",
+                            style = GuildGainNumericStyles.Eyebrow,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        OutlinedButton(
-                            onClick = {
-                                viewModel.saveServerConfig(apiUrlInput, issuerUrlInput, clientIdInput)
-                                    .onSuccess { showServerSettings = false }
-                            },
-                            shape = RoundedCornerShape(10.dp),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                            modifier = Modifier.align(Alignment.End),
+                        Text(
+                            text = "Finish setup in a browser",
+                            style = MaterialTheme.typography.headlineMedium,
+                            color = MaterialTheme.colorScheme.onBackground,
+                        )
+                        Text(
+                            text = "Open ${serverConfig.apiBaseUrl.trimEnd('/')} in a browser to create the administrator account and enable sign-in, then tap Check setup status below.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = if (registerMode) "CREATE ACCOUNT" else "SIGN IN",
+                            style = GuildGainNumericStyles.Eyebrow,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            text = if (registerMode) "Join ${serverConfig.serverName}" else "Sign in to continue",
+                            style = MaterialTheme.typography.headlineMedium,
+                            color = MaterialTheme.colorScheme.onBackground,
+                        )
+                    }
+
+                    if (serverConfig.oidcEnabled && serverConfig.localAuthEnabled) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            Text("Save server")
+                            HorizontalDivider(
+                                modifier = Modifier.weight(1f),
+                                color = MaterialTheme.colorScheme.outlineVariant,
+                            )
+                            Text(
+                                text = "or local account",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            HorizontalDivider(
+                                modifier = Modifier.weight(1f),
+                                color = MaterialTheme.colorScheme.outlineVariant,
+                            )
+                        }
+                    }
+
+                    if (serverConfig.localAuthEnabled) {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            OutlinedTextField(
+                                value = username,
+                                onValueChange = { username = it },
+                                label = { Text("Username") },
+                                singleLine = true,
+                                textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            if (registerMode) {
+                                OutlinedTextField(
+                                    value = displayName,
+                                    onValueChange = { displayName = it },
+                                    label = { Text("Display name") },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
+                            OutlinedTextField(
+                                value = password,
+                                onValueChange = { password = it },
+                                label = { Text("Password") },
+                                singleLine = true,
+                                visualTransformation = PasswordVisualTransformation(),
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            if (serverConfig.oidcEnabled) {
+                                OutlinedButton(
+                                    onClick = {
+                                        if (registerMode) {
+                                            viewModel.registerLocal(username, displayName, password)
+                                        } else {
+                                            viewModel.loginLocal(username, password)
+                                        }
+                                    },
+                                    enabled = !isLoading && username.isNotBlank() && password.isNotBlank(),
+                                    shape = RoundedCornerShape(12.dp),
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(48.dp),
+                                ) {
+                                    Text(if (registerMode) "Create local account" else "Sign in with password")
+                                }
+                            }
+                            TextButton(
+                                onClick = {
+                                    viewModel.clearError()
+                                    registerMode = !registerMode
+                                },
+                                modifier = Modifier.align(Alignment.CenterHorizontally),
+                            ) {
+                                Text(
+                                    if (registerMode) "Already have an account? Sign in"
+                                    else "New here? Create a local account",
+                                )
+                            }
                         }
                     }
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun ServerReadoutRow(
-    label: String,
-    value: String,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 12.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(end = 12.dp),
-        )
-        Text(
-            text = value,
-            style = GuildGainNumericStyles.MetricSmall,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
     }
 }

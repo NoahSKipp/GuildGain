@@ -9,12 +9,15 @@ import com.guildgain.app.core.network.dto.CompetitionSummaryDto
 import com.guildgain.app.core.network.dto.CompetitionsResponseDto
 import com.guildgain.app.core.network.dto.CreateCompetitionRequestDto
 import com.guildgain.app.core.network.dto.CreateGuildRequestDto
+import com.guildgain.app.core.network.dto.CreateGuildTierRequestDto
 import com.guildgain.app.core.network.dto.FriendRequestDto
 import com.guildgain.app.core.network.dto.FriendsListResponseDto
 import com.guildgain.app.core.network.dto.GuildDetailDto
 import com.guildgain.app.core.network.dto.GuildFeedResponseDto
 import com.guildgain.app.core.network.dto.GuildLeaderboardResponseDto
+import com.guildgain.app.core.network.dto.GuildRoleTierDto
 import com.guildgain.app.core.network.dto.GuildSummaryDto
+import com.guildgain.app.core.network.dto.GuildTiersResponseDto
 import com.guildgain.app.core.network.dto.GuildsResponseDto
 import com.guildgain.app.core.network.dto.JoinCompetitionResponseDto
 import com.guildgain.app.core.network.dto.JoinGuildRequestDto
@@ -29,6 +32,7 @@ import com.guildgain.app.core.network.dto.PreviewXpResponseDto
 import com.guildgain.app.core.network.dto.RotateInviteResponseDto
 import com.guildgain.app.core.network.dto.ServerConfigResponseDto
 import com.guildgain.app.core.network.dto.TemplatesResponseDto
+import com.guildgain.app.core.network.dto.UpdateGuildTierRequestDto
 import com.guildgain.app.core.network.dto.UpdateMeRequestDto
 import com.guildgain.app.core.network.dto.UpdateMeResponseDto
 import com.guildgain.app.core.network.dto.UpdateMemberRoleRequestDto
@@ -102,6 +106,9 @@ interface GuildGainApi {
     @GET("api/v1/guilds/{guildId}")
     suspend fun getGuildDetail(@Path("guildId") guildId: String): GuildDetailDto
 
+    @DELETE("api/v1/guilds/{guildId}")
+    suspend fun deleteGuild(@Path("guildId") guildId: String)
+
     @Multipart
     @POST("api/v1/guilds/{guildId}/avatar")
     suspend fun uploadGuildAvatar(
@@ -111,6 +118,28 @@ interface GuildGainApi {
 
     @POST("api/v1/guilds/{guildId}/invite-code/rotate")
     suspend fun rotateInviteCode(@Path("guildId") guildId: String): RotateInviteResponseDto
+
+    @GET("api/v1/guilds/{guildId}/tiers")
+    suspend fun getGuildTiers(@Path("guildId") guildId: String): GuildTiersResponseDto
+
+    @POST("api/v1/guilds/{guildId}/tiers")
+    suspend fun createGuildTier(
+        @Path("guildId") guildId: String,
+        @Body request: CreateGuildTierRequestDto,
+    ): GuildRoleTierDto
+
+    @PATCH("api/v1/guilds/{guildId}/tiers/{tierId}")
+    suspend fun updateGuildTier(
+        @Path("guildId") guildId: String,
+        @Path("tierId") tierId: String,
+        @Body request: UpdateGuildTierRequestDto,
+    ): GuildRoleTierDto
+
+    @DELETE("api/v1/guilds/{guildId}/tiers/{tierId}")
+    suspend fun deleteGuildTier(
+        @Path("guildId") guildId: String,
+        @Path("tierId") tierId: String,
+    )
 
     @PATCH("api/v1/guilds/{guildId}/members/{userId}")
     suspend fun updateMemberRole(
@@ -161,6 +190,9 @@ interface GuildGainApi {
 
     @GET("api/v1/competitions/{competitionId}")
     suspend fun getCompetitionDetail(@Path("competitionId") competitionId: String): CompetitionDetailDto
+
+    @DELETE("api/v1/competitions/{competitionId}")
+    suspend fun deleteCompetition(@Path("competitionId") competitionId: String)
 
     @POST("api/v1/competitions/{competitionId}/join")
     suspend fun joinCompetition(@Path("competitionId") competitionId: String): JoinCompetitionResponseDto

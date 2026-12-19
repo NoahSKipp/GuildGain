@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Plus } from 'lucide-react';
+import { ArrowLeft, Plus, Trash2 } from 'lucide-react';
 import type { CompetitionDetail } from '../lib/api';
 import {
   formatMetricValue,
@@ -25,6 +25,7 @@ interface CompetitionDetailPageProps {
     getCompetitionDetail: (id: string) => Promise<CompetitionDetail>;
     joinCompetition: (id: string) => Promise<unknown>;
     leaveCompetition: (id: string) => Promise<unknown>;
+    deleteCompetition: (id: string) => Promise<unknown>;
     logManualActivity: (body: {
       competitionId?: string | null;
       metricType: string;
@@ -49,6 +50,7 @@ export const CompetitionDetailPage: React.FC<CompetitionDetailPageProps> = ({
   const [detail, setDetail] = useState<CompetitionDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [actionBusy, setActionBusy] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [showLog, setShowLog] = useState(false);
 
   const load = useCallback(async () => {
@@ -440,6 +442,57 @@ export const CompetitionDetailPage: React.FC<CompetitionDetailPageProps> = ({
                   Join competition
                 </button>
               )
+            )}
+            {(detail.canDelete || (currentUserId && detail.creatorId === currentUserId)) && (
+              <div className="pt-2 border-t border-hairline">
+                {!confirmDelete ? (
+                  <button
+                    type="button"
+                    className="gg-btn-danger w-full"
+                    disabled={actionBusy}
+                    onClick={() => setConfirmDelete(true)}
+                  >
+                    <Trash2 size={14} />
+                    <span>Delete challenge</span>
+                  </button>
+                ) : (
+                  <div className="space-y-2 p-3 rounded-md bg-subtle border border-hairline">
+                    <p className="text-xs text-ink-secondary">
+                      Permanently delete this challenge and all participant standings?
+                    </p>
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        className="gg-btn-danger gg-btn-sm flex-1"
+                        disabled={actionBusy}
+                        onClick={async () => {
+                          setActionBusy(true);
+                          try {
+                            await api.deleteCompetition(detail.id);
+                            await onGlobalRefresh();
+                            navigate('/competitions');
+                          } catch (err) {
+                            setError(err instanceof Error ? err.message : 'Unable to delete challenge.');
+                            setConfirmDelete(false);
+                          } finally {
+                            setActionBusy(false);
+                          }
+                        }}
+                      >
+                        Confirm delete
+                      </button>
+                      <button
+                        type="button"
+                        className="gg-btn-secondary gg-btn-sm flex-1"
+                        disabled={actionBusy}
+                        onClick={() => setConfirmDelete(false)}
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
             )}
           </div>
         </aside>

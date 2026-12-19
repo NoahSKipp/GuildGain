@@ -191,6 +191,10 @@ fun GuildGainNavHost(
                     competitionId = competitionId,
                     viewModel = competitionsViewModel,
                     onBack = { navController.popBackStack() },
+                    onDeleted = {
+                        homeViewModel.refresh(syncHealth = false)
+                        navController.popBackStack()
+                    },
                 )
             }
 
@@ -207,6 +211,11 @@ fun GuildGainNavHost(
                     guildId = guildId,
                     viewModel = guildsViewModel,
                     onBack = { navController.popBackStack() },
+                    onDeleted = {
+                        competitionsViewModel.refreshAll()
+                        homeViewModel.refresh(syncHealth = false)
+                        navController.popBackStack()
+                    },
                 )
             }
 

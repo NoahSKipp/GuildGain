@@ -150,10 +150,91 @@ class GuildsViewModel @Inject constructor(
         }
     }
 
+    fun assignMemberTier(guildId: String, userId: String, tierId: String) {
+        viewModelScope.launch {
+            repository.assignMemberTier(guildId, userId, tierId)
+                .onSuccess {
+                    _message.value = "Member role updated"
+                    loadGuildDetail(guildId)
+                }
+                .onFailure { _message.value = it.toUserErrorMessage("Failed to update member tier") }
+        }
+    }
+
+    fun deleteGuild(guildId: String, onDeleted: () -> Unit) {
+        viewModelScope.launch {
+            repository.deleteGuild(guildId)
+                .onSuccess {
+                    if (_guildDetail.value?.id == guildId) {
+                        _guildDetail.value = null
+                    }
+                    _message.value = "Guild deleted"
+                    refreshAll()
+                    onDeleted()
+                }
+                .onFailure { _message.value = it.toUserErrorMessage("Failed to delete guild") }
+        }
+    }
+
+    fun createGuildTier(
+        guildId: String,
+        name: String,
+        description: String?,
+        color: String?,
+        position: Int,
+        isDefault: Boolean,
+        permissions: List<String>,
+        onDone: () -> Unit = {},
+    ) {
+        viewModelScope.launch {
+            repository.createGuildTier(guildId, name, description, color, position, isDefault, permissions)
+                .onSuccess {
+                    _message.value = "Created tier ${it.name}"
+                    loadGuildDetail(guildId)
+                    onDone()
+                }
+                .onFailure { _message.value = it.toUserErrorMessage("Failed to create tier") }
+        }
+    }
+
+    fun updateGuildTier(
+        guildId: String,
+        tierId: String,
+        name: String?,
+        description: String?,
+        color: String?,
+        position: Int?,
+        isDefault: Boolean?,
+        permissions: List<String>?,
+        onDone: () -> Unit = {},
+    ) {
+        viewModelScope.launch {
+            repository.updateGuildTier(guildId, tierId, name, description, color, position, isDefault, permissions)
+                .onSuccess {
+                    _message.value = "Updated tier ${it.name}"
+                    loadGuildDetail(guildId)
+                    onDone()
+                }
+                .onFailure { _message.value = it.toUserErrorMessage("Failed to update tier") }
+        }
+    }
+
+    fun deleteGuildTier(guildId: String, tierId: String) {
+        viewModelScope.launch {
+            repository.deleteGuildTier(guildId, tierId)
+                .onSuccess {
+                    _message.value = "Tier deleted"
+                    loadGuildDetail(guildId)
+                }
+                .onFailure { _message.value = it.toUserErrorMessage("Failed to delete tier") }
+        }
+    }
+
     fun removeMember(guildId: String, userId: String) {
         viewModelScope.launch {
             repository.removeGuildMember(guildId, userId)
                 .onSuccess {
+                    _message.value = "Member removed"
                     refreshAll()
                     loadGuildDetail(guildId)
                 }

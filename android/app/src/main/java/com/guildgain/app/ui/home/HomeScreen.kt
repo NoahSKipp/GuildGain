@@ -144,12 +144,11 @@ fun HomeScreen(
         viewModel.refresh(syncHealth = true)
     }
 
-    LaunchedEffect(syncMessage) {
-        syncMessage?.let {
-            snackbarHostState.showSnackbar(it)
-            viewModel.clearSyncMessage()
-        }
-    }
+    com.guildgain.app.ui.components.TransientSnackbarEffect(
+        message = syncMessage,
+        snackbarHostState = snackbarHostState,
+        onConsumed = viewModel::clearSyncMessage,
+    )
 
     // Zero insets on inner Scaffold so our Arena header wash bleeds seamlessly behind the status bar
     Scaffold(

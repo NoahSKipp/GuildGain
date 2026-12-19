@@ -135,6 +135,7 @@ fun OnboardingFlowScreen(
                                     return@Button
                                 }
                                 guildsViewModel.joinGuild(trimmed) {
+                                    guildsViewModel.clearMessage()
                                     onComplete()
                                 }
                             } else {
@@ -149,6 +150,7 @@ fun OnboardingFlowScreen(
                                     guildDescription.trim().ifBlank { null },
                                     null,
                                 ) {
+                                    guildsViewModel.clearMessage()
                                     onComplete()
                                 }
                             }
@@ -332,7 +334,9 @@ fun OnboardingFlowScreen(
                     }
                 }
 
-                val shownError = localError ?: guildMessage
+                val shownError = localError ?: guildMessage?.takeUnless {
+                    it.startsWith("Created ") || it.startsWith("Joined ")
+                }
                 if (!shownError.isNullOrBlank()) {
                     Surface(
                         shape = RoundedCornerShape(10.dp),

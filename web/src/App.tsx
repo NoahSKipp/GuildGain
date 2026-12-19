@@ -222,7 +222,10 @@ const AppRoutes: React.FC = () => {
               />
             }
           />
-          <Route path="guilds/:id" element={<GuildDetailPage api={api} />} />
+          <Route
+            path="guilds/:id"
+            element={<GuildDetailPage api={api} onGlobalRefresh={refreshAll} />}
+          />
           <Route
             path="profile"
             element={

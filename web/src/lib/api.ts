@@ -48,6 +48,32 @@ export interface XpLedgerEntry {
   createdAt: string;
 }
 
+export type GuildPermission =
+  | 'INVITE_MEMBERS'
+  | 'ROTATE_INVITE_CODE'
+  | 'CREATE_COMPETITIONS'
+  | 'MANAGE_COMPETITIONS'
+  | 'EDIT_GUILD'
+  | 'KICK_MEMBERS'
+  | 'MANAGE_ROLES';
+
+export interface GuildPermissionMeta {
+  key: GuildPermission;
+  label: string;
+  description: string;
+}
+
+export interface GuildRoleTier {
+  id: string;
+  name: string;
+  description: string | null;
+  color: string | null;
+  position: number;
+  isDefault: boolean;
+  permissions: GuildPermission[];
+  memberCount: number;
+}
+
 export interface GuildSummary {
   id: string;
   name: string;
@@ -58,6 +84,11 @@ export interface GuildSummary {
   webInviteLink: string | null;
   ownerId: string;
   myRole: 'OWNER' | 'ADMIN' | 'MEMBER';
+  myTierId?: string | null;
+  myTierName?: string;
+  myTierColor?: string | null;
+  myPermissions?: GuildPermission[];
+  canDelete?: boolean;
   memberCount: number;
   activeCompetitionsCount: number;
 }
@@ -65,6 +96,10 @@ export interface GuildSummary {
 export interface GuildMember {
   userId: string;
   role: 'OWNER' | 'ADMIN' | 'MEMBER';
+  tierId?: string | null;
+  tierName?: string;
+  tierColor?: string | null;
+  permissions?: GuildPermission[];
   joinedAt: string;
   username: string;
   displayName: string;
@@ -84,7 +119,14 @@ export interface GuildDetail {
   webInviteLink: string | null;
   ownerId: string;
   myRole: 'OWNER' | 'ADMIN' | 'MEMBER';
+  myTierId?: string | null;
+  myTierName?: string;
+  myTierColor?: string | null;
+  myPermissions?: GuildPermission[];
+  canDelete?: boolean;
   activeCompetitionsCount: number;
+  availablePermissions?: GuildPermissionMeta[];
+  tiers?: GuildRoleTier[];
   members: GuildMember[];
 }
 
@@ -95,6 +137,8 @@ export interface GuildLeaderboardEntry {
   displayName: string;
   avatarUrl: string | null;
   role: string;
+  tierName?: string;
+  tierColor?: string | null;
   level: number;
   totalXp: number;
   currentStreak: number;
@@ -327,6 +371,8 @@ export interface CompetitionDetail {
   status: 'UPCOMING' | 'ACTIVE' | 'COMPLETED' | 'CANCELLED';
   calculatedXpPool: number;
   joined: boolean;
+  canDelete?: boolean;
+  canCancel?: boolean;
   payoutBreakdown: {
     rule: string;
     firstPlaceXp: number;
@@ -499,10 +545,57 @@ export function createApiClient(
         `/api/v1/guilds/${guildId}/invite-code/rotate`,
         { method: 'POST' },
       ),
-    updateMemberRole: (guildId: string, userId: string, role: 'ADMIN' | 'MEMBER') =>
+    deleteGuild: (guildId: string) =>
+      request<{ deleted: boolean; id: string }>(`/api/v1/guilds/${guildId}`, {
+        method: 'DELETE',
+      }),
+    getGuildTiers: (guildId: string) =>
+      request<{ tiers: GuildRoleTier[]; availablePermissions: GuildPermissionMeta[] }>(
+        `/api/v1/guilds/${guildId}/tiers`,
+      ),
+    createGuildTier: (
+      guildId: string,
+      body: {
+        name: string;
+        description?: string | null;
+        color?: string | null;
+        position: number;
+        isDefault: boolean;
+        permissions: GuildPermission[];
+      },
+    ) =>
+      request<GuildRoleTier>(`/api/v1/guilds/${guildId}/tiers`, {
+        method: 'POST',
+        body: JSON.stringify(body),
+      }),
+    updateGuildTier: (
+      guildId: string,
+      tierId: string,
+      body: {
+        name?: string;
+        description?: string | null;
+        color?: string | null;
+        position?: number;
+        isDefault?: boolean;
+        permissions?: GuildPermission[];
+      },
+    ) =>
+      request<GuildRoleTier>(`/api/v1/guilds/${guildId}/tiers/${tierId}`, {
+        method: 'PATCH',
+        body: JSON.stringify(body),
+      }),
+    deleteGuildTier: (guildId: string, tierId: string) =>
+      request<{ deleted: boolean; id: string }>(`/api/v1/guilds/${guildId}/tiers/${tierId}`, {
+        method: 'DELETE',
+      }),
+    updateMemberRole: (
+      guildId: string,
+      userId: string,
+      payload: 'ADMIN' | 'MEMBER' | { role?: 'ADMIN' | 'MEMBER'; tierId?: string },
+    ) =>
       request(`/api/v1/guilds/${guildId}/members/${userId}`, {
         method: 'PATCH',
-        body: JSON.stringify({ role }),
+        body: JSON.stringify(typeof payload === 'string' ? { role: payload } : payload),
       }),
     removeMember: (guildId: string, userId: string) =>
       request(`/api/v1/guilds/${guildId}/members/${userId}`, { method: 'DELETE' }),
@@ -538,6 +631,10 @@ export function createApiClient(
     joinCompetition: (id: string) => request(`/api/v1/competitions/${id}/join`, { method: 'POST' }),
     leaveCompetition: (id: string) => request(`/api/v1/competitions/${id}/leave`, { method: 'POST' }),
     cancelCompetition: (id: string) => request(`/api/v1/competitions/${id}/cancel`, { method: 'POST' }),
+    deleteCompetition: (id: string) =>
+      request<{ deleted: boolean; id: string }>(`/api/v1/competitions/${id}`, {
+        method: 'DELETE',
+      }),
 
     getMyActivities: (limit = 50) => request<{ activities: ActivityLogItem[] }>(`/api/v1/activities/me?limit=${limit}`),
     logManualActivity: (body: {

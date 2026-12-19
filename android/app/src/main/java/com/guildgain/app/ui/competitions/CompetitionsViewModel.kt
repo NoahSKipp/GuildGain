@@ -106,6 +106,21 @@ class CompetitionsViewModel @Inject constructor(
         }
     }
 
+    fun deleteCompetition(competitionId: String, onDeleted: () -> Unit) {
+        viewModelScope.launch {
+            repository.deleteCompetition(competitionId)
+                .onSuccess {
+                    if (_detail.value?.id == competitionId) {
+                        _detail.value = null
+                    }
+                    _message.value = "Challenge deleted"
+                    refreshAll()
+                    onDeleted()
+                }
+                .onFailure { _message.value = it.toUserErrorMessage("Unable to delete challenge") }
+        }
+    }
+
     fun logVolumeForCompetition(
         competitionId: String,
         exerciseName: String,

@@ -15,6 +15,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -30,6 +32,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -70,22 +73,23 @@ fun CompetitionDetailScreen(
     competitionId: String,
     viewModel: CompetitionsViewModel,
     onBack: () -> Unit,
+    onDeleted: () -> Unit = onBack,
 ) {
     val detail by viewModel.detail.collectAsState()
     val message by viewModel.message.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     var showLogSheet by remember { mutableStateOf(false) }
+    var showDeleteDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(competitionId) {
         viewModel.loadDetail(competitionId)
     }
 
-    LaunchedEffect(message) {
-        message?.let {
-            snackbarHostState.showSnackbar(it)
-            viewModel.clearMessage()
-        }
-    }
+    com.guildgain.app.ui.components.TransientSnackbarEffect(
+        message = message,
+        snackbarHostState = snackbarHostState,
+        onConsumed = viewModel::clearMessage,
+    )
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -97,6 +101,19 @@ fun CompetitionDetailScreen(
                     navigationIcon = {
                         IconButton(onClick = onBack) {
                             Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                        }
+                    },
+                    actions = {
+                        val comp = detail
+                        val viewerId = comp?.analytics?.viewerUserId?.takeIf { it.isNotBlank() }
+                        if (comp != null && comp.id == competitionId && (comp.canDelete || (viewerId != null && comp.creatorId == viewerId))) {
+                            IconButton(onClick = { showDeleteDialog = true }) {
+                                Icon(
+                                    imageVector = androidx.compose.material.icons.Icons.Rounded.DeleteOutline,
+                                    contentDescription = "Delete challenge",
+                                    tint = MaterialTheme.colorScheme.error,
+                                )
+                            }
                         }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(
@@ -540,5 +557,31 @@ fun CompetitionDetailScreen(
                 },
             )
         }
+    }
+
+    if (showDeleteDialog && comp != null) {
+        AlertDialog(
+            onDismissRequest = { showDeleteDialog = false },
+            title = { Text("Delete challenge?") },
+            text = {
+                Text("Permanently delete \"${comp.name}\" and all participant progress?")
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showDeleteDialog = false
+                        viewModel.deleteCompetition(comp.id, onDeleted = onDeleted)
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                ) {
+                    Text("Delete")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteDialog = false }) {
+                    Text("Cancel")
+                }
+            },
+        )
     }
 }

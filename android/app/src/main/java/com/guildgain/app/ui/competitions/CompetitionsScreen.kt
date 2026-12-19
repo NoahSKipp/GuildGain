@@ -65,12 +65,11 @@ fun CompetitionsScreen(
         viewModel.refreshAll()
     }
 
-    LaunchedEffect(message) {
-        message?.let {
-            snackbarHostState.showSnackbar(it)
-            viewModel.clearMessage()
-        }
-    }
+    com.guildgain.app.ui.components.TransientSnackbarEffect(
+        message = message,
+        snackbarHostState = snackbarHostState,
+        onConsumed = viewModel::clearMessage,
+    )
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,

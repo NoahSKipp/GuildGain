@@ -132,6 +132,7 @@ model Guild {
 
   owner        User                  @relation("GuildOwner", fields: [ownerId], references: [id], onDelete: Restrict)
   members      GuildMember[]
+  roleTiers    GuildRoleTier[]
   templates    CompetitionTemplate[]
   competitions Competition[]
   events       GuildEvent[]
@@ -139,17 +140,40 @@ model Guild {
   @@map("guilds")
 }
 
+model GuildRoleTier {
+  id          String   @id @default(uuid()) @db.Uuid
+  guildId     String   @map("guild_id") @db.Uuid
+  name        String
+  description String?
+  color       String?
+  position    Int      @default(0)
+  isDefault   Boolean  @default(false) @map("is_default")
+  permissions String[] @default([])
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  guild   Guild         @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  members GuildMember[]
+
+  @@unique([guildId, name])
+  @@index([guildId, position])
+  @@map("guild_role_tiers")
+}
+
 model GuildMember {
   guildId  String    @map("guild_id") @db.Uuid
   userId   String    @map("user_id") @db.Uuid
   role     GuildRole @default(MEMBER)
+  tierId   String?   @map("tier_id") @db.Uuid
   joinedAt DateTime  @default(now()) @map("joined_at")
 
-  guild Guild @relation(fields: [guildId], references: [id], onDelete: Cascade)
-  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  guild Guild          @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  user  User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tier  GuildRoleTier? @relation(fields: [tierId], references: [id], onDelete: SetNull)
 
   @@id([guildId, userId])
   @@index([userId])
+  @@index([tierId])
   @@map("guild_members")
 }
 

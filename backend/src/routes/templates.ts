@@ -9,6 +9,10 @@ import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
 import { blankOrNullToNull } from '../lib/zod-helpers.js';
 import {
+  getMemberEffectivePermissions,
+  hasGuildPermission,
+} from '../services/guild-permissions.js';
+import {
   competitionRulesConfigSchema,
   parseRulesConfig,
 } from '../services/rules-engine.js';
@@ -95,11 +99,19 @@ export const templateRoutes: FastifyPluginAsync<TemplateRoutesOptions> = async (
     }
 
     if (parsed.data.guildId) {
-      const membership = await opts.prisma.guildMember.findUnique({
-        where: { guildId_userId: { guildId: parsed.data.guildId, userId: request.user.id } },
-      });
-      if (!membership) {
+      const access = await getMemberEffectivePermissions(
+        opts.prisma,
+        parsed.data.guildId,
+        request.user.id,
+      );
+      if (!access) {
         return reply.code(403).send({ error: 'Forbidden', message: 'Not a member of specified guild' });
+      }
+      if (!request.user.isAdmin && !hasGuildPermission(access.resolved, 'CREATE_COMPETITIONS')) {
+        return reply.code(403).send({
+          error: 'Forbidden',
+          message: 'Your guild role does not allow creating guild templates',
+        });
       }
     }
 

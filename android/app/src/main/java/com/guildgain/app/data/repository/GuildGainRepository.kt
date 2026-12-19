@@ -18,13 +18,16 @@ import com.guildgain.app.core.network.dto.CompetitionSummaryDto
 import com.guildgain.app.core.network.dto.CompetitionTemplateDto
 import com.guildgain.app.core.network.dto.CreateCompetitionRequestDto
 import com.guildgain.app.core.network.dto.CreateGuildRequestDto
+import com.guildgain.app.core.network.dto.CreateGuildTierRequestDto
 import com.guildgain.app.core.network.dto.FriendRequestDto
 import com.guildgain.app.core.network.dto.FriendsListResponseDto
 import com.guildgain.app.core.network.dto.GuildDetailDto
 import com.guildgain.app.core.network.dto.GuildEventDto
 import com.guildgain.app.core.network.dto.GuildLeaderboardEntryDto
+import com.guildgain.app.core.network.dto.GuildRoleTierDto
 import com.guildgain.app.core.network.dto.GuildSummaryDto
 import com.guildgain.app.core.network.dto.JoinGuildRequestDto
+import com.guildgain.app.core.network.dto.UpdateGuildTierRequestDto
 import com.guildgain.app.core.network.dto.LocalAuthResponseDto
 import com.guildgain.app.core.network.dto.LocalLoginRequestDto
 import com.guildgain.app.core.network.dto.LocalRegisterRequestDto
@@ -220,6 +223,10 @@ class GuildGainRepository @Inject constructor(
         api.leaveCompetition(id)
         refreshCompetitions()
     }
+    suspend fun deleteCompetition(id: String): Result<Unit> = runCatching {
+        api.deleteCompetition(id)
+        refreshCompetitions()
+    }
 
     // Guilds & Friends
     suspend fun refreshGuilds(): Result<List<GuildSummaryDto>> = runCatching {
@@ -266,7 +273,60 @@ class GuildGainRepository @Inject constructor(
     suspend fun getGuildFeed(guildId: String): Result<List<GuildEventDto>> = runCatching { api.getGuildFeed(guildId).events }
     suspend fun rotateInviteCode(guildId: String): Result<String> = runCatching { api.rotateInviteCode(guildId).inviteCode }
     suspend fun updateMemberRole(guildId: String, userId: String, role: String): Result<Unit> =
-        runCatching { api.updateMemberRole(guildId, userId, UpdateMemberRoleRequestDto(role)) }
+        runCatching { api.updateMemberRole(guildId, userId, UpdateMemberRoleRequestDto(role = role)) }
+    suspend fun assignMemberTier(guildId: String, userId: String, tierId: String): Result<Unit> =
+        runCatching { api.updateMemberRole(guildId, userId, UpdateMemberRoleRequestDto(tierId = tierId)) }
+    suspend fun deleteGuild(guildId: String): Result<Unit> = runCatching {
+        api.deleteGuild(guildId)
+        refreshGuilds()
+        refreshCompetitions()
+    }
+    suspend fun createGuildTier(
+        guildId: String,
+        name: String,
+        description: String?,
+        color: String?,
+        position: Int,
+        isDefault: Boolean,
+        permissions: List<String>,
+    ): Result<GuildRoleTierDto> = runCatching {
+        api.createGuildTier(
+            guildId,
+            CreateGuildTierRequestDto(
+                name = name.trim(),
+                description = description?.trim()?.ifBlank { null },
+                color = color,
+                position = position,
+                isDefault = isDefault,
+                permissions = permissions,
+            ),
+        )
+    }
+    suspend fun updateGuildTier(
+        guildId: String,
+        tierId: String,
+        name: String?,
+        description: String?,
+        color: String?,
+        position: Int?,
+        isDefault: Boolean?,
+        permissions: List<String>?,
+    ): Result<GuildRoleTierDto> = runCatching {
+        api.updateGuildTier(
+            guildId,
+            tierId,
+            UpdateGuildTierRequestDto(
+                name = name?.trim(),
+                description = description?.trim()?.ifBlank { null },
+                color = color,
+                position = position,
+                isDefault = isDefault,
+                permissions = permissions,
+            ),
+        )
+    }
+    suspend fun deleteGuildTier(guildId: String, tierId: String): Result<Unit> =
+        runCatching { api.deleteGuildTier(guildId, tierId) }
     suspend fun removeGuildMember(guildId: String, userId: String): Result<Unit> =
         runCatching { api.removeGuildMember(guildId, userId) }
 

@@ -292,6 +292,8 @@ data class CompetitionDetailDto(
     val calculatedXpPool: Int = 0,
     val winnerUserId: String? = null,
     val joined: Boolean = false,
+    val canDelete: Boolean = false,
+    val canCancel: Boolean = false,
     val payoutBreakdown: PayoutBreakdownDto,
     val participants: List<CompetitionParticipantDto> = emptyList(),
     val analytics: CompetitionAnalyticsDto? = null,

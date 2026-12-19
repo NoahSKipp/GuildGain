@@ -175,14 +175,16 @@ export const GuildsPage: React.FC<GuildsPageProps> = ({ guilds, friends, onRefre
                       <div className="min-w-0">
                         <div className="text-sm font-semibold text-ink truncate">{g.name}</div>
                         <div className="text-xs text-ink-secondary tabular-mono">
-                          {g.memberCount} members · {g.activeCompetitionsCount} active · {g.myRole}
+                          {g.memberCount} members · {g.activeCompetitionsCount} active · {g.myTierName ?? g.myRole}
                         </div>
                       </div>
                     </div>
                     <div className="flex items-center gap-3 shrink-0">
-                      <span className="text-xs tabular-mono px-2 py-1 rounded-sm bg-subtle border border-hairline text-ink-secondary">
-                        {g.inviteCode}
-                      </span>
+                      {g.inviteCode && (
+                        <span className="text-xs tabular-mono px-2 py-1 rounded-sm bg-subtle border border-hairline text-ink-secondary">
+                          {g.inviteCode}
+                        </span>
+                      )}
                       <ChevronRight size={15} className="text-ink-muted" />
                     </div>
                   </button>

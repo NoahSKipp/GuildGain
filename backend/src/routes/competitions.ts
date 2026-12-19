@@ -21,6 +21,10 @@ import {
 } from '../services/competition-service.js';
 import { computeCompetitionAnalytics } from '../services/competition-analytics.js';
 import {
+  getMemberEffectivePermissions,
+  hasGuildPermission,
+} from '../services/guild-permissions.js';
+import {
   competitionRulesConfigSchema,
   parseRulesConfig,
   previewCompetitionSchedule,
@@ -246,11 +250,19 @@ export const competitionRoutes: FastifyPluginAsync<CompetitionRoutesOptions> = a
     }
 
     if (data.guildId) {
-      const membership = await opts.prisma.guildMember.findUnique({
-        where: { guildId_userId: { guildId: data.guildId, userId: request.user.id } },
-      });
-      if (!membership) {
+      const access = await getMemberEffectivePermissions(
+        opts.prisma,
+        data.guildId,
+        request.user.id,
+      );
+      if (!access) {
         return reply.code(403).send({ error: 'Forbidden', message: 'Not a member of specified guild' });
+      }
+      if (!request.user.isAdmin && !hasGuildPermission(access.resolved, 'CREATE_COMPETITIONS')) {
+        return reply.code(403).send({
+          error: 'Forbidden',
+          message: 'Your guild role does not allow creating challenges',
+        });
       }
     }
 
@@ -503,6 +515,16 @@ export const competitionRoutes: FastifyPluginAsync<CompetitionRoutesOptions> = a
       currentPeriod,
     });
 
+    let canManage = competition.creatorId === request.user.id || request.user.isAdmin;
+    if (!canManage && competition.guildId) {
+      const access = await getMemberEffectivePermissions(
+        opts.prisma,
+        competition.guildId,
+        request.user.id,
+      );
+      canManage = Boolean(access && hasGuildPermission(access.resolved, 'MANAGE_COMPETITIONS'));
+    }
+
     return {
       id: competition.id,
       templateId: competition.templateId,
@@ -526,6 +548,9 @@ export const competitionRoutes: FastifyPluginAsync<CompetitionRoutesOptions> = a
       winnerUserId: competition.winnerUserId,
       settledAt: competition.settledAt?.toISOString() ?? null,
       joined: isParticipant,
+      canDelete: canManage,
+      canCancel:
+        canManage && competition.status !== 'COMPLETED' && competition.status !== 'CANCELLED',
       payoutBreakdown: {
         rule: payoutRule,
         firstPlaceXp,
@@ -630,10 +655,12 @@ export const competitionRoutes: FastifyPluginAsync<CompetitionRoutesOptions> = a
 
     let allowed = competition.creatorId === request.user.id || request.user.isAdmin;
     if (!allowed && competition.guildId) {
-      const member = await opts.prisma.guildMember.findUnique({
-        where: { guildId_userId: { guildId: competition.guildId, userId: request.user.id } },
-      });
-      allowed = member?.role === 'OWNER' || member?.role === 'ADMIN';
+      const access = await getMemberEffectivePermissions(
+        opts.prisma,
+        competition.guildId,
+        request.user.id,
+      );
+      allowed = Boolean(access && hasGuildPermission(access.resolved, 'MANAGE_COMPETITIONS'));
     }
     if (!allowed) {
       return reply.code(403).send({ error: 'Forbidden' });
@@ -645,5 +672,47 @@ export const competitionRoutes: FastifyPluginAsync<CompetitionRoutesOptions> = a
     });
 
     return { status: 'CANCELLED' };
+  });
+
+  fastify.delete('/api/v1/competitions/:competitionId', async (request, reply) => {
+    const parsed = competitionParamSchema.safeParse(request.params);
+    if (!parsed.success) return reply.code(400).send({ error: 'Invalid competitionId' });
+
+    const competition = await opts.prisma.competition.findUnique({
+      where: { id: parsed.data.competitionId },
+    });
+    if (!competition) return reply.code(404).send({ error: 'Not Found' });
+
+    let allowed = competition.creatorId === request.user.id || request.user.isAdmin;
+    if (!allowed && competition.guildId) {
+      const access = await getMemberEffectivePermissions(
+        opts.prisma,
+        competition.guildId,
+        request.user.id,
+      );
+      allowed = Boolean(access && hasGuildPermission(access.resolved, 'MANAGE_COMPETITIONS'));
+    }
+    if (!allowed) {
+      return reply.code(403).send({
+        error: 'Forbidden',
+        message: 'Only the challenge creator or a guild manager can delete this challenge',
+      });
+    }
+
+    await opts.prisma.$transaction(async (tx) => {
+      if (competition.guildId) {
+        await tx.guildEvent.create({
+          data: {
+            guildId: competition.guildId,
+            actorUserId: request.user.id,
+            eventType: 'COMPETITION_DELETED',
+            summary: `${request.user.displayName} deleted challenge "${competition.name}".`,
+          },
+        });
+      }
+      await tx.competition.delete({ where: { id: competition.id } });
+    });
+
+    return { deleted: true, id: competition.id };
   });
 };

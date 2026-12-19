@@ -71,12 +71,11 @@ fun GuildsScreen(
     var friendSearch by remember { mutableStateOf("") }
     val snackbarHostState = remember { SnackbarHostState() }
 
-    LaunchedEffect(message) {
-        message?.let {
-            snackbarHostState.showSnackbar(it)
-            viewModel.clearMessage()
-        }
-    }
+    com.guildgain.app.ui.components.TransientSnackbarEffect(
+        message = message,
+        snackbarHostState = snackbarHostState,
+        onConsumed = viewModel::clearMessage,
+    )
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -169,16 +168,18 @@ fun GuildsScreen(
                                             fontWeight = FontWeight.SemiBold,
                                         )
                                         Text(
-                                            text = "${g.memberCount} members · ${g.activeCompetitionsCount} active · ${g.myRole}",
+                                            text = "${g.memberCount} members · ${g.activeCompetitionsCount} active · ${g.myTierName ?: g.myRole}",
                                             style = com.guildgain.app.core.theme.GuildGainNumericStyles.MetricSmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
                                     }
-                                    Text(
-                                        text = g.inviteCode,
-                                        style = com.guildgain.app.core.theme.GuildGainNumericStyles.MetricSmall,
-                                        color = MaterialTheme.colorScheme.primary,
-                                    )
+                                    if (g.inviteCode.isNotBlank()) {
+                                        Text(
+                                            text = g.inviteCode,
+                                            style = com.guildgain.app.core.theme.GuildGainNumericStyles.MetricSmall,
+                                            color = MaterialTheme.colorScheme.primary,
+                                        )
+                                    }
                                 }
                             }
                         }

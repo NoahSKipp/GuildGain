@@ -63,8 +63,8 @@ class GuildsViewModel @Inject constructor(
         name: String,
         description: String?,
         avatarUri: Uri?,
-        onCreated: ((String) -> Unit)? = null,
         isPublic: Boolean = true,
+        onCreated: ((String) -> Unit)? = null,
     ) {
         if (_isSubmitting.value) return
         viewModelScope.launch {

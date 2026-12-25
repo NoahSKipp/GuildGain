@@ -50,7 +50,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
+import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -69,6 +69,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.guildgain.app.ui.components.AppTopBar
 import com.guildgain.app.core.network.dto.GuildMemberDto
@@ -238,14 +239,12 @@ fun GuildDetailScreen(
                             Text(
                                 "Invite: ${g.inviteCode} · ${g.myTierName ?: g.myRole}",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
+                                color = MaterialTheme.colorScheme.primary, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         } else {
                             Text(
                                 "Role: ${g.myTierName ?: g.myRole}",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                     if (canRotate) {
@@ -256,12 +255,12 @@ fun GuildDetailScreen(
                 }
             }
 
-            TabRow(selectedTabIndex = tabIndex) {
-                Tab(selected = tabIndex == 0, onClick = { tabIndex = 0 }, text = { Text("Rank") })
-                Tab(selected = tabIndex == 1, onClick = { tabIndex = 1 }, text = { Text("Feed") })
-                Tab(selected = tabIndex == 2, onClick = { tabIndex = 2 }, text = { Text("Members") })
-                Tab(selected = tabIndex == 3, onClick = { tabIndex = 3 }, text = { Text("Roles") })
-                Tab(selected = tabIndex == 4, onClick = { tabIndex = 4 }, text = { Text("Board") })
+            ScrollableTabRow(selectedTabIndex = tabIndex, edgePadding = 0.dp) {
+                Tab(selected = tabIndex == 0, onClick = { tabIndex = 0 }, text = { Text("Rank", maxLines = 1, softWrap = false) })
+                Tab(selected = tabIndex == 1, onClick = { tabIndex = 1 }, text = { Text("Feed", maxLines = 1, softWrap = false) })
+                Tab(selected = tabIndex == 2, onClick = { tabIndex = 2 }, text = { Text("Members", maxLines = 1, softWrap = false) })
+                Tab(selected = tabIndex == 3, onClick = { tabIndex = 3 }, text = { Text("Roles", maxLines = 1, softWrap = false) })
+                Tab(selected = tabIndex == 4, onClick = { tabIndex = 4 }, text = { Text("Board", maxLines = 1, softWrap = false) })
             }
 
             when (tabIndex) {
@@ -311,8 +310,7 @@ fun GuildDetailScreen(
                                         Text(
                                             "Lvl ${entry.level} • ${entry.tierName ?: entry.role}",
                                             style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                     }
                                     if (scope == "streaks") {
                                         Text("${entry.score}d", style = MaterialTheme.typography.titleMedium, color = AmberXp)
@@ -386,8 +384,7 @@ fun GuildDetailScreen(
                                             Text(
                                                 "@${m.username} • ${m.tierName ?: m.role}",
                                                 style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            )
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                         }
                                     }
                                     if (m.role != "OWNER" && canManageRoles && g.tiers.isNotEmpty()) {
@@ -492,8 +489,7 @@ fun GuildDetailScreen(
                                                 Text(
                                                     "Priority ${tier.position} • ${tier.memberCount} members",
                                                     style = MaterialTheme.typography.labelSmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                )
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                             }
                                         }
                                         if (canManageRoles) {
@@ -626,8 +622,7 @@ fun GuildDetailScreen(
                                     Text(
                                         "Priority ${tier.position} • ${tier.permissions.size} permissions",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                 }
                             }
                         }

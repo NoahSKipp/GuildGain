@@ -25,6 +25,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.guildgain.app.ui.components.EmptyStateCard
 import com.guildgain.app.ui.components.GuildAvatar
@@ -102,8 +103,7 @@ fun GuildDiscoverTab(
                         Text(
                             "${g.memberCount} members · ${g.activeCompetitionsCount} active challenges",
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                     Button(onClick = { viewModel.joinPublicGuild(g.id, onOpenGuild) }) { Text("Join") }
                 }

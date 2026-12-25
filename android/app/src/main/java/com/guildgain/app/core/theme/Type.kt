@@ -4,6 +4,8 @@ import androidx.compose.material3.Typography
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.Hyphens
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.unit.sp
 
 /**
@@ -56,7 +58,7 @@ object GuildGainNumericStyles {
     )
 }
 
-val GuildGainTypography = Typography(
+private val BaseTypography = Typography(
     displaySmall = TextStyle(
         fontSize = 30.sp,
         lineHeight = 36.sp,
@@ -112,17 +114,39 @@ val GuildGainTypography = Typography(
         fontWeight = FontWeight.Medium,
     ),
     labelMedium = TextStyle(
-        fontFamily = FontFamily.Monospace,
         fontSize = 12.sp,
         lineHeight = 16.sp,
         fontWeight = FontWeight.Medium,
         fontFeatureSettings = "tnum",
     ),
     labelSmall = TextStyle(
-        fontFamily = FontFamily.Monospace,
         fontSize = 11.sp,
         lineHeight = 14.sp,
         fontWeight = FontWeight.Medium,
         fontFeatureSettings = "tnum",
     ),
+)
+
+private fun TextStyle.smartWrap() = copy(
+    hyphens = Hyphens.Auto,
+    lineBreak = LineBreak.Paragraph,
+)
+
+/**
+ * Long compound words (German "Wettbewerbseinstellungen") must hyphenate instead of overflowing or
+ * leaving one-word lines. Paragraph line breaking balances ragged edges on multi-line text.
+ */
+val GuildGainTypography = Typography(
+    displaySmall = BaseTypography.displaySmall.smartWrap(),
+    headlineMedium = BaseTypography.headlineMedium.smartWrap(),
+    headlineSmall = BaseTypography.headlineSmall.smartWrap(),
+    titleLarge = BaseTypography.titleLarge.smartWrap(),
+    titleMedium = BaseTypography.titleMedium.smartWrap(),
+    titleSmall = BaseTypography.titleSmall.smartWrap(),
+    bodyLarge = BaseTypography.bodyLarge.smartWrap(),
+    bodyMedium = BaseTypography.bodyMedium.smartWrap(),
+    bodySmall = BaseTypography.bodySmall.smartWrap(),
+    labelLarge = BaseTypography.labelLarge.smartWrap(),
+    labelMedium = BaseTypography.labelMedium.smartWrap(),
+    labelSmall = BaseTypography.labelSmall.smartWrap(),
 )

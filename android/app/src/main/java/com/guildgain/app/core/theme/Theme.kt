@@ -15,12 +15,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
 private val DarkColors = darkColorScheme(
-    primary = TealActive,
-    onPrimary = TealInkDark,
-    primaryContainer = TealContainerDark,
-    onPrimaryContainer = TealActive,
-    secondary = TealActiveAlt,
-    onSecondary = TealInkDark,
+    primary = AccentActive,
+    onPrimary = AccentInkDark,
+    primaryContainer = AccentContainerDark,
+    onPrimaryContainer = AccentActive,
+    secondary = AccentActiveAlt,
+    onSecondary = AccentInkDark,
     tertiary = AmberGold,
     onTertiary = Color(0xFF2B1B00),
     tertiaryContainer = AmberContainerDark,
@@ -45,11 +45,11 @@ private val DarkColors = darkColorScheme(
 )
 
 private val LightColors = lightColorScheme(
-    primary = TealPrimaryLight,
+    primary = AccentPrimaryLight,
     onPrimary = Color.White,
-    primaryContainer = TealContainerLight,
-    onPrimaryContainer = TealPrimaryLight,
-    secondary = TealActiveAlt,
+    primaryContainer = AccentContainerLight,
+    onPrimaryContainer = AccentPrimaryLight,
+    secondary = AccentActiveAlt,
     onSecondary = Color.White,
     tertiary = AmberGoldLight,
     onTertiary = Color.White,
@@ -74,12 +74,13 @@ private val LightColors = lightColorScheme(
     outlineVariant = LightHairline,
 )
 
+// Tight corners on data and cards, softer only on sheets and things you press.
 val GuildGainShapes = Shapes(
-    extraSmall = RoundedCornerShape(8.dp),
-    small = RoundedCornerShape(10.dp),
-    medium = RoundedCornerShape(14.dp),
-    large = RoundedCornerShape(20.dp),
-    extraLarge = RoundedCornerShape(24.dp),
+    extraSmall = RoundedCornerShape(4.dp),
+    small = RoundedCornerShape(8.dp),
+    medium = RoundedCornerShape(10.dp),
+    large = RoundedCornerShape(14.dp),
+    extraLarge = RoundedCornerShape(14.dp),
 )
 
 @Composable

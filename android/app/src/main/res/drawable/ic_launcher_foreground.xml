@@ -1,62 +1,23 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- Outer sculptural G progress arc -->
+    <!-- Guild shield in chalk -->
+    <path android:fillColor="#FFECEEE9" android:pathData="M54,26 L76,33 L76,53 C76,66 66,75 54,81 C42,75 32,66 32,53 L32,33 Z" />
+
+    <!-- Two rising chevrons: rank and gain -->
     <path
-        android:pathData="M65.39,34.49 A23.0,23.0 0 1,0 76.14,55.60 L56.80,55.60"
+        android:pathData="M43,50 L54,40 L65,50"
+        android:strokeColor="#FF1B2128"
         android:strokeLineCap="round"
         android:strokeLineJoin="round"
-        android:strokeWidth="8.4">
-        <aapt:attr name="android:strokeColor">
-            <gradient
-                android:endX="80"
-                android:endY="78"
-                android:startX="28"
-                android:startY="28"
-                android:type="linear">
-                <item
-                    android:color="#FF53FFD4"
-                    android:offset="0.0" />
-                <item
-                    android:color="#FF00D2A0"
-                    android:offset="0.52" />
-                <item
-                    android:color="#FF0EA5A4"
-                    android:offset="1.0" />
-            </gradient>
-        </aapt:attr>
-    </path>
-
-    <!-- Inner concentric vitality arc -->
+        android:strokeWidth="5" />
     <path
-        android:pathData="M49.31,42.02 A12.6,12.6 0 1,0 57.51,65.84"
-        android:strokeAlpha="0.96"
-        android:strokeColor="#FFF4FBF8"
+        android:pathData="M43,62 L54,52 L65,62"
+        android:strokeColor="#FF2B6F61"
         android:strokeLineCap="round"
-        android:strokeWidth="6.0" />
-
-    <!-- Warm amber-gold orbital peak dot -->
-    <path android:pathData="M73.87,43.92 m-4.60,0 a4.60,4.60 0 1,0 9.20,0 a4.60,4.60 0 1,0 -9.20,0">
-        <aapt:attr name="android:fillColor">
-            <gradient
-                android:centerX="72.37"
-                android:centerY="42.42"
-                android:gradientRadius="6.44"
-                android:type="radial">
-                <item
-                    android:color="#FFFFE066"
-                    android:offset="0.0" />
-                <item
-                    android:color="#FFFFB800"
-                    android:offset="0.55" />
-                <item
-                    android:color="#FFF59E0B"
-                    android:offset="1.0" />
-            </gradient>
-        </aapt:attr>
-    </path>
+        android:strokeLineJoin="round"
+        android:strokeWidth="5" />
 </vector>

@@ -5,36 +5,36 @@ import androidx.compose.ui.graphics.Color
 // Shared Cross-Platform Design Tokens — 1:1 parity with web/tailwind.config.ts & theme.css
 
 // Dark Mode (Primary) — GuildGain cool graphite athletic arena (distinct from Fitbit pine green)
-val DarkCanopy = Color(0xFF151B23)
-val DarkCanvas = Color(0xFF0C0F13)
-val DarkSurface = Color(0xFF141920)
-val DarkSurfaceSubtle = Color(0xFF1D232C)
-val DarkSurfaceHover = Color(0xFF252C36)
-val DarkHairline = Color(0x14FFFFFF)      // rgba(255, 255, 255, 0.08)
-val DarkBorderStrong = Color(0x29FFFFFF)  // rgba(255, 255, 255, 0.16)
-val DarkInkPrimary = Color(0xFFF3F6F8)
-val DarkInkSecondary = Color(0xFF9BA7B4)
-val DarkInkMuted = Color(0xFF7E8B98)
+val DarkCanopy = Color(0xFF1C2229)
+val DarkCanvas = Color(0xFF14181D)
+val DarkSurface = Color(0xFF1C2229)
+val DarkSurfaceSubtle = Color(0xFF262D35)
+val DarkSurfaceHover = Color(0xFF313943)
+val DarkHairline = Color(0x0FFFFFFF)      // rgba(255, 255, 255, 0.08)
+val DarkBorderStrong = Color(0x24FFFFFF)  // rgba(255, 255, 255, 0.16)
+val DarkInkPrimary = Color(0xFFECEEE9)
+val DarkInkSecondary = Color(0xFFAAB3B5)
+val DarkInkMuted = Color(0xFF8E999C)
 
 // Light Mode — Crisp chalk/slate athletic arena
-val LightCanopy = Color(0xFFECF1F4)
-val LightCanvas = Color(0xFFF6F8FA)
-val LightSurface = Color(0xFFFFFFFF)
-val LightSurfaceSubtle = Color(0xFFEDF1F5)
-val LightSurfaceHover = Color(0xFFE2E8EE)
-val LightHairline = Color(0xFFE1E6EC)
-val LightBorderStrong = Color(0xFFC5CED8)
-val LightInkPrimary = Color(0xFF0F1720)
-val LightInkSecondary = Color(0xFF4E5B68)
-val LightInkMuted = Color(0xFF637180)
+val LightCanopy = Color(0xFFE9E8E2)
+val LightCanvas = Color(0xFFF2F1EC)
+val LightSurface = Color(0xFFFBFBF8)
+val LightSurfaceSubtle = Color(0xFFE9E8E2)
+val LightSurfaceHover = Color(0xFFDFDED7)
+val LightHairline = Color(0xFFDDDCD4)
+val LightBorderStrong = Color(0xFFC3C2B9)
+val LightInkPrimary = Color(0xFF1B2023)
+val LightInkSecondary = Color(0xFF4C575B)
+val LightInkMuted = Color(0xFF5F6B6F)
 
 // Primary Athletic Accent — Electric Teal (active progress & GuildGain nav pill)
-val TealActive = Color(0xFF00D1B2)
-val TealActiveAlt = Color(0xFF14B8A6)
-val TealInkDark = Color(0xFF031F1B)
-val TealContainerDark = Color(0xFF0E2B2A)
-val TealPrimaryLight = Color(0xFF0F766E)
-val TealContainerLight = Color(0xFFDDF5F0)
+val AccentActive = Color(0xFF7FC9B5)
+val AccentActiveAlt = Color(0xFF63B09C)
+val AccentInkDark = Color(0xFF0E2420)
+val AccentContainerDark = Color(0xFF23342F)
+val AccentPrimaryLight = Color(0xFF2B6F61)
+val AccentContainerLight = Color(0xFFD9EAE4)
 
 // GuildGain Arena Icon Accents (used for tinted squircle badges & top accent stripes)
 val CobaltActionDark = Color(0xFF0B6299)
@@ -99,15 +99,15 @@ val LightOutline = LightBorderStrong
 val LightTextPrimary = LightInkPrimary
 val LightTextSecondary = LightInkSecondary
 
-val EmeraldPrimary = TealActive
-val EmeraldContainer = TealContainerDark
-val LightEmeraldPrimary = TealPrimaryLight
-val LightEmeraldContainer = TealContainerLight
-val TealSecondary = TealActiveAlt
+val EmeraldPrimary = AccentActive
+val EmeraldContainer = AccentContainerDark
+val LightEmeraldPrimary = AccentPrimaryLight
+val LightEmeraldContainer = AccentContainerLight
+val TealSecondary = AccentActiveAlt
 val AmberXp = AmberGold
 val AmberContainer = AmberContainerDark
 val LightAmberXp = AmberGoldLight
 val LightAmberContainer = AmberContainerLight
 val CoralBurn = StatusErrorDark
 val CoralContainer = StatusErrorContainerDark
-val PurpleStrength = TealActive
+val PurpleStrength = AccentActive

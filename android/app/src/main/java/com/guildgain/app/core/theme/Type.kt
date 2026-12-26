@@ -1,6 +1,7 @@
 package com.guildgain.app.core.theme
 
 import androidx.compose.material3.Typography
+import android.graphics.Typeface
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -13,43 +14,46 @@ import androidx.compose.ui.unit.sp
  * - UI & headings: clean sans family (mirrors Plus Jakarta Sans on Web)
  * - Metrics, ranks, XP, countdowns: FontFamily.Monospace + tabular numerals ("tnum")
  */
+/** Condensed grotesque for numbers and titles (system "sans-serif-condensed", no bundled font). */
+val CondensedFamily: FontFamily = FontFamily(Typeface.create("sans-serif-condensed", Typeface.NORMAL))
+
 object GuildGainNumericStyles {
     val HeroMetric = TextStyle(
-        fontFamily = FontFamily.Monospace,
-        fontSize = 30.sp,
-        lineHeight = 36.sp,
+        fontFamily = CondensedFamily,
+        fontSize = 34.sp,
+        lineHeight = 38.sp,
         fontWeight = FontWeight.SemiBold,
         letterSpacing = (-0.5).sp,
         fontFeatureSettings = "tnum",
     )
 
     val MetricLarge = TextStyle(
-        fontFamily = FontFamily.Monospace,
-        fontSize = 22.sp,
-        lineHeight = 28.sp,
+        fontFamily = CondensedFamily,
+        fontSize = 25.sp,
+        lineHeight = 30.sp,
         fontWeight = FontWeight.SemiBold,
         letterSpacing = (-0.25).sp,
         fontFeatureSettings = "tnum",
     )
 
     val MetricMedium = TextStyle(
-        fontFamily = FontFamily.Monospace,
-        fontSize = 15.sp,
-        lineHeight = 20.sp,
+        fontFamily = CondensedFamily,
+        fontSize = 17.sp,
+        lineHeight = 22.sp,
         fontWeight = FontWeight.Medium,
         fontFeatureSettings = "tnum",
     )
 
     val MetricSmall = TextStyle(
-        fontFamily = FontFamily.Monospace,
-        fontSize = 12.sp,
-        lineHeight = 16.sp,
+        fontFamily = CondensedFamily,
+        fontSize = 14.sp,
+        lineHeight = 18.sp,
         fontWeight = FontWeight.Medium,
         fontFeatureSettings = "tnum",
     )
 
     val Eyebrow = TextStyle(
-        fontFamily = FontFamily.Monospace,
+        fontFamily = CondensedFamily,
         fontSize = 11.sp,
         lineHeight = 14.sp,
         fontWeight = FontWeight.Medium,
@@ -60,6 +64,7 @@ object GuildGainNumericStyles {
 
 private val BaseTypography = Typography(
     displaySmall = TextStyle(
+        fontFamily = CondensedFamily,
         fontSize = 30.sp,
         lineHeight = 36.sp,
         fontWeight = FontWeight.SemiBold,
@@ -67,20 +72,23 @@ private val BaseTypography = Typography(
         fontFeatureSettings = "tnum",
     ),
     headlineMedium = TextStyle(
-        fontSize = 24.sp,
-        lineHeight = 30.sp,
+        fontFamily = CondensedFamily,
+        fontSize = 28.sp,
+        lineHeight = 33.sp,
         fontWeight = FontWeight.SemiBold,
         letterSpacing = (-0.3).sp,
     ),
     headlineSmall = TextStyle(
-        fontSize = 20.sp,
-        lineHeight = 26.sp,
+        fontFamily = CondensedFamily,
+        fontSize = 23.sp,
+        lineHeight = 28.sp,
         fontWeight = FontWeight.SemiBold,
         letterSpacing = (-0.2).sp,
     ),
     titleLarge = TextStyle(
-        fontSize = 18.sp,
-        lineHeight = 24.sp,
+        fontFamily = CondensedFamily,
+        fontSize = 21.sp,
+        lineHeight = 26.sp,
         fontWeight = FontWeight.SemiBold,
     ),
     titleMedium = TextStyle(

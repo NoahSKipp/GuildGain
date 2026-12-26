@@ -91,6 +91,7 @@ fun CompetitionSessionsCard(
                         Text(
                             text = formatMetricValue(total, metricType, unitLabel),
                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = if (date == today) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
                         )
                     }

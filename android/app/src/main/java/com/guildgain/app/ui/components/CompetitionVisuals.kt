@@ -856,7 +856,7 @@ fun CompetitionTrajectoryChart(
     val primaryColor = MaterialTheme.colorScheme.primary
     val oppColor = opponentAccentColor()
     val consistencyColor = categoryAccentColor("CONSISTENCY")
-    val todayColor = categoryAccentColor("TODAY")
+    val peakColor = categoryAccentColor("PEAK")
     val hairlineColor = MaterialTheme.colorScheme.outlineVariant
     val trackColor = MaterialTheme.colorScheme.surfaceContainerHigh
     val surfaceColor = MaterialTheme.colorScheme.surfaceContainer
@@ -868,7 +868,7 @@ fun CompetitionTrajectoryChart(
         }
         val p = participantById[uid]
         if (p?.rank == 1) return AmberGold
-        return listOf(primaryColor, oppColor, consistencyColor, todayColor)[idx % 4]
+        return listOf(primaryColor, oppColor, consistencyColor, peakColor)[idx % 4]
     }
 
     val yMax = remember(series, mode) {

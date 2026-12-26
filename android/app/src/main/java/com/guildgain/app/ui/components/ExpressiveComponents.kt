@@ -74,8 +74,6 @@ import com.guildgain.app.core.theme.CapsuleVioletDark
 import com.guildgain.app.core.theme.CapsuleVioletInkDark
 import com.guildgain.app.core.theme.CapsuleVioletInkLight
 import com.guildgain.app.core.theme.CapsuleVioletLight
-import com.guildgain.app.core.theme.CobaltChartDark
-import com.guildgain.app.core.theme.CobaltChartLight
 import com.guildgain.app.core.theme.GuildGainNumericStyles
 import kotlin.math.PI
 import kotlin.math.cos
@@ -421,7 +419,8 @@ fun PunchCardDotGrid(
     columnHeaders: List<String>? = null,
     title: String? = null,
     summaryLabel: String? = null,
-    accentColor: Color = if (isAppDarkTheme()) CobaltChartDark else CobaltChartLight,
+    accentColor: Color = MaterialTheme.colorScheme.primary,
+    todayColor: Color = MaterialTheme.colorScheme.secondary,
     dotSize: Dp = 10.dp,
     spacing: Dp = 6.dp,
 ) {
@@ -511,9 +510,9 @@ fun PunchCardDotGrid(
                                             drawCircle(color = accentColor, radius = r, center = center)
                                         }
                                         PunchDotState.TODAY_ACTIVE -> {
-                                            drawCircle(color = accentColor, radius = r * 0.65f, center = center)
+                                            drawCircle(color = todayColor, radius = r * 0.65f, center = center)
                                             drawCircle(
-                                                color = accentColor,
+                                                color = todayColor,
                                                 radius = r - 1.dp.toPx(),
                                                 center = center,
                                                 style = Stroke(width = 1.6.dp.toPx()),
@@ -522,7 +521,7 @@ fun PunchCardDotGrid(
                                         PunchDotState.TODAY_PENDING -> {
                                             drawCircle(color = emptyColor, radius = r * 0.55f, center = center)
                                             drawCircle(
-                                                color = accentColor,
+                                                color = todayColor,
                                                 radius = r - 1.dp.toPx(),
                                                 center = center,
                                                 style = Stroke(width = 1.5.dp.toPx()),
@@ -558,9 +557,9 @@ fun SportPosterCard(
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
+            .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onStart),
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(12.dp),
         color = MaterialTheme.colorScheme.surfaceContainer,
         border = androidx.compose.foundation.BorderStroke(
             1.dp,
@@ -668,8 +667,8 @@ fun SportPosterCard(
                             onClick = onStart,
                             shape = RoundedCornerShape(999.dp),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = palette.ink,
-                                contentColor = if (isAppDarkTheme()) Color(0xFF0C0F13) else Color.White,
+                                containerColor = MaterialTheme.colorScheme.primary,
+                                contentColor = MaterialTheme.colorScheme.onPrimary,
                             ),
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                             elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp),

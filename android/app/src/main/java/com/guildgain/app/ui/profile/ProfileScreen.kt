@@ -48,8 +48,6 @@ import androidx.compose.ui.unit.sp
 import com.guildgain.app.ui.components.AppTopBar
 import com.guildgain.app.core.prefs.WeekStartDay
 import com.guildgain.app.core.theme.AmberGold
-import com.guildgain.app.core.theme.CobaltChartDark
-import com.guildgain.app.core.theme.CobaltChartLight
 import com.guildgain.app.core.theme.GuildGainNumericStyles
 import com.guildgain.app.ui.components.GuildAvatar
 import com.guildgain.app.ui.components.ProgressRing
@@ -57,7 +55,6 @@ import com.guildgain.app.ui.components.PunchCardDotGrid
 import com.guildgain.app.ui.components.PunchDotState
 import com.guildgain.app.ui.components.TransientSnackbarEffect
 import com.guildgain.app.ui.components.XpPill
-import com.guildgain.app.ui.components.isAppDarkTheme
 import com.guildgain.app.ui.home.buildConsistencyCalendar
 import com.guildgain.app.ui.home.weekdayHeaders
 import java.time.Instant
@@ -80,7 +77,7 @@ fun ProfileScreen(
     var showNotifications by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
 
-    val chartAccent = if (isAppDarkTheme()) CobaltChartDark else CobaltChartLight
+    val chartAccent = MaterialTheme.colorScheme.primary
     val weekStartsOn = appSettings.weekStartsOn
 
     val activeDatesSet = remember(cachedActivities) {
@@ -194,7 +191,7 @@ fun ProfileScreen(
             // Hevy-inspired borderless athlete hero
             item {
                 Surface(
-                    shape = RoundedCornerShape(24.dp),
+                    shape = RoundedCornerShape(12.dp),
                     color = MaterialTheme.colorScheme.surfaceContainer,
                     tonalElevation = 0.dp,
                     modifier = Modifier.fillMaxWidth(),

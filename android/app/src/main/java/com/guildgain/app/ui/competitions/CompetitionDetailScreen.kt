@@ -266,7 +266,7 @@ fun CompetitionDetailScreen(
                                             color = if (cp.myValue >= cp.effectiveTarget) {
                                                 MaterialTheme.colorScheme.primary
                                             } else {
-                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                                MaterialTheme.colorScheme.secondary
                                             },
                                         )
                                     }

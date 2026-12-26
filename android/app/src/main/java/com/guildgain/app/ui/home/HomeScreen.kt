@@ -70,10 +70,6 @@ import com.guildgain.app.core.network.dto.GuildLeaderboardEntryDto
 import com.guildgain.app.core.prefs.UnitSystem
 import com.guildgain.app.core.prefs.WeekStartDay
 import com.guildgain.app.core.theme.AmberGold
-import com.guildgain.app.core.theme.CapsuleCoralInkDark
-import com.guildgain.app.core.theme.CapsuleCoralInkLight
-import com.guildgain.app.core.theme.CobaltChartDark
-import com.guildgain.app.core.theme.CobaltChartLight
 import com.guildgain.app.core.theme.DarkCanopy
 import com.guildgain.app.core.theme.GuildGainNumericStyles
 import com.guildgain.app.core.theme.LightCanopy
@@ -139,8 +135,8 @@ fun HomeScreen(
 
     val isDark = isAppDarkTheme()
     val arenaWashTop = if (isDark) DarkCanopy else LightCanopy
-    val cobaltChart = if (isDark) CobaltChartDark else CobaltChartLight
-    val dailyQuestAccent = if (isDark) CapsuleCoralInkDark else CapsuleCoralInkLight
+    val chartAccent = MaterialTheme.colorScheme.primary
+    val dailyQuestAccent = MaterialTheme.colorScheme.secondary
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = PermissionController.createRequestPermissionResultContract(),
@@ -376,7 +372,7 @@ fun HomeScreen(
                                     onOpen = { onOpenCompetition(featured.id) },
                                     onLogMetric = { openSmartLog(featured, matchingDetail) },
                                     dailyQuestAccent = dailyQuestAccent,
-                                    chartAccent = cobaltChart,
+                                    chartAccent = chartAccent,
                                 )
                             } else {
                                 EmptyStateCard(
@@ -508,7 +504,7 @@ fun HomeScreen(
                                 selectedMetric = selectedMetric,
                                 unitSystem = appSettings.unitSystem,
                                 onSelectMetric = { selectedMetric = it },
-                                barAccentColor = cobaltChart,
+                                barAccentColor = chartAccent,
                             )
                         }
                     }
@@ -779,7 +775,7 @@ private fun ClubhouseChallengeStage(
     }
 
     Surface(
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(12.dp),
         color = MaterialTheme.colorScheme.surfaceContainer,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
         tonalElevation = 0.dp,
@@ -940,7 +936,7 @@ private fun ClubhouseChallengeStage(
                     // Tactile punch-card dot grid for daily/progressive challenges
                     if (isDailyRule && punchCells.isNotEmpty()) {
                         Surface(
-                            shape = RoundedCornerShape(18.dp),
+                            shape = RoundedCornerShape(10.dp),
                             color = MaterialTheme.colorScheme.surfaceContainerHigh,
                             modifier = Modifier.fillMaxWidth(),
                         ) {
@@ -949,7 +945,7 @@ private fun ClubhouseChallengeStage(
                                 columns = 7,
                                 title = detail?.currentPeriod?.label ?: "Daily rhythm",
                                 summaryLabel = standing.secondaryMetricValue,
-                                accentColor = if (isDailyRule) dailyQuestAccent else chartAccent,
+                                accentColor = chartAccent,
                                 dotSize = 11.dp,
                                 spacing = 7.dp,
                                 modifier = Modifier.padding(14.dp),
@@ -1095,7 +1091,7 @@ private fun WeeklyCadenceCard(
                         Text(
                             text = metric.labelFor(unitSystem),
                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                            color = if (active) Color(0xFF0C0F13) else MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                         )
                     }
@@ -1116,7 +1112,7 @@ private fun WeeklyCadenceCard(
                         val fraction = if (!day.isFuture && value > 0.0) (value / maxVal).toFloat().coerceIn(0.14f, 1f) else 0.08f
                         val barColor = when {
                             day.isFuture -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.04f)
-                            day.isToday && value > 0.0 -> barAccentColor
+                            day.isToday && value > 0.0 -> MaterialTheme.colorScheme.secondary
                             value > 0.0 -> barAccentColor.copy(alpha = 0.52f)
                             else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.09f)
                         }

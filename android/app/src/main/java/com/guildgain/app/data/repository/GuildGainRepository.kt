@@ -290,6 +290,12 @@ class GuildGainRepository @Inject constructor(
         )
     }
 
+    suspend fun getCompetitionSessions(competitionId: String): Result<List<com.guildgain.app.core.network.dto.ActivityLogDto>> =
+        runCatching { api.getMyActivities(limit = 200, competitionId = competitionId).activities }
+
+    suspend fun deleteActivity(activityId: String): Result<Unit> =
+        runCatching { api.deleteActivity(activityId) }
+
     suspend fun getProgressPhotos(competitionId: String): Result<List<ProgressPhotoDto>> =
         runCatching { api.getProgressPhotos(competitionId).photos }
 

@@ -305,5 +305,11 @@ interface GuildGainApi {
     suspend fun markNotificationsRead()
 
     @GET("api/v1/activities/me")
-    suspend fun getMyActivities(@Query("limit") limit: Int = 50): ActivitiesListResponseDto
+    suspend fun getMyActivities(
+        @Query("limit") limit: Int = 50,
+        @Query("competitionId") competitionId: String? = null,
+    ): ActivitiesListResponseDto
+
+    @DELETE("api/v1/activities/{activityId}")
+    suspend fun deleteActivity(@Path("activityId") activityId: String)
 }

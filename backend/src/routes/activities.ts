@@ -44,6 +44,7 @@ const manualActivitySchema = z.object({
 
 const meActivitiesQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(200).default(50),
+  competitionId: z.string().uuid().optional(),
 });
 
 function isAggregateId(id: string): boolean {
@@ -279,8 +280,25 @@ export const activityRoutes: FastifyPluginAsync<ActivityRoutesOptions> = async (
     const parsed = meActivitiesQuerySchema.safeParse(request.query);
     if (!parsed.success) return reply.code(400).send({ error: 'Invalid query' });
 
+    let where: Prisma.ActivityLogWhereInput = { userId: request.user.id };
+    if (parsed.data.competitionId) {
+      // Every session that counts toward this challenge: same metric, inside its window,
+      // logged for it or unscoped (e.g. synced).
+      const comp = await opts.prisma.competition.findUnique({
+        where: { id: parsed.data.competitionId },
+        select: { id: true, metricType: true, startTime: true, endTime: true },
+      });
+      if (!comp) return reply.code(404).send({ error: 'Not Found' });
+      where = {
+        userId: request.user.id,
+        metricType: comp.metricType,
+        recordedAt: { gte: comp.startTime, lte: comp.endTime },
+        OR: [{ competitionId: null }, { competitionId: comp.id }],
+      };
+    }
+
     const logs = await opts.prisma.activityLog.findMany({
-      where: { userId: request.user.id },
+      where,
       orderBy: { recordedAt: 'desc' },
       take: parsed.data.limit,
     });
@@ -297,5 +315,43 @@ export const activityRoutes: FastifyPluginAsync<ActivityRoutesOptions> = async (
         recordedAt: l.recordedAt.toISOString(),
       })),
     };
+  });
+
+  fastify.delete('/api/v1/activities/:activityId', async (request, reply) => {
+    const parsed = z.object({ activityId: z.string().uuid() }).safeParse(request.params);
+    if (!parsed.success) return reply.code(400).send({ error: 'Invalid id' });
+
+    const log = await opts.prisma.activityLog.findFirst({
+      where: { id: parsed.data.activityId, userId: request.user.id },
+      select: { id: true, source: true, metricType: true, recordedAt: true },
+    });
+    if (!log) return reply.code(404).send({ error: 'Not Found' });
+    if (log.source !== 'MANUAL') {
+      return reply.code(403).send({
+        error: 'Forbidden',
+        message: 'Only sessions you logged yourself can be removed.',
+      });
+    }
+
+    const settled = await opts.prisma.competition.findFirst({
+      where: {
+        status: 'COMPLETED',
+        metricType: log.metricType,
+        startTime: { lte: log.recordedAt },
+        endTime: { gte: log.recordedAt },
+        participants: { some: { userId: request.user.id } },
+      },
+      select: { id: true },
+    });
+    if (settled) {
+      return reply.code(409).send({
+        error: 'Conflict',
+        message: 'This session belongs to a finished challenge and can no longer be removed.',
+      });
+    }
+
+    await opts.prisma.activityLog.delete({ where: { id: log.id } });
+    await recalculateParticipantProgress(opts.prisma, opts.redis, request.user.id, [log.metricType]);
+    return reply.code(204).send();
   });
 };

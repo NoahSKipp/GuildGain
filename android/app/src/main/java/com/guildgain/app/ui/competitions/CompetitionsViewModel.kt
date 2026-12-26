@@ -74,7 +74,30 @@ class CompetitionsViewModel @Inject constructor(
         _selectedTemplateForCreate.value = template
     }
 
+    private val _sessions = MutableStateFlow<List<com.guildgain.app.core.network.dto.ActivityLogDto>>(emptyList())
+    val sessions: StateFlow<List<com.guildgain.app.core.network.dto.ActivityLogDto>> = _sessions.asStateFlow()
+
+    fun loadSessions(competitionId: String) {
+        viewModelScope.launch {
+            repository.getCompetitionSessions(competitionId).onSuccess { _sessions.value = it }
+        }
+    }
+
+    fun deleteSession(competitionId: String, activityId: String) {
+        viewModelScope.launch {
+            repository.deleteActivity(activityId)
+                .onSuccess {
+                    _message.value = "Session removed"
+                    loadSessions(competitionId)
+                    loadDetail(competitionId)
+                    refreshAll()
+                }
+                .onFailure { _message.value = it.toUserErrorMessage("Unable to remove session") }
+        }
+    }
+
     fun loadDetail(competitionId: String) {
+        loadSessions(competitionId)
         viewModelScope.launch {
             _isLoading.value = true
             repository.getCompetitionDetail(competitionId)

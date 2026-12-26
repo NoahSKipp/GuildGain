@@ -75,6 +75,7 @@ fun CompetitionDetailScreen(
     onDeleted: () -> Unit = onBack,
 ) {
     val detail by viewModel.detail.collectAsState()
+    val sessions by viewModel.sessions.collectAsState()
     val message by viewModel.message.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     var showLogSheet by remember { mutableStateOf(false) }
@@ -362,6 +363,17 @@ fun CompetitionDetailScreen(
                             }
                         }
                     }
+                }
+            }
+
+            if (sessions.isNotEmpty()) {
+                item {
+                    CompetitionSessionsCard(
+                        sessions = sessions,
+                        metricType = comp.metricType,
+                        unitLabel = comp.unitLabel,
+                        onDelete = { viewModel.deleteSession(competitionId, it.id) },
+                    )
                 }
             }
 

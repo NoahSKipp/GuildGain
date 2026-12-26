@@ -5,6 +5,6 @@
     android:viewportHeight="108">
 
     <!-- Iron slate field with a slightly lighter base, like a bench top -->
-    <path android:fillColor="#FF1B2128" android:pathData="M0,0 L108,0 L108,108 L0,108 Z" />
-    <path android:fillColor="#FF232A32" android:pathData="M0,78 L108,78 L108,108 L0,108 Z" />
+    <path android:fillColor="#FF1B2023" android:pathData="M0,0 L108,0 L108,108 L0,108 Z" />
+    <path android:fillColor="#FF242A2E" android:pathData="M0,78 L108,78 L108,108 L0,108 Z" />
 </vector>

@@ -90,7 +90,7 @@ fun LoginScreen(
             ) {
                 if (error != null) {
                     Surface(
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(10.dp),
                         color = MaterialTheme.colorScheme.errorContainer,
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.35f)),
                         modifier = Modifier.fillMaxWidth(),
@@ -109,7 +109,7 @@ fun LoginScreen(
                         Button(
                             onClick = { viewModel.connectToServer(serverUrlInput) },
                             enabled = !isLoading && serverUrlInput.isNotBlank(),
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(10.dp),
                             elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -131,7 +131,7 @@ fun LoginScreen(
                         Button(
                             onClick = { viewModel.connectToServer(serverConfig.apiBaseUrl) },
                             enabled = !isLoading,
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(10.dp),
                             elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -151,7 +151,7 @@ fun LoginScreen(
                                 }
                             },
                             enabled = !isLoading,
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(10.dp),
                             elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -179,7 +179,7 @@ fun LoginScreen(
                                 }
                             },
                             enabled = !isLoading && username.isNotBlank() && password.isNotBlank(),
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(10.dp),
                             elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -273,7 +273,7 @@ fun LoginScreen(
             } else {
                 // Connected server summary bar
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(10.dp),
                     color = MaterialTheme.colorScheme.surfaceContainer,
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                     modifier = Modifier.fillMaxWidth(),
@@ -398,7 +398,7 @@ fun LoginScreen(
                                         }
                                     },
                                     enabled = !isLoading && username.isNotBlank() && password.isNotBlank(),
-                                    shape = RoundedCornerShape(12.dp),
+                                    shape = RoundedCornerShape(10.dp),
                                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                                     modifier = Modifier
                                         .fillMaxWidth()

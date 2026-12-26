@@ -79,7 +79,7 @@ fun GuildDiscoverTab(
         }
         items(guilds, key = { it.id }) { g ->
             Card(
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(12.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
             ) {
                 Row(

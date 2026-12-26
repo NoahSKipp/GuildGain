@@ -273,7 +273,7 @@ fun ProfileScreen(
             // 8-Week Consistency Dot-Matrix Card aligned to user's weekStartsOn
             item {
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(10.dp),
                     color = MaterialTheme.colorScheme.surfaceContainer,
                     tonalElevation = 0.dp,
                     modifier = Modifier.fillMaxWidth(),
@@ -320,7 +320,7 @@ fun ProfileScreen(
                         ) {
                             row.forEach { b ->
                                 Surface(
-                                    shape = RoundedCornerShape(14.dp),
+                                    shape = RoundedCornerShape(10.dp),
                                     color = if (b.unlocked) {
                                         MaterialTheme.colorScheme.tertiaryContainer
                                     } else {
@@ -376,7 +376,7 @@ fun ProfileScreen(
             } else {
                 items(history, key = { it.id }) { entry ->
                     Surface(
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(10.dp),
                         color = MaterialTheme.colorScheme.surfaceContainer,
                         tonalElevation = 0.dp,
                     ) {
@@ -410,7 +410,7 @@ private fun AthleteStatCol(
     valueColor: Color = MaterialTheme.colorScheme.onSurface,
 ) {
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(12.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         modifier = modifier.padding(horizontal = 3.dp),
     ) {

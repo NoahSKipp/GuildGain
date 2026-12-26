@@ -193,7 +193,7 @@ fun GuildDetailScreen(
                 .padding(innerPadding),
         ) {
             Card(
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(10.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -288,7 +288,7 @@ fun GuildDetailScreen(
                     ) {
                         items(leaderboard, key = { it.userId }) { entry ->
                             Card(
-                                shape = RoundedCornerShape(16.dp),
+                                shape = RoundedCornerShape(12.dp),
                                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
                             ) {
                                 Row(
@@ -330,7 +330,7 @@ fun GuildDetailScreen(
                     ) {
                         items(feed, key = { it.id }) { event ->
                             Card(
-                                shape = RoundedCornerShape(16.dp),
+                                shape = RoundedCornerShape(12.dp),
                                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
                             ) {
                                 Column(
@@ -358,7 +358,7 @@ fun GuildDetailScreen(
                     ) {
                         items(g.members, key = { it.userId }) { m ->
                             Card(
-                                shape = RoundedCornerShape(16.dp),
+                                shape = RoundedCornerShape(12.dp),
                                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
                             ) {
                                 Row(
@@ -440,7 +440,7 @@ fun GuildDetailScreen(
 
                         items(g.tiers, key = { it.id }) { tier ->
                             Card(
-                                shape = RoundedCornerShape(16.dp),
+                                shape = RoundedCornerShape(12.dp),
                                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
                                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                             ) {

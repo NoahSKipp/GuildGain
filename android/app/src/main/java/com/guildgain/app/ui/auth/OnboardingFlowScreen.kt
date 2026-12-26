@@ -118,7 +118,7 @@ fun OnboardingFlowScreen(
                                 stage = 1
                             }
                         },
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(10.dp),
                         elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -148,7 +148,7 @@ fun OnboardingFlowScreen(
                             guildsViewModel.clearMessage()
                             onComplete()
                         },
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(10.dp),
                         elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -191,7 +191,7 @@ fun OnboardingFlowScreen(
                             }
                         },
                         enabled = !isSubmitting,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(10.dp),
                         elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -263,7 +263,7 @@ fun OnboardingFlowScreen(
                 }
 
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(10.dp),
                     color = MaterialTheme.colorScheme.surfaceContainer,
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                     modifier = Modifier.fillMaxWidth(),
@@ -318,7 +318,7 @@ fun OnboardingFlowScreen(
 
                 if (hasExistingGuilds) {
                     Surface(
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(10.dp),
                         color = MaterialTheme.colorScheme.surfaceContainer,
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                         modifier = Modifier.fillMaxWidth(),

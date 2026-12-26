@@ -267,7 +267,7 @@ fun CompetitionStakesPanel(
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier
                                     .size(96.dp)
-                                    .clip(RoundedCornerShape(12.dp)),
+                                    .clip(RoundedCornerShape(10.dp)),
                             )
                             Text(
                                 photo.user?.displayName ?: "",

@@ -48,7 +48,7 @@ fun AppUpdateDialog(
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Surface(
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(10.dp),
                             color = MaterialTheme.colorScheme.surfaceContainerHigh,
                         ) {
                             Column(

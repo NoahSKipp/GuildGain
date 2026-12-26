@@ -298,7 +298,7 @@ fun CreateCompetitionScreen(
                         },
                         enabled = !isSubmitting,
                         elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp),
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(10.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(52.dp),

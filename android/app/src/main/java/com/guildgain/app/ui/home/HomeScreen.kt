@@ -1161,7 +1161,7 @@ private fun TonalStatTile(
     highlightColor: Color? = null,
 ) {
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(12.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         modifier = modifier,
     ) {

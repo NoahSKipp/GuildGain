@@ -153,7 +153,7 @@ fun GuildsScreen(
                     } else {
                         items(guilds, key = { it.id }) { g ->
                             Card(
-                                shape = RoundedCornerShape(16.dp),
+                                shape = RoundedCornerShape(12.dp),
                                 colors = CardDefaults.cardColors(
                                     containerColor = MaterialTheme.colorScheme.surfaceContainer,
                                 ),
@@ -219,7 +219,7 @@ fun GuildsScreen(
                         item { Text("Search Results", style = MaterialTheme.typography.titleSmall) }
                         items(searchResults, key = { it.id }) { u ->
                             Card(
-                                shape = RoundedCornerShape(16.dp),
+                                shape = RoundedCornerShape(12.dp),
                                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
                             ) {
                                 Row(
@@ -258,7 +258,7 @@ fun GuildsScreen(
                         item { Text("Incoming requests", style = MaterialTheme.typography.titleSmall) }
                         items(friends.incoming, key = { it.id }) { f ->
                             Card(
-                                shape = RoundedCornerShape(16.dp),
+                                shape = RoundedCornerShape(12.dp),
                                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
                             ) {
                                 Row(
@@ -284,7 +284,7 @@ fun GuildsScreen(
                         item { Text("Sent requests", style = MaterialTheme.typography.titleSmall) }
                         items(friends.outgoing, key = { "out-${it.id}" }) { f ->
                             Card(
-                                shape = RoundedCornerShape(16.dp),
+                                shape = RoundedCornerShape(12.dp),
                                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
                             ) {
                                 Row(
@@ -319,7 +319,7 @@ fun GuildsScreen(
                     } else {
                         items(friends.accepted, key = { it.id }) { f ->
                             Card(
-                                shape = RoundedCornerShape(16.dp),
+                                shape = RoundedCornerShape(12.dp),
                                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
                             ) {
                                 Row(

@@ -5,16 +5,16 @@ import androidx.compose.ui.graphics.Color
 // Shared Cross-Platform Design Tokens — 1:1 parity with web/tailwind.config.ts & theme.css
 
 // Dark Mode (Primary) — GuildGain cool graphite athletic arena (distinct from Fitbit pine green)
-val DarkCanopy = Color(0xFF1C2229)
-val DarkCanvas = Color(0xFF14181D)
-val DarkSurface = Color(0xFF1C2229)
-val DarkSurfaceSubtle = Color(0xFF262D35)
-val DarkSurfaceHover = Color(0xFF313943)
-val DarkHairline = Color(0x0FFFFFFF)      // rgba(255, 255, 255, 0.08)
+val DarkCanopy = Color(0xFF242A2E)
+val DarkCanvas = Color(0xFF1B2023)
+val DarkSurface = Color(0xFF242A2E)
+val DarkSurfaceSubtle = Color(0xFF30383D)
+val DarkSurfaceHover = Color(0xFF3B444A)
+val DarkHairline = Color(0x0DFFFFFF)      // rgba(255, 255, 255, 0.08)
 val DarkBorderStrong = Color(0x24FFFFFF)  // rgba(255, 255, 255, 0.16)
-val DarkInkPrimary = Color(0xFFECEEE9)
-val DarkInkSecondary = Color(0xFFAAB3B5)
-val DarkInkMuted = Color(0xFF8E999C)
+val DarkInkPrimary = Color(0xFFEDEFEA)
+val DarkInkSecondary = Color(0xFFD0D6D4)
+val DarkInkMuted = Color(0xFFA9B2B4)
 
 // Light Mode — Crisp chalk/slate athletic arena
 val LightCanopy = Color(0xFFE9E8E2)
@@ -29,12 +29,12 @@ val LightInkSecondary = Color(0xFF4C575B)
 val LightInkMuted = Color(0xFF5F6B6F)
 
 // Primary Athletic Accent — Electric Teal (active progress & GuildGain nav pill)
-val AccentActive = Color(0xFF7FC9B5)
-val AccentActiveAlt = Color(0xFF63B09C)
-val AccentInkDark = Color(0xFF0E2420)
-val AccentContainerDark = Color(0xFF23342F)
-val AccentPrimaryLight = Color(0xFF2B6F61)
-val AccentContainerLight = Color(0xFFD9EAE4)
+val AccentActive = Color(0xFFEDEFEA)
+val AccentActiveAlt = Color(0xFFFF6A3D)
+val AccentInkDark = Color(0xFF1B2023)
+val AccentContainerDark = Color(0xFF30383D)
+val AccentPrimaryLight = Color(0xFF1B2023)
+val AccentContainerLight = Color(0xFFDFDED7)
 
 // GuildGain Arena Icon Accents (used for tinted squircle badges & top accent stripes)
 val CobaltActionDark = Color(0xFF0B6299)
@@ -111,3 +111,8 @@ val LightAmberContainer = AmberContainerLight
 val CoralBurn = StatusErrorDark
 val CoralContainer = StatusErrorContainerDark
 val PurpleStrength = AccentActive
+
+// Live-state accent (running challenge, today). Used sparingly; everything else is chalk on slate.
+val EmberLive = Color(0xFFFF6A3D)
+val EmberLiveLight = Color(0xFFD9481F)
+val DarkWell = Color(0xFF15191C)

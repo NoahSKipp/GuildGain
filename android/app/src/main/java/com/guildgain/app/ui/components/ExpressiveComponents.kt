@@ -253,9 +253,9 @@ fun TonalMetricCapsule(
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(10.dp))
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(10.dp),
         color = palette.container,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
@@ -271,7 +271,7 @@ fun TonalMetricCapsule(
                 modifier = Modifier
                     .width(42.dp)
                     .height(48.dp)
-                    .clip(RoundedCornerShape(16.dp))
+                    .clip(RoundedCornerShape(12.dp))
                     .background(recessedBg),
                 contentAlignment = Alignment.Center,
             ) {
@@ -620,7 +620,7 @@ fun SportPosterCard(
                     Box(
                         modifier = Modifier
                             .size(52.dp)
-                            .clip(RoundedCornerShape(16.dp))
+                            .clip(RoundedCornerShape(12.dp))
                             .background(palette.ink.copy(alpha = 0.14f)),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -711,9 +711,9 @@ fun DailyVitalTile(
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(10.dp))
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(10.dp),
         color = if (selected) {
             MaterialTheme.colorScheme.surfaceContainerHigh
         } else {
@@ -737,7 +737,7 @@ fun DailyVitalTile(
                 Box(
                     modifier = Modifier
                         .size(44.dp)
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(RoundedCornerShape(10.dp))
                         .background(palette.ink.copy(alpha = 0.14f)),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -888,7 +888,7 @@ fun SharedQuickMetricLogSheet(
                     onValueChange = { exercise = it },
                     label = { Text("Exercise") },
                     singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(10.dp),
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -898,7 +898,7 @@ fun SharedQuickMetricLogSheet(
                 label = { Text(displayUnit.replaceFirstChar { c -> c.uppercase() }) },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 singleLine = true,
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(10.dp),
                 textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
                 modifier = Modifier.fillMaxWidth(),
             )

@@ -49,6 +49,11 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.guildgain.app.ui.components.AppTopBar
+import com.guildgain.app.ui.feed.FinishButton
+import com.guildgain.app.ui.feed.FinishDayDialog
+import com.guildgain.app.ui.feed.FinishDayViewModel
+import com.guildgain.app.ui.feed.finishState
+import androidx.hilt.navigation.compose.hiltViewModel
 import com.guildgain.app.core.theme.AmberGold
 import com.guildgain.app.core.theme.GuildGainNumericStyles
 import com.guildgain.app.ui.components.AvatarProgressRing
@@ -73,8 +78,12 @@ fun CompetitionDetailScreen(
     viewModel: CompetitionsViewModel,
     onBack: () -> Unit,
     onDeleted: () -> Unit = onBack,
+    finishViewModel: FinishDayViewModel = hiltViewModel(),
 ) {
     val detail by viewModel.detail.collectAsState()
+    val dayStatus by finishViewModel.status.collectAsState()
+    val finishUi by finishViewModel.ui.collectAsState()
+    val finishMessage by finishViewModel.message.collectAsState()
     val sessions by viewModel.sessions.collectAsState()
     val message by viewModel.message.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -92,6 +101,24 @@ fun CompetitionDetailScreen(
         snackbarHostState = snackbarHostState,
         onConsumed = viewModel::clearMessage,
     )
+    com.guildgain.app.ui.components.TransientSnackbarEffect(
+        message = finishMessage,
+        snackbarHostState = snackbarHostState,
+        onConsumed = finishViewModel::clearMessage,
+    )
+
+    // Reload whenever a session is added or removed.
+    LaunchedEffect(competitionId, sessions) {
+        finishViewModel.load(competitionId)
+    }
+    finishUi?.takeIf { it.competitionId == competitionId }?.let { ui ->
+        FinishDayDialog(
+            challengeName = detail?.name.orEmpty(),
+            unitLabel = detail?.unitLabel,
+            ui = ui,
+            onPost = finishViewModel::post,
+        )
+    }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -111,6 +138,12 @@ fun CompetitionDetailScreen(
                                     tint = MaterialTheme.colorScheme.error,
                                 )
                             }
+                        }
+                        if (comp != null && comp.id == competitionId && comp.joined) {
+                            FinishButton(
+                                state = finishState(hasGuild = comp.guildId != null, status = dayStatus),
+                                onClick = { finishViewModel.open(competitionId) },
+                            )
                         }
                     },
             )

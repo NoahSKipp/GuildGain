@@ -197,8 +197,7 @@ class GuildGainRepository @Inject constructor(
 
     suspend fun refreshActivities(): Result<Unit> = runCatching {
         val list = api.getMyActivities(limit = 150).activities
-        dao.clearActivities()
-        dao.upsertActivities(
+        dao.replaceActivities(
             list.map {
                 CachedActivityEntity(
                     id = it.id,
@@ -256,34 +255,30 @@ class GuildGainRepository @Inject constructor(
     // Competitions & Templates
     suspend fun refreshCompetitions(status: String? = null): Result<List<CompetitionSummaryDto>> = runCatching {
         val list = api.getCompetitions(status = status).competitions
-        if (status == null) {
-            dao.clearCompetitions()
+        val cached = list.map {
+            CachedCompetitionEntity(
+                id = it.id,
+                guildId = it.guildId,
+                guildName = it.guildName,
+                name = it.name,
+                sportCategory = it.sportCategory,
+                metricType = it.metricType,
+                winCondition = it.winCondition,
+                targetValue = it.targetValue,
+                unitLabel = it.unitLabel,
+                startTime = it.startTime,
+                endTime = it.endTime,
+                status = it.status,
+                calculatedXpPool = it.calculatedXpPool,
+                participantCount = it.participantCount,
+                joined = it.joined,
+                myCurrentValue = it.myCurrentValue,
+                myRank = it.myRank,
+                myXpAwarded = it.myXpAwarded,
+                leaderValue = it.leaderValue,
+            )
         }
-        dao.upsertCompetitions(
-            list.map {
-                CachedCompetitionEntity(
-                    id = it.id,
-                    guildId = it.guildId,
-                    guildName = it.guildName,
-                    name = it.name,
-                    sportCategory = it.sportCategory,
-                    metricType = it.metricType,
-                    winCondition = it.winCondition,
-                    targetValue = it.targetValue,
-                    unitLabel = it.unitLabel,
-                    startTime = it.startTime,
-                    endTime = it.endTime,
-                    status = it.status,
-                    calculatedXpPool = it.calculatedXpPool,
-                    participantCount = it.participantCount,
-                    joined = it.joined,
-                    myCurrentValue = it.myCurrentValue,
-                    myRank = it.myRank,
-                    myXpAwarded = it.myXpAwarded,
-                    leaderValue = it.leaderValue,
-                )
-            },
-        )
+        if (status == null) dao.replaceCompetitions(cached) else dao.upsertCompetitions(cached)
         list
     }
 
@@ -414,8 +409,7 @@ class GuildGainRepository @Inject constructor(
     // Guilds & Friends
     suspend fun refreshGuilds(): Result<List<GuildSummaryDto>> = runCatching {
         val list = api.getGuilds().guilds
-        dao.clearGuilds()
-        dao.upsertGuilds(
+        dao.replaceGuilds(
             list.map {
                 CachedGuildEntity(
                     id = it.id,

@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -26,6 +27,13 @@ interface GuildGainDao {
     @Query("DELETE FROM cached_guilds")
     suspend fun clearGuilds()
 
+    /** In one transaction, so screens never see the table empty in between. */
+    @Transaction
+    suspend fun replaceGuilds(guilds: List<CachedGuildEntity>) {
+        clearGuilds()
+        upsertGuilds(guilds)
+    }
+
     @Query("SELECT * FROM cached_competitions ORDER BY startTime DESC")
     fun observeCompetitions(): Flow<List<CachedCompetitionEntity>>
 
@@ -35,6 +43,13 @@ interface GuildGainDao {
     @Query("DELETE FROM cached_competitions")
     suspend fun clearCompetitions()
 
+    /** In one transaction, so screens never see the table empty in between. */
+    @Transaction
+    suspend fun replaceCompetitions(competitions: List<CachedCompetitionEntity>) {
+        clearCompetitions()
+        upsertCompetitions(competitions)
+    }
+
     @Query("SELECT * FROM cached_activities ORDER BY recordedAt DESC LIMIT 50")
     fun observeActivities(): Flow<List<CachedActivityEntity>>
 
@@ -43,4 +58,11 @@ interface GuildGainDao {
 
     @Query("DELETE FROM cached_activities")
     suspend fun clearActivities()
+
+    /** In one transaction, so screens never see the table empty in between. */
+    @Transaction
+    suspend fun replaceActivities(activities: List<CachedActivityEntity>) {
+        clearActivities()
+        upsertActivities(activities)
+    }
 }

@@ -261,6 +261,7 @@ fun GuildGainNavHost(
                 ProfileScreen(
                     viewModel = profileViewModel,
                     onOpenSettings = { navController.navigate("settings") },
+                    onOpenPost = { id -> navController.navigate("feed/$id") },
                 )
             }
 

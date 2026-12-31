@@ -536,6 +536,50 @@ describe('likes and comments', () => {
   });
 });
 
+describe('notifications for likes and comments', () => {
+  interface Note {
+    type: string;
+    title: string;
+    body: string;
+    data: { postId?: string };
+  }
+  async function notes(who: Member, postId: string): Promise<Note[]> {
+    const res = await call(who, 'GET', '/api/v1/notifications');
+    return (res.json().notifications as Note[]).filter((n) => n.data.postId === postId);
+  }
+
+  it('tells the author about a like once, however often it is redone', async () => {
+    const { postId: id } = await postedDay();
+    await call(mate, 'POST', `/api/v1/feed/${id}/like`);
+    await call(mate, 'DELETE', `/api/v1/feed/${id}/like`);
+    await call(mate, 'POST', `/api/v1/feed/${id}/like`);
+    expect(await notes(owner, id)).toMatchObject([
+      { type: 'POST_LIKE', title: 'New like', body: 'mate liked your post' },
+    ]);
+  });
+
+  it('tells the author about each comment and drops it with the comment', async () => {
+    const { postId: id } = await postedDay();
+    const url = `/api/v1/feed/${id}/comments`;
+    const first = await call(mate, 'POST', url, { text: 'Strong work' });
+    await call(mate, 'POST', url, { text: 'x'.repeat(300) });
+    const told = await notes(owner, id);
+    expect(told.map((n) => n.type)).toEqual(['POST_COMMENT', 'POST_COMMENT']);
+    expect(told[1]).toMatchObject({ title: 'New comment', body: 'mate: Strong work' });
+    expect(told[0].body.length).toBeLessThanOrEqual(120);
+
+    await call(mate, 'DELETE', `${url}/${first.json().id}`);
+    expect(await notes(owner, id)).toHaveLength(1);
+  });
+
+  it('says nothing about your own likes and comments', async () => {
+    const { postId: id } = await postedDay();
+    await call(owner, 'POST', `/api/v1/feed/${id}/like`);
+    await call(owner, 'POST', `/api/v1/feed/${id}/comments`, { text: 'me again' });
+    expect(await notes(owner, id)).toEqual([]);
+  });
+});
+
 describe('the feed understands what a challenge was set up with', () => {
   const daily = (baseTarget: number) => ({
     winCondition: 'DAILY_QUOTA_STREAK',
@@ -606,7 +650,8 @@ describe('repeat work is not paid for twice', () => {
     const few = await cost(list);
     for (let i = 0; i < 4; i++) await add();
     await list();
-    expect(await cost(list)).toBeLessThanOrEqual(few);
+    // One spare for an expiring cached setting; a query per challenge would add four.
+    expect(await cost(list)).toBeLessThanOrEqual(few + 1);
   });
 
   it('syncing already known records costs no more for many than for few', async () => {

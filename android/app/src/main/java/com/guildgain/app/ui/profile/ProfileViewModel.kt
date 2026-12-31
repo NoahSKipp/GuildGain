@@ -58,12 +58,18 @@ class ProfileViewModel @Inject constructor(
         }
     }
 
-    fun refresh() {
+    /** Separate from [refresh]: likes and comments arrive while the member is elsewhere. */
+    fun refreshNotifications() {
         viewModelScope.launch {
             repository.getNotifications().onSuccess {
                 _notifications.value = it.notifications
                 _unreadCount.value = it.unreadCount
             }
+        }
+    }
+
+    fun refresh() {
+        viewModelScope.launch {
             repository.getMe().onSuccess { _me.value = it }
             repository.getXpHistory().onSuccess { _xpHistory.value = it }
         }

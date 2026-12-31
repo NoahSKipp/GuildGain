@@ -57,6 +57,7 @@ import com.guildgain.app.ui.components.TransientSnackbarEffect
 import com.guildgain.app.ui.components.XpPill
 import com.guildgain.app.ui.home.buildConsistencyCalendar
 import com.guildgain.app.ui.home.weekdayHeaders
+import androidx.compose.runtime.LaunchedEffect
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -66,6 +67,7 @@ import java.util.Locale
 fun ProfileScreen(
     viewModel: ProfileViewModel,
     onOpenSettings: () -> Unit,
+    onOpenPost: (String) -> Unit,
 ) {
     val me by viewModel.me.collectAsState()
     val appSettings by viewModel.appSettings.collectAsState()
@@ -76,6 +78,7 @@ fun ProfileScreen(
     val unreadCount by viewModel.unreadCount.collectAsState()
     var showNotifications by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
+    LaunchedEffect(Unit) { viewModel.refreshNotifications() }
 
     val chartAccent = MaterialTheme.colorScheme.primary
     val weekStartsOn = appSettings.weekStartsOn
@@ -137,7 +140,18 @@ fun ProfileScreen(
                     ) {
                         items(notifications.size) { index ->
                             val n = notifications[index]
-                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            val postId = n.postId
+                            Column(
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                                modifier = if (postId == null) {
+                                    Modifier.fillMaxWidth()
+                                } else {
+                                    Modifier.fillMaxWidth().clickable {
+                                        showNotifications = false
+                                        onOpenPost(postId)
+                                    }
+                                },
+                            ) {
                                 Text(n.title, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
                                 Text(n.body, style = MaterialTheme.typography.bodyMedium)
                             }

@@ -1,6 +1,8 @@
 package com.guildgain.app.core.network.dto
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
 @Serializable
 data class PersonDto(
@@ -109,7 +111,12 @@ data class NotificationDto(
     val body: String,
     val read: Boolean = false,
     val createdAt: String,
-)
+    val data: JsonObject? = null,
+) {
+    /** The feed post a like or comment is about. */
+    val postId: String?
+        get() = (data?.get("postId") as? JsonPrimitive)?.takeIf { it.isString }?.content
+}
 
 @Serializable
 data class NotificationsResponseDto(

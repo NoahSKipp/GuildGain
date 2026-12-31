@@ -10,6 +10,7 @@ import {
   personSelect,
   sumByMetric,
 } from '../services/daily-post-service.js';
+import { createNotification } from '../services/stakes.js';
 import { normalizeUserPreferences } from '../services/user-preferences.js';
 
 export interface DailyPostRoutesOptions {
@@ -17,6 +18,9 @@ export interface DailyPostRoutesOptions {
 }
 
 const HOUR = 3_600_000;
+const NOTE_BODY_MAX = 120;
+const shorten = (text: string) =>
+  text.length > NOTE_BODY_MAX ? `${text.slice(0, NOTE_BODY_MAX - 1)}…` : text;
 const NOTHING_LOGGED = { error: 'Conflict', message: 'Log a session before finishing.' };
 const compParam = z.object({ competitionId: z.string().uuid() });
 const postParam = z.object({ postId: z.string().uuid() });
@@ -118,6 +122,33 @@ export const dailyPostRoutes: FastifyPluginAsync<DailyPostRoutesOptions> = async
     };
   }
 
+  /** One notification per person per post, so unliking and liking again stays quiet. */
+  async function tellAboutLike(post: { id: string; authorId: string }, actorId: string) {
+    const told = await prisma.notification.findFirst({
+      where: {
+        userId: post.authorId,
+        type: 'POST_LIKE',
+        AND: [
+          { data: { path: ['postId'], equals: post.id } },
+          { data: { path: ['actorId'], equals: actorId } },
+        ],
+      },
+      select: { id: true },
+    });
+    if (told) return;
+    const actor = await prisma.user.findUniqueOrThrow({
+      where: { id: actorId },
+      select: { displayName: true },
+    });
+    await createNotification(prisma, {
+      userId: post.authorId,
+      type: 'POST_LIKE',
+      title: 'New like',
+      body: `${actor.displayName} liked your post`,
+      data: { postId: post.id, actorId },
+    });
+  }
+
   fastify.get('/api/v1/feed', async (request, reply) => {
     const query = feedQuery.safeParse(request.query);
     if (!query.success) return reply.code(400).send({ error: 'Invalid request' });
@@ -184,10 +215,11 @@ export const dailyPostRoutes: FastifyPluginAsync<DailyPostRoutesOptions> = async
     if (!post) return reply.code(404).send({ error: 'Not Found' });
 
     // Liking twice is the same as liking once, also when both taps arrive together.
-    await prisma.postLike.createMany({
+    const { count } = await prisma.postLike.createMany({
       data: [{ postId: post.id, userId }],
       skipDuplicates: true,
     });
+    if (count > 0 && post.authorId !== userId) await tellAboutLike(post, userId);
     return likeSummary(prisma, post.id, userId);
   });
 
@@ -228,6 +260,15 @@ export const dailyPostRoutes: FastifyPluginAsync<DailyPostRoutesOptions> = async
       data: { postId: post.id, authorId: userId, text: body.data.text },
       include: { author: { select: personSelect } },
     });
+    if (post.authorId !== userId) {
+      await createNotification(prisma, {
+        userId: post.authorId,
+        type: 'POST_COMMENT',
+        title: 'New comment',
+        body: shorten(`${comment.author.displayName}: ${comment.text}`),
+        data: { postId: post.id, commentId: comment.id },
+      });
+    }
     return reply.code(201).send(toComment(comment, post.authorId, userId));
   });
 
@@ -246,6 +287,14 @@ export const dailyPostRoutes: FastifyPluginAsync<DailyPostRoutesOptions> = async
       return reply.code(403).send({ error: 'Forbidden' });
     }
     await prisma.postComment.deleteMany({ where: { id: comment.id } });
+    // A removed comment must not live on in the author's notifications.
+    await prisma.notification.deleteMany({
+      where: {
+        userId: post.authorId,
+        type: 'POST_COMMENT',
+        data: { path: ['commentId'], equals: comment.id },
+      },
+    });
     return reply.code(204).send();
   });
 

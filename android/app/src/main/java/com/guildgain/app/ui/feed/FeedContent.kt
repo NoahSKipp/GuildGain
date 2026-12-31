@@ -42,6 +42,7 @@ fun LazyListScope.feedItems(
     onOpenPost: (String) -> Unit,
     onRetry: () -> Unit,
     onLoadMore: () -> Unit,
+    onToggleLike: (String) -> Unit,
     unitSystem: UnitSystem,
 ) {
     val side = Modifier.padding(horizontal = 18.dp, vertical = 6.dp)
@@ -56,7 +57,9 @@ fun LazyListScope.feedItems(
         }
         else -> {
             items(state.posts, key = { it.id }) { post ->
-                Box(side) { FeedCard(post, unitSystem, onClick = { onOpenPost(post.id) }) }
+                Box(side) {
+                    FeedCard(post, unitSystem, { onOpenPost(post.id) }, { onToggleLike(post.id) })
+                }
             }
             if (state.error != null) {
                 item { EmptyStateCard("Couldn't load posts", state.error, side, "Retry", onRetry) }
@@ -79,10 +82,25 @@ private fun Spinner() {
 }
 
 @Composable
-private fun FeedCard(post: FeedPostDto, unitSystem: UnitSystem, onClick: () -> Unit) {
+private fun FeedCard(
+    post: FeedPostDto,
+    unitSystem: UnitSystem,
+    onClick: () -> Unit,
+    onToggleLike: () -> Unit,
+) {
     Surface(onClick = onClick, shape = RoundedCornerShape(10.dp)) {
         HairlineSectionCard {
-            FeedPostBody(post, unitSystem, Modifier.padding(16.dp))
+            Column {
+                FeedPostBody(post, unitSystem, Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp))
+                // The full list of likers and the comments live on the post itself.
+                LikesAndComments(
+                    post,
+                    onToggleLike = onToggleLike,
+                    onShowLikers = onClick,
+                    onComments = onClick,
+                    modifier = Modifier.padding(horizontal = 8.dp).padding(top = 4.dp),
+                )
+            }
         }
     }
 }

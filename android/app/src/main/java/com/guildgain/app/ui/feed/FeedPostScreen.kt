@@ -1,5 +1,14 @@
 package com.guildgain.app.ui.feed
 
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.runtime.remember
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import com.guildgain.app.ui.components.GuildAvatar
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -52,39 +61,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-@HiltViewModel
-class FeedPostViewModel @Inject constructor(
-    private val repository: GuildGainRepository,
-) : ViewModel() {
-
-    private val _detail = MutableStateFlow<Result<FeedPostDetailDto>?>(null)
-    val detail: StateFlow<Result<FeedPostDetailDto>?> = _detail.asStateFlow()
-
-    private val _deleteError = MutableStateFlow<String?>(null)
-    val deleteError: StateFlow<String?> = _deleteError.asStateFlow()
-
-    private var deleting = false
-
-    fun delete(post: FeedPostDto, onDeleted: (String) -> Unit) {
-        if (deleting) return
-        deleting = true
-        _deleteError.value = null
-        viewModelScope.launch {
-            repository.deleteGuildPost(post.guild.id, post.id)
-                .onSuccess { onDeleted(post.id) }
-                .onFailure { _deleteError.value = it.toUserErrorMessage("Unable to delete the post") }
-            deleting = false
-        }
-    }
-
-    fun load(postId: String) {
-        viewModelScope.launch {
-            _detail.value = null
-            _detail.value = repository.getFeedPost(postId)
-        }
-    }
-}
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FeedPostScreen(
@@ -97,7 +73,12 @@ fun FeedPostScreen(
 ) {
     val result by viewModel.detail.collectAsState()
     LaunchedEffect(postId) { viewModel.load(postId) }
-    val deleteError by viewModel.deleteError.collectAsState()
+    val actionError by viewModel.actionError.collectAsState()
+    val likers by viewModel.likers.collectAsState()
+    val sending by viewModel.sending.collectAsState()
+    var draft by rememberSaveable { mutableStateOf("") }
+    var commentToDelete by rememberSaveable { mutableStateOf<String?>(null) }
+    val composer = remember { FocusRequester() }
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
     val mine = result?.getOrNull()?.post?.takeIf { it.author.id == currentUserId }
 
@@ -116,7 +97,64 @@ fun FeedPostScreen(
         )
     }
 
+    likers?.let { people ->
+        AlertDialog(
+            onDismissRequest = viewModel::hideLikers,
+            title = { Text("Likes") },
+            text = {
+                LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    items(people, key = { it.id }) { person ->
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            GuildAvatar(name = person.displayName, avatarUrl = person.avatarUrl, size = 32.dp)
+                            Text(person.displayName)
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = viewModel::hideLikers) { Text("Close") } },
+        )
+    }
+
+    commentToDelete?.let { id ->
+        AlertDialog(
+            onDismissRequest = { commentToDelete = null },
+            title = { Text("Delete this comment?") },
+            confirmButton = {
+                TextButton(onClick = {
+                    commentToDelete = null
+                    viewModel.deleteComment(id)
+                }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { commentToDelete = null }) { Text("Cancel") } },
+        )
+    }
+
     Scaffold(
+        bottomBar = {
+            if (result?.isSuccess == true) {
+                Column(Modifier.imePadding().padding(horizontal = 18.dp, vertical = 8.dp)) {
+                    actionError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedTextField(
+                            value = draft,
+                            onValueChange = { draft = it.take(500) },
+                            placeholder = { Text("Add a comment") },
+                            maxLines = 4,
+                            modifier = Modifier.weight(1f).focusRequester(composer),
+                        )
+                        IconButton(
+                            onClick = { viewModel.addComment(draft) { draft = "" } },
+                            enabled = draft.isNotBlank() && !sending,
+                        ) {
+                            Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = "Send comment")
+                        }
+                    }
+                }
+            }
+        },
         topBar = {
             TopAppBar(
                 title = { Text("Post") },
@@ -145,10 +183,15 @@ fun FeedPostScreen(
                     contentPadding = PaddingValues(18.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    deleteError?.let { message ->
-                        item { Text(message, color = MaterialTheme.colorScheme.error) }
-                    }
                     item { FeedPostBody(detail.post, unitSystem) }
+                    item {
+                        LikesAndComments(
+                            detail.post,
+                            onToggleLike = viewModel::toggleLike,
+                            onShowLikers = viewModel::showLikers,
+                            onComments = { composer.requestFocus() },
+                        )
+                    }
                     item {
                         Text("Sessions", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     }
@@ -162,6 +205,34 @@ fun FeedPostScreen(
                                 Text(formatMetricValue(session.value, session.metricType, unitLabel, unitSystem))
                             }
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                        }
+                    }
+                    item {
+                        Text("Comments", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    }
+                    if (detail.comments.isEmpty()) {
+                        item { Text("No comments yet", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    }
+                    items(detail.comments, key = { it.id }) { comment ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            GuildAvatar(
+                                name = comment.author.displayName,
+                                avatarUrl = comment.author.avatarUrl,
+                                size = 32.dp,
+                            )
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    "${comment.author.displayName} · ${formatClock(comment.createdAt)}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Text(comment.text, style = MaterialTheme.typography.bodyMedium)
+                            }
+                            if (comment.canDelete) {
+                                IconButton(onClick = { commentToDelete = comment.id }) {
+                                    Icon(Icons.Rounded.Close, contentDescription = "Delete comment")
+                                }
+                            }
                         }
                     }
                 }

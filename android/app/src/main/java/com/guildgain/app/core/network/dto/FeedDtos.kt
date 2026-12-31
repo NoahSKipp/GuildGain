@@ -59,6 +59,37 @@ data class FeedPostDto(
     val imageUrl: String? = null,
     val sessionCount: Int = 0,
     val totals: List<TotalDto> = emptyList(),
+    val likeCount: Int = 0,
+    val likedByMe: Boolean = false,
+    /** Up to two people to name: the viewer first, then the latest likes. */
+    val topLikers: List<PersonDto> = emptyList(),
+    val commentCount: Int = 0,
+)
+
+@Serializable
+data class LikeSummaryDto(
+    val likeCount: Int = 0,
+    val likedByMe: Boolean = false,
+    val topLikers: List<PersonDto> = emptyList(),
+)
+
+@Serializable
+data class LikersResponseDto(
+    val users: List<PersonDto> = emptyList(),
+)
+
+@Serializable
+data class FeedCommentDto(
+    val id: String,
+    val author: PersonDto,
+    val text: String,
+    val createdAt: String,
+    val canDelete: Boolean = false,
+)
+
+@Serializable
+data class CommentRequestDto(
+    val text: String,
 )
 
 @Serializable
@@ -81,4 +112,5 @@ data class FeedSessionDto(
 data class FeedPostDetailDto(
     val post: FeedPostDto,
     val sessions: List<FeedSessionDto> = emptyList(),
+    val comments: List<FeedCommentDto> = emptyList(),
 )

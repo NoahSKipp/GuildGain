@@ -51,6 +51,6 @@ class FeedPostViewModelTest {
         viewModel.delete(post) { deleted += it }
 
         assertEquals(emptyList<String>(), deleted)
-        assertNotNull(viewModel.deleteError.value)
+        assertNotNull(viewModel.actionError.value)
     }
 }

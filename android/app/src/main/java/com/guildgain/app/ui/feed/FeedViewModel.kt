@@ -49,6 +49,26 @@ class FeedViewModel @Inject constructor(
         _state.update { it.copy(posts = it.posts.filterNot { post -> post.id == postId }) }
     }
 
+    private val liking = mutableSetOf<String>()
+
+    fun toggleLike(postId: String) {
+        val before = _state.value.posts.find { it.id == postId } ?: return
+        if (!liking.add(postId)) return
+        edit(postId) { before.toggledLike() }
+        viewModelScope.launch {
+            repository.setLike(postId, !before.likedByMe)
+                .onSuccess { likes -> edit(postId) { it.with(likes) } }
+                .onFailure { edit(postId) { it.copy(likedByMe = before.likedByMe, likeCount = before.likeCount) } }
+            liking.remove(postId)
+        }
+    }
+
+    private fun edit(postId: String, change: (FeedPostDto) -> FeedPostDto) {
+        _state.update { state ->
+            state.copy(posts = state.posts.map { if (it.id == postId) change(it) else it })
+        }
+    }
+
     fun retry() {
         if (olderFailed) loadMore() else update()
     }

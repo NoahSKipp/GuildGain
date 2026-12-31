@@ -11,6 +11,10 @@ import com.guildgain.app.core.database.GuildGainDao
 import com.guildgain.app.core.health.HealthConnectAvailability
 import com.guildgain.app.core.health.HealthConnectManager
 import com.guildgain.app.core.network.GuildGainApi
+import com.guildgain.app.core.network.dto.CommentRequestDto
+import com.guildgain.app.core.network.dto.FeedCommentDto
+import com.guildgain.app.core.network.dto.LikeSummaryDto
+import com.guildgain.app.core.network.dto.LikersResponseDto
 import com.guildgain.app.core.network.dto.ActivitySyncRequestDto
 import com.guildgain.app.core.network.dto.CreateGuildPostRequestDto
 import com.guildgain.app.core.network.dto.DayStatusDto
@@ -335,6 +339,17 @@ class GuildGainRepository @Inject constructor(
     suspend fun getFeed(before: String? = null): Result<FeedResponseDto> = runCatching { api.getFeed(before) }
 
     suspend fun getFeedPost(postId: String): Result<FeedPostDetailDto> = runCatching { api.getFeedPost(postId) }
+
+    suspend fun setLike(postId: String, liked: Boolean): Result<LikeSummaryDto> =
+        runCatching { if (liked) api.likeFeedPost(postId) else api.unlikeFeedPost(postId) }
+
+    suspend fun getLikers(postId: String): Result<LikersResponseDto> = runCatching { api.getFeedLikes(postId) }
+
+    suspend fun addComment(postId: String, text: String): Result<FeedCommentDto> =
+        runCatching { api.addFeedComment(postId, CommentRequestDto(text)) }
+
+    suspend fun deleteComment(postId: String, commentId: String): Result<Unit> =
+        runCatching { api.deleteFeedComment(postId, commentId) }
 
     suspend fun getGuildPosts(guildId: String): Result<GuildPostsResponseDto> =
         runCatching { api.getGuildPosts(guildId) }

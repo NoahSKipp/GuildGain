@@ -415,6 +415,7 @@ fun HomeScreen(
                             onOpenPost = onOpenPost,
                             onRetry = feedViewModel::retry,
                             onLoadMore = feedViewModel::loadMore,
+                            onToggleLike = feedViewModel::toggleLike,
                             unitSystem = appSettings.unitSystem,
                         )
                         return@LazyColumn

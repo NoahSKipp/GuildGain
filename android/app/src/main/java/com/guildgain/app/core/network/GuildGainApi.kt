@@ -1,5 +1,9 @@
 package com.guildgain.app.core.network
 
+import com.guildgain.app.core.network.dto.CommentRequestDto
+import com.guildgain.app.core.network.dto.FeedCommentDto
+import com.guildgain.app.core.network.dto.LikeSummaryDto
+import com.guildgain.app.core.network.dto.LikersResponseDto
 import com.guildgain.app.core.network.dto.ActivitiesListResponseDto
 import com.guildgain.app.core.network.dto.ActivitySyncRequestDto
 import com.guildgain.app.core.network.dto.ActivitySyncResponseDto
@@ -271,6 +275,27 @@ interface GuildGainApi {
 
     @GET("api/v1/feed/{postId}")
     suspend fun getFeedPost(@Path("postId") postId: String): FeedPostDetailDto
+
+    @POST("api/v1/feed/{postId}/like")
+    suspend fun likeFeedPost(@Path("postId") postId: String): LikeSummaryDto
+
+    @DELETE("api/v1/feed/{postId}/like")
+    suspend fun unlikeFeedPost(@Path("postId") postId: String): LikeSummaryDto
+
+    @GET("api/v1/feed/{postId}/likes")
+    suspend fun getFeedLikes(@Path("postId") postId: String): LikersResponseDto
+
+    @POST("api/v1/feed/{postId}/comments")
+    suspend fun addFeedComment(
+        @Path("postId") postId: String,
+        @Body body: CommentRequestDto,
+    ): FeedCommentDto
+
+    @DELETE("api/v1/feed/{postId}/comments/{commentId}")
+    suspend fun deleteFeedComment(
+        @Path("postId") postId: String,
+        @Path("commentId") commentId: String,
+    )
 
     // Social: photos, guild board, suggestions, notifications
     @Multipart

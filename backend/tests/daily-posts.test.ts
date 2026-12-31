@@ -283,3 +283,105 @@ describe('finishing a challenge day', () => {
     expect(mixed.totals).toHaveLength(2);
   });
 });
+
+/** A fresh challenge with one daily post by the owner. */
+async function postedDay(sessions = 1, body: object = {}) {
+  const competitionId = await createChallenge();
+  for (let i = 1; i <= sessions; i++) await log(owner, competitionId, i);
+  const res = await finish(owner, competitionId, body);
+  expect(res.statusCode, res.body).toBe(201);
+  return { competitionId, postId: res.json().id as string };
+}
+
+async function feedIds(who: Member): Promise<string[]> {
+  const res = await call(who, 'GET', '/api/v1/feed');
+  expect(res.statusCode, res.body).toBe(200);
+  return res.json().posts.map((p: { id: string }) => p.id);
+}
+
+async function board(who: Member): Promise<{ id: string; text: string | null }[]> {
+  const res = await call(who, 'GET', `/api/v1/guilds/${guildId}/posts?limit=100`);
+  expect(res.statusCode, res.body).toBe(200);
+  return res.json().posts;
+}
+
+describe('activity feed', () => {
+  it('guild member sees post', async () => {
+    const { competitionId, postId } = await postedDay(2, { text: 'Two laps' });
+    const res = await call(mate, 'GET', '/api/v1/feed');
+    expect(res.json().hidden).toBe(false);
+    expect(res.json().posts[0]).toMatchObject({
+      id: postId,
+      text: 'Two laps',
+      author: { id: owner.id, username: 'owner' },
+      guild: { id: guildId, name: 'Daily crew' },
+      competition: { id: competitionId, name: 'Morning miles' },
+      sessionCount: 2,
+      totals: [{ metricType: 'DISTANCE_KM', value: 3 }],
+    });
+  });
+
+  it('outsider sees nothing', async () => {
+    const { postId } = await postedDay();
+    expect(await feedIds(outsider)).toEqual([]);
+    expect((await call(outsider, 'GET', `/api/v1/feed/${postId}`)).statusCode).toBe(404);
+  });
+
+  it('detail lists sessions', async () => {
+    const { postId } = await postedDay(3);
+    const res = await call(mate, 'GET', `/api/v1/feed/${postId}`);
+    expect(res.statusCode, res.body).toBe(200);
+    expect(res.json().post.id).toBe(postId);
+    expect(res.json().sessions.map((s: { value: number }) => s.value)).toEqual([1, 2, 3]);
+    expect(res.json().sessions[0]).toMatchObject({ metricType: 'DISTANCE_KM' });
+  });
+
+  it('deleted sessions and challenges', async () => {
+    const emptied = await postedDay(1, { text: 'gone soon' });
+    const orphaned = await postedDay();
+    const deleted = await call(owner, 'DELETE', `/api/v1/competitions/${orphaned.competitionId}`);
+    expect(deleted.statusCode, deleted.body).toBeLessThan(300);
+    // A deleted challenge releases its sessions, so clear those along with this challenge's own.
+    await prisma.activityLog.deleteMany({
+      where: { OR: [{ competitionId: emptied.competitionId }, { competitionId: null }] },
+    });
+
+    const ids = await feedIds(mate);
+    expect(ids).not.toContain(emptied.postId);
+    expect(ids).not.toContain(orphaned.postId);
+    expect((await call(mate, 'GET', `/api/v1/feed/${emptied.postId}`)).statusCode).toBe(404);
+    expect((await call(mate, 'GET', `/api/v1/feed/${orphaned.postId}`)).statusCode).toBe(404);
+    const boardIds = (await board(mate)).map((p) => p.id);
+    expect(boardIds).not.toContain(emptied.postId);
+    expect(boardIds).not.toContain(orphaned.postId);
+  });
+
+  it('hidden post is only for its author', async () => {
+    const { postId } = await postedDay();
+    const hide = await app.inject({
+      method: 'PATCH',
+      url: `/api/v1/guilds/${guildId}/posts/${postId}`,
+      payload: { isVisible: false },
+      headers: { authorization: `Bearer ${owner.token}` },
+    });
+    expect(hide.statusCode, hide.body).toBe(200);
+    expect(await feedIds(mate)).not.toContain(postId);
+    expect(await feedIds(owner)).toContain(postId);
+    expect((await call(mate, 'GET', `/api/v1/feed/${postId}`)).statusCode).toBe(404);
+  });
+
+  it('board shows daily post', async () => {
+    const { postId } = await postedDay();
+    const post = (await board(mate)).find((p) => p.id === postId);
+    expect(post?.text).toBe('Morning miles: finished the day');
+  });
+
+  it('board setting off', async () => {
+    await prisma.user.update({
+      where: { id: mate.id },
+      data: { preferences: { showGuildBoard: false } },
+    });
+    const res = await call(mate, 'GET', '/api/v1/feed');
+    expect(res.json()).toEqual({ hidden: true, posts: [] });
+  });
+});

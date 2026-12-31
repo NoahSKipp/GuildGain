@@ -3,6 +3,7 @@ import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
 import type { AppEnv } from '../config/env.js';
 import { blankOrNullToNull, nullToUndefined } from '../lib/zod-helpers.js';
+import { loadFeedPost } from '../services/daily-post-service.js';
 import { getPhotoStatus } from '../services/photo-policy.js';
 import { createNotification } from '../services/stakes.js';
 import { saveImageUpload } from '../services/upload-service.js';
@@ -112,9 +113,19 @@ export const socialRoutes: FastifyPluginAsync<SocialRoutesOptions> = async (fast
       take: query.data.limit,
     });
 
+    // Daily challenge posts need a caption here, and drop off once nothing is left to show.
+    const shown = await Promise.all(
+      posts.map(async (p) => {
+        if (!p.localDate) return p;
+        const daily = await loadFeedPost(prisma, p);
+        if (!daily) return null;
+        return { ...p, text: p.text ?? `${daily.competition.name}: finished the day` };
+      }),
+    );
+
     return {
       boardHidden: false,
-      posts: posts.map((p) => ({
+      posts: shown.filter((p) => p !== null).map((p) => ({
         id: p.id,
         author: p.author,
         text: p.text,

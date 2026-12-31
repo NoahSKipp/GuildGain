@@ -2,7 +2,13 @@ import { Prisma, type PrismaClient } from '@prisma/client';
 import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
 import { blankOrNullToNull } from '../lib/zod-helpers.js';
-import { getDaySessions, sumByMetric, toFeedPost } from '../services/daily-post-service.js';
+import {
+  getDaySessions,
+  loadFeedPost,
+  sumByMetric,
+  toFeedPost,
+} from '../services/daily-post-service.js';
+import { normalizeUserPreferences } from '../services/user-preferences.js';
 
 export interface DailyPostRoutesOptions {
   prisma: PrismaClient;
@@ -10,6 +16,8 @@ export interface DailyPostRoutesOptions {
 
 const HOUR = 3_600_000;
 const compParam = z.object({ competitionId: z.string().uuid() });
+const postParam = z.object({ postId: z.string().uuid() });
+const feedQuery = z.object({ limit: z.coerce.number().int().min(1).max(100).default(30) });
 
 const windowShape = {
   localDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
@@ -62,6 +70,68 @@ export const dailyPostRoutes: FastifyPluginAsync<DailyPostRoutesOptions> = async
   function findDailyPost(authorId: string, competitionId: string, localDate: string) {
     return prisma.guildPost.findFirst({ where: { authorId, competitionId, localDate } });
   }
+
+  /** Daily posts the user may see: from their guilds, and visible or their own. */
+  function readableBy(userId: string) {
+    return {
+      localDate: { not: null },
+      guild: { members: { some: { userId } } },
+      OR: [{ isVisible: true }, { authorId: userId }],
+    } satisfies Prisma.GuildPostWhereInput;
+  }
+
+  fastify.get('/api/v1/feed', async (request, reply) => {
+    const query = feedQuery.safeParse(request.query);
+    if (!query.success) return reply.code(400).send({ error: 'Invalid request' });
+    const userId = request.user.id;
+
+    const viewer = await prisma.user.findUniqueOrThrow({
+      where: { id: userId },
+      select: { preferences: true },
+    });
+    if (!normalizeUserPreferences(viewer.preferences).showGuildBoard) {
+      return { hidden: true, posts: [] };
+    }
+
+    const posts = await prisma.guildPost.findMany({
+      where: readableBy(userId),
+      orderBy: { createdAt: 'desc' },
+      take: query.data.limit,
+    });
+    const views = await Promise.all(posts.map((post) => loadFeedPost(prisma, post)));
+    return { hidden: false, posts: views.filter((view) => view !== null) };
+  });
+
+  fastify.get('/api/v1/feed/:postId', async (request, reply) => {
+    const params = postParam.safeParse(request.params);
+    if (!params.success) return reply.code(400).send({ error: 'Invalid request' });
+
+    const post = await prisma.guildPost.findFirst({
+      where: { id: params.data.postId, ...readableBy(request.user.id) },
+    });
+    const view = post ? await loadFeedPost(prisma, post) : null;
+    if (!post || !view) return reply.code(404).send({ error: 'Not Found' });
+
+    const competition = await prisma.competition.findUniqueOrThrow({
+      where: { id: view.competition.id },
+    });
+    const sessions = await getDaySessions(
+      prisma,
+      post.authorId,
+      competition,
+      post.dayStart!,
+      post.dayEnd!,
+    );
+    return {
+      post: view,
+      sessions: sessions.map((s) => ({
+        id: s.id,
+        metricType: s.metricType,
+        value: s.value,
+        recordedAt: s.recordedAt.toISOString(),
+      })),
+    };
+  });
 
   fastify.get('/api/v1/competitions/:competitionId/day', async (request, reply) => {
     const params = compParam.safeParse(request.params);

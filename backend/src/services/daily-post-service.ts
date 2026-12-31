@@ -77,3 +77,13 @@ export async function toFeedPost(prisma: PrismaClient, post: GuildPost, competit
     totals: sumByMetric(sessions),
   };
 }
+
+/** A daily post ready to show, or null if its challenge or all of its sessions are gone. */
+export async function loadFeedPost(prisma: PrismaClient, post: GuildPost) {
+  const competition = post.competitionId
+    ? await prisma.competition.findUnique({ where: { id: post.competitionId } })
+    : null;
+  if (!competition) return null;
+  const view = await toFeedPost(prisma, post, competition);
+  return view.sessionCount > 0 ? view : null;
+}

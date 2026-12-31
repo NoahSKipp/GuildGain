@@ -235,10 +235,10 @@ private fun MemberRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            GuildAvatar(member.user.displayName, member.user.avatarUrl, size = 36.dp)
+            GuildAvatar(member.user.username, member.user.avatarUrl, size = 36.dp)
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    if (isMe) "You" else member.user.displayName,
+                    if (isMe) "You" else member.user.username,
                     style = MaterialTheme.typography.titleSmall,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -262,7 +262,7 @@ private fun MemberRow(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    "${roast.author.displayName}: ${roast.text}",
+                    "${roast.author.username}: ${roast.text}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f),

@@ -162,8 +162,8 @@ fun CompetitionStakesPanel(
                 if (comp.status == "COMPLETED" && comp.settlement.isNotEmpty()) {
                     val names = comp.participants.associateBy { it.userId }
                     comp.settlement.forEach { line ->
-                        val from = names[line.fromUserId]?.displayName ?: "Player"
-                        val to = names[line.toUserId]?.displayName ?: "Winner"
+                        val from = names[line.fromUserId]?.username ?: "Player"
+                        val to = names[line.toUserId]?.username ?: "Winner"
                         Text(
                             "$from owes $to ${formatStakeAmount(line.amount, line.currency)}",
                             style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
@@ -186,7 +186,7 @@ fun CompetitionStakesPanel(
                         pending.forEach { s ->
                             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text(
-                                    "${s.user?.displayName ?: "Player"} suggests a ${s.kind.lowercase()}: ${s.text}",
+                                    "${s.user?.username ?: "Player"} suggests a ${s.kind.lowercase()}: ${s.text}",
                                     style = MaterialTheme.typography.bodyMedium,
                                 )
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -278,7 +278,7 @@ fun CompetitionStakesPanel(
                                     .clip(RoundedCornerShape(10.dp)),
                             )
                             Text(
-                                photo.user?.displayName ?: "",
+                                photo.user?.username ?: "",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,

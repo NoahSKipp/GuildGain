@@ -345,7 +345,7 @@ fun HeadToHeadMatchupCard(
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     AvatarProgressRing(
-                        name = left.displayName,
+                        name = left.username,
                         avatarUrl = left.avatarUrl,
                         progress = (h2h.leftGoalPct / 100.0).toFloat(),
                         color = MaterialTheme.colorScheme.primary,
@@ -366,7 +366,7 @@ fun HeadToHeadMatchupCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        text = if (leftIsMe) "You" else left.displayName,
+                        text = if (leftIsMe) "You" else left.username,
                         style = MaterialTheme.typography.titleSmall,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -406,7 +406,7 @@ fun HeadToHeadMatchupCard(
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     AvatarProgressRing(
-                        name = right.displayName,
+                        name = right.username,
                         avatarUrl = right.avatarUrl,
                         progress = (h2h.rightGoalPct / 100.0).toFloat(),
                         color = oppColor,
@@ -427,7 +427,7 @@ fun HeadToHeadMatchupCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        text = if (rightIsMe) "You" else right.displayName,
+                        text = if (rightIsMe) "You" else right.username,
                         style = MaterialTheme.typography.titleSmall,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -486,9 +486,9 @@ fun MirroredBreakdownCard(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.weight(1f),
             ) {
-                GuildAvatar(name = leftParticipant.displayName, avatarUrl = leftParticipant.avatarUrl, size = 22.dp)
+                GuildAvatar(name = leftParticipant.username, avatarUrl = leftParticipant.avatarUrl, size = 22.dp)
                 Text(
-                    text = leftParticipant.displayName,
+                    text = leftParticipant.username,
                     style = MaterialTheme.typography.bodySmall,
                     fontWeight = FontWeight.Medium,
                     maxLines = 1,
@@ -502,13 +502,13 @@ fun MirroredBreakdownCard(
             ) {
                 Spacer(modifier = Modifier.weight(1f))
                 Text(
-                    text = rightParticipant.displayName,
+                    text = rightParticipant.username,
                     style = MaterialTheme.typography.bodySmall,
                     fontWeight = FontWeight.Medium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                GuildAvatar(name = rightParticipant.displayName, avatarUrl = rightParticipant.avatarUrl, size = 22.dp)
+                GuildAvatar(name = rightParticipant.username, avatarUrl = rightParticipant.avatarUrl, size = 22.dp)
             }
         }
 
@@ -727,7 +727,7 @@ fun ProportionalRaceTrack(
                             else -> oppColor
                         }
                         val offsetX = ((trackWidthDp - markerSize) * frac).coerceAtLeast(0.dp)
-                        val initial = (p.displayName.ifBlank { p.username }).take(1).uppercase(Locale.US)
+                        val initial = p.username.take(1).uppercase(Locale.US)
                         Box(
                             modifier = Modifier
                                 .offset(x = offsetX)
@@ -1003,7 +1003,7 @@ fun CompetitionTrajectoryChart(
                                     .background(colors[idx]),
                             )
                             Text(
-                                text = if (currentUserId != null && uid == currentUserId) "You" else p.displayName.split(" ").first(),
+                                text = if (currentUserId != null && uid == currentUserId) "You" else p.username,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -1045,11 +1045,11 @@ fun CompetitionLiveFeedCard(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.weight(1f).padding(end = 8.dp),
                 ) {
-                    GuildAvatar(name = item.displayName, avatarUrl = item.avatarUrl, size = 28.dp)
+                    GuildAvatar(name = item.username, avatarUrl = item.avatarUrl, size = 28.dp)
                     Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                         Text(
                             text = buildString {
-                                append(item.displayName)
+                                append(item.username)
                                 item.exerciseName?.let { append(" · $it") }
                             },
                             style = MaterialTheme.typography.bodyMedium,

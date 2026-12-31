@@ -278,7 +278,7 @@ fun computeCompetitionStandingInsight(
             if (lead > 0.0) {
                 "Lead +${fmt(abs(lead))}"
             } else {
-                "Tied with ${second.displayName.substringBefore(' ')}"
+                "Tied with ${second.username}"
             }
         }
         rank == 1 -> "Leading field"
@@ -286,7 +286,7 @@ fun computeCompetitionStandingInsight(
             val leaderVal = first?.currentValue ?: comp.leaderValue
             val gap = (leaderVal - myValue).coerceAtLeast(0.0)
             if (first != null && gap > 0.0) {
-                "${fmt(gap)} behind ${first.displayName.substringBefore(' ')}"
+                "${fmt(gap)} behind ${first.username}"
             } else if (gap > 0.0) {
                 "${fmt(gap)} behind #1"
             } else {
@@ -427,7 +427,7 @@ fun computeCompetitionStandingInsight(
             if (lead > 0.0) {
                 "Leading by +${fmt(lead)}"
             } else {
-                "Tied for first with ${second.displayName.substringBefore(' ')}"
+                "Tied for first with ${second.username}"
             }
         }
         rank == 1 -> "Out in front — keep the rhythm"
@@ -435,9 +435,9 @@ fun computeCompetitionStandingInsight(
             val gap = (first.currentValue - myValue).coerceAtLeast(0.0)
             if (gap > 0.0) {
                 val suffix = if (timeLeftShort != "Ended" && timeLeftShort != "—") " with $timeLeftShort" else ""
-                "${fmt(gap)} behind ${first.displayName.substringBefore(' ')}$suffix"
+                "${fmt(gap)} behind ${first.username}$suffix"
             } else {
-                "Level with ${first.displayName.substringBefore(' ')}"
+                "Level with ${first.username}"
             }
         }
         comp.targetValue != null && myValue >= comp.targetValue -> "Goal complete"
@@ -510,7 +510,7 @@ fun computeGuildStandingSummary(
             GuildStandingSummary(
                 1,
                 entries.size,
-                if (lead > 0) "Leading by +${formatScore(lead)}" else "Tied with ${second.displayName}",
+                if (lead > 0) "Leading by +${formatScore(lead)}" else "Tied with ${second.username}",
             )
         }
     } else {
@@ -519,7 +519,7 @@ fun computeGuildStandingSummary(
         GuildStandingSummary(
             me.rank,
             entries.size,
-            if (gap > 0) "${formatScore(gap)} behind ${first.displayName}" else "Tied with ${first.displayName}",
+            if (gap > 0) "${formatScore(gap)} behind ${first.username}" else "Tied with ${first.username}",
         )
     }
 }

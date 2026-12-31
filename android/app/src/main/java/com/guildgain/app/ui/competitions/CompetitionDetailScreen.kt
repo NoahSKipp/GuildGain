@@ -44,6 +44,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -313,22 +314,21 @@ fun CompetitionDetailScreen(
 
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text(
                                     text = formatWinCondition(comp.winCondition),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.weight(1f),
                                 )
-                                Text(
-                                    text = if (comp.payoutBreakdown.rule == "TOP_HEAVY_75_25") {
-                                        "1st ${comp.payoutBreakdown.firstPlaceXp} XP · 2nd ${comp.payoutBreakdown.secondPlaceXp} XP"
-                                    } else {
-                                        "Winner ${comp.payoutBreakdown.firstPlaceXp} XP"
-                                    },
-                                    style = GuildGainNumericStyles.MetricSmall,
-                                    color = AmberGold,
-                                )
+                                if (comp.payoutBreakdown.rule == "TOP_HEAVY_75_25") {
+                                    PrizePill("1st", comp.payoutBreakdown.firstPlaceXp, AmberGold)
+                                    PrizePill("2nd", comp.payoutBreakdown.secondPlaceXp, MaterialTheme.colorScheme.onSurface)
+                                } else {
+                                    PrizePill("Winner", comp.payoutBreakdown.firstPlaceXp, AmberGold)
+                                }
                             }
 
                             val dqThreshold = comp.rulesConfig?.maxMissedDays
@@ -430,7 +430,7 @@ fun CompetitionDetailScreen(
                                     }
                                 }
                                 pStats != null && pStats.todayValue > 0.0 -> "Today +${formatMetricValue(pStats.todayValue, comp.metricType, comp.unitLabel)}"
-                                else -> "Lvl ${p.level} · @${p.username}"
+                                else -> "Lvl ${p.level}"
                             }
                             if (index > 0) SoftDivider()
                             Row(
@@ -449,7 +449,7 @@ fun CompetitionDetailScreen(
                                     modifier = Modifier.width(20.dp),
                                 )
                                 AvatarProgressRing(
-                                    name = p.displayName,
+                                    name = p.username,
                                     avatarUrl = p.avatarUrl,
                                     progress = goalFrac,
                                     color = when {
@@ -475,7 +475,7 @@ fun CompetitionDetailScreen(
                                             modifier = Modifier.weight(1f),
                                         ) {
                                             Text(
-                                                text = if (isMe) "${p.displayName} (You)" else p.displayName,
+                                                text = if (isMe) "${p.username} (You)" else p.username,
                                                 style = MaterialTheme.typography.titleSmall,
                                             )
                                             if (p.isEliminated) {
@@ -622,5 +622,23 @@ fun CompetitionDetailScreen(
                 }
             },
         )
+    }
+}
+
+@Composable
+private fun PrizePill(place: String, xp: Int, color: Color) {
+    Row(
+        modifier = Modifier
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest, CircleShape)
+            .padding(horizontal = 10.dp, vertical = 5.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = place,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(text = "$xp XP", style = GuildGainNumericStyles.MetricSmall, color = color)
     }
 }

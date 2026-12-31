@@ -23,7 +23,7 @@ import com.guildgain.app.ui.components.GuildAvatar
 fun GuildListRow(
     name: String,
     avatarUrl: String?,
-    line: String,
+    line: String?,
     avatarSize: Dp = 44.dp,
     onClick: (() -> Unit)? = null,
     trailing: @Composable RowScope.() -> Unit = {},
@@ -37,13 +37,15 @@ fun GuildListRow(
             GuildAvatar(name = name, avatarUrl = avatarUrl, size = avatarSize)
             Column(Modifier.weight(1f)) {
                 Text(name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(
-                    line,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                if (line != null) {
+                    Text(
+                        line,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
             trailing()
         }

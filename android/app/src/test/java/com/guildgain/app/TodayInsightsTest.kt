@@ -101,7 +101,7 @@ class TodayInsightsTest {
         )
 
         val secondPlace = computeCompetitionStandingInsight(comp, detail, "noah", fixedNow)
-        assertEquals("1.2 km behind Maya", secondPlace.gapLabel)
+        assertEquals("1.2 km behind maya", secondPlace.gapLabel)
         assertEquals("To finish", secondPlace.secondaryMetricTitle)
         assertEquals("2.6 km left", secondPlace.secondaryMetricValue)
         assertEquals("2.6 km to cross the finish line", secondPlace.headline)
@@ -266,7 +266,7 @@ class TodayInsightsTest {
         val standing = computeGuildStandingSummary(entries, "noah", "monthly")
         assertEquals(2, standing.myRank)
         assertEquals(2, standing.totalMembers)
-        assertEquals("180 XP behind Maya Chen", standing.gapLabel)
+        assertEquals("180 XP behind maya", standing.gapLabel)
 
         assertEquals("2d 0h left", formatTimeRemaining("2026-12-21T12:00:00Z", fixedNow))
         assertEquals("Ended", formatTimeRemaining("2026-12-19T11:00:00Z", fixedNow))

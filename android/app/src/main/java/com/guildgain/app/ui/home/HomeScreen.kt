@@ -235,7 +235,7 @@ fun HomeScreen(
                     item {
                         Column {
                             PageHeader(
-                                title = user?.displayName?.substringBefore(' ')?.let { "Hey, $it" } ?: "Today",
+                                title = user?.username?.substringBefore(' ')?.let { "Hey, $it" } ?: "Today",
                                 subtitle = todayLabel,
                             ) {
                                 user?.let { LevelPill(it.level, it.totalXp) }
@@ -609,9 +609,9 @@ private fun GuildStandingCard(
                     color = if (first) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.width(18.dp),
                 )
-                GuildAvatar(name = entry.displayName, avatarUrl = entry.avatarUrl, size = 32.dp)
+                GuildAvatar(name = entry.username, avatarUrl = entry.avatarUrl, size = 32.dp)
                 Text(
-                    if (isMe) "${entry.displayName} (You)" else entry.displayName,
+                    if (isMe) "${entry.username} (You)" else entry.username,
                     style = MaterialTheme.typography.titleSmall,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

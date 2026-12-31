@@ -110,10 +110,10 @@ internal fun FeedPostBody(post: FeedPostDto, unitSystem: UnitSystem, modifier: M
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            GuildAvatar(name = post.author.displayName, avatarUrl = post.author.avatarUrl, size = 36.dp)
+            GuildAvatar(name = post.author.username, avatarUrl = post.author.avatarUrl, size = 36.dp)
             Column(Modifier.weight(1f)) {
                 Text(
-                    post.author.displayName,
+                    post.author.username,
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,

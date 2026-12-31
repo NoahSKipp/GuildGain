@@ -151,7 +151,7 @@ fun GuildsScreen(
                     if (searchResults.isNotEmpty()) {
                         item { ListLabel("Search results") }
                         items(searchResults, key = { "found-${it.id}" }) { u ->
-                            GuildListRow(u.displayName, u.avatarUrl, "@${u.username}") {
+                            GuildListRow(u.username, u.avatarUrl, null) {
                                 when {
                                     friends.accepted.any { it.id == u.id } ->
                                         Text("Friends", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
@@ -174,7 +174,7 @@ fun GuildsScreen(
                     if (friends.incoming.isNotEmpty()) {
                         item { ListLabel("Requests") }
                         items(friends.incoming, key = { it.id }) { f ->
-                            GuildListRow(f.displayName, f.avatarUrl, "@${f.username}") {
+                            GuildListRow(f.username, f.avatarUrl, null) {
                                 Button(onClick = { viewModel.acceptFriend(f.id) }) { Text("Accept") }
                                 TextButton(onClick = { viewModel.declineFriend(f.id) }) { Text("Decline") }
                             }
@@ -184,7 +184,7 @@ fun GuildsScreen(
                     if (friends.outgoing.isNotEmpty()) {
                         item { ListLabel("Sent") }
                         items(friends.outgoing, key = { "out-${it.id}" }) { f ->
-                            GuildListRow(f.displayName, f.avatarUrl, "@${f.username} · waiting") {
+                            GuildListRow(f.username, f.avatarUrl, "Waiting") {
                                 TextButton(onClick = { viewModel.cancelFriendRequest(f.id) }) { Text("Cancel") }
                             }
                         }
@@ -200,7 +200,7 @@ fun GuildsScreen(
                         }
                     } else {
                         items(friends.accepted, key = { it.id }) { f ->
-                            GuildListRow(f.displayName, f.avatarUrl, "Level ${f.level} · ${f.currentStreak} day streak") {
+                            GuildListRow(f.username, f.avatarUrl, "Level ${f.level} · ${f.currentStreak} day streak") {
                                 Text(
                                     String.format(Locale.US, "%,d XP", f.totalXp),
                                     style = MaterialTheme.typography.labelLarge,

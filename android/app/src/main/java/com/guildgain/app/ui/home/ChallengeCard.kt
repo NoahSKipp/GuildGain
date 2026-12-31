@@ -239,9 +239,9 @@ private fun Tag(text: String) {
 @Composable
 private fun Side(who: CompetitionParticipantDto, isMe: Boolean, total: String, modifier: Modifier) {
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        GuildAvatar(name = who.displayName, avatarUrl = who.avatarUrl, size = 36.dp)
+        GuildAvatar(name = who.username, avatarUrl = who.avatarUrl, size = 36.dp)
         Text(
-            if (isMe) "You" else who.displayName.substringBefore(' '),
+            if (isMe) "You" else who.username,
             style = MaterialTheme.typography.titleSmall,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

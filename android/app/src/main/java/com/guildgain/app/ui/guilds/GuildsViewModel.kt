@@ -151,7 +151,7 @@ class GuildsViewModel @Inject constructor(
         viewModelScope.launch {
             repository.sendFriendRequest(username)
                 .onSuccess {
-                    _message.value = "Friend request sent to @$username"
+                    _message.value = "Friend request sent to $username"
                     _searchResults.value = emptyList()
                     refreshAll()
                 }

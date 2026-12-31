@@ -312,9 +312,9 @@ fun GuildDetailScreen(
                                         fontWeight = FontWeight.Bold,
                                         color = if (entry.rank == 1) AmberXp else MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
-                                    GuildAvatar(name = entry.displayName, avatarUrl = entry.avatarUrl, size = 40.dp)
+                                    GuildAvatar(name = entry.username, avatarUrl = entry.avatarUrl, size = 40.dp)
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text(entry.displayName, style = MaterialTheme.typography.titleSmall)
+                                        Text(entry.username, style = MaterialTheme.typography.titleSmall)
                                         Text(
                                             "Lvl ${entry.level} • ${entry.tierName ?: entry.role}",
                                             style = MaterialTheme.typography.bodySmall,
@@ -376,9 +376,9 @@ fun GuildDetailScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 ) {
-                                    GuildAvatar(name = m.displayName, avatarUrl = m.avatarUrl, size = 40.dp)
+                                    GuildAvatar(name = m.username, avatarUrl = m.avatarUrl, size = 40.dp)
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text(m.displayName, style = MaterialTheme.typography.titleSmall)
+                                        Text(m.username, style = MaterialTheme.typography.titleSmall)
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -390,7 +390,7 @@ fun GuildDetailScreen(
                                                     .background(parseTierColor(m.tierColor)),
                                             )
                                             Text(
-                                                "@${m.username} • ${m.tierName ?: m.role}",
+                                                m.tierName ?: m.role,
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                         }
@@ -594,7 +594,7 @@ fun GuildDetailScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        "Choose a tier for ${member.displayName}:",
+                        "Choose a tier for ${member.username}:",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

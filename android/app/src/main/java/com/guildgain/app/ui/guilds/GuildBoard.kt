@@ -177,10 +177,10 @@ private fun GuildPostCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                GuildAvatar(name = post.author.displayName, avatarUrl = post.author.avatarUrl, size = 36.dp)
+                GuildAvatar(name = post.author.username, avatarUrl = post.author.avatarUrl, size = 36.dp)
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        post.author.displayName,
+                        post.author.username,
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                     )
                     Text(

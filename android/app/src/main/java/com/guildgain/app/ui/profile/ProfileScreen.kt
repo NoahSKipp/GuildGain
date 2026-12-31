@@ -244,7 +244,7 @@ fun ProfileScreen(
                 AppCard {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                         GuildAvatar(
-                            name = me?.user?.displayName ?: "Athlete",
+                            name = me?.user?.username ?: "Athlete",
                             avatarUrl = me?.user?.avatarUrl,
                             size = 68.dp,
                             modifier = Modifier.clickable {
@@ -253,12 +253,11 @@ fun ProfileScreen(
                         )
                         Column(Modifier.weight(1f)) {
                             Text(
-                                me?.user?.displayName ?: "Loading…",
+                                me?.user?.username ?: "Loading…",
                                 style = MaterialTheme.typography.headlineSmall,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
-                            Muted("@${me?.user?.username.orEmpty()}")
                         }
                     }
                     Spacer(Modifier.height(18.dp))

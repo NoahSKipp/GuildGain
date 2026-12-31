@@ -57,7 +57,7 @@ fun RoastSheet(
         ) {
             Column {
                 Text(
-                    "Roast ${target.displayName}",
+                    "Roast ${target.username}",
                     style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
                 )
                 Text(
@@ -66,7 +66,7 @@ fun RoastSheet(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            presets(target.displayName).forEach { preset ->
+            presets(target.username).forEach { preset ->
                 OutlinedButton(
                     onClick = { text = preset.take(ROAST_MAX) },
                     enabled = !sending,

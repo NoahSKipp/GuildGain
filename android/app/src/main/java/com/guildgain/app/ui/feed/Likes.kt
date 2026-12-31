@@ -27,7 +27,7 @@ import com.guildgain.app.ui.components.GuildAvatar
 /** "Liked by You, Sam and 4 others". The server lists the viewer first, then the latest likes. */
 fun likedByLine(post: FeedPostDto): String? {
     val names = post.topLikers.mapIndexed { index, person ->
-        if (index == 0 && post.likedByMe) "You" else person.displayName
+        if (index == 0 && post.likedByMe) "You" else person.username
     }
     if (post.likeCount == 0 || names.isEmpty()) return null
     val others = post.likeCount - names.size
@@ -65,7 +65,7 @@ internal fun LikesAndComments(
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy((-6).dp)) {
                     post.topLikers.forEach {
-                        GuildAvatar(name = it.displayName, avatarUrl = it.avatarUrl, size = 22.dp)
+                        GuildAvatar(name = it.username, avatarUrl = it.avatarUrl, size = 22.dp)
                     }
                 }
                 Text(line, style = MaterialTheme.typography.bodySmall)

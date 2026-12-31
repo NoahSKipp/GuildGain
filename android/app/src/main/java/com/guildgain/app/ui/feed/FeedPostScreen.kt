@@ -109,8 +109,8 @@ fun FeedPostScreen(
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            GuildAvatar(name = person.displayName, avatarUrl = person.avatarUrl, size = 32.dp)
-                            Text(person.displayName)
+                            GuildAvatar(name = person.username, avatarUrl = person.avatarUrl, size = 32.dp)
+                            Text(person.username)
                         }
                     }
                 }
@@ -220,13 +220,13 @@ fun FeedPostScreen(
                     items(detail.comments, key = { it.id }) { comment ->
                         Row(inset, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             GuildAvatar(
-                                name = comment.author.displayName,
+                                name = comment.author.username,
                                 avatarUrl = comment.author.avatarUrl,
                                 size = 32.dp,
                             )
                             Column(Modifier.weight(1f)) {
                                 Text(
-                                    "${comment.author.displayName} · ${formatClock(comment.createdAt)}",
+                                    "${comment.author.username} · ${formatClock(comment.createdAt)}",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )

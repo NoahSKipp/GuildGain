@@ -269,6 +269,44 @@ describe('yesterday in a guild', () => {
     expect(row(body, mate).total).toBe(20);
   });
 
+  const race = { winCondition: 'FIRST_TO_GOAL', targetValue: 100 };
+
+  it('a race already won is over', async () => {
+    const id = await challenge(race);
+    await prisma.competition.update({
+      where: { id },
+      data: { status: 'COMPLETED', settledAt: new Date(dayStart - DAY) },
+    });
+    expect((await recap()).challenges).toEqual([]);
+  });
+
+  it('someone who already reached the target is not listed', async () => {
+    const id = await challenge(race);
+    await prisma.competitionParticipant.update({
+      where: { competitionId_userId: { competitionId: id, userId: mate.id } },
+      data: { goalCompletedAt: new Date(dayStart - DAY) },
+    });
+    const body = await recap();
+    expect(row(body, mate)).toBeUndefined();
+    expect(row(body, owner).status).toBe('NONE');
+  });
+
+  it('a challenge that ended early in the day is left out', async () => {
+    const id = await challenge({ endTime: new Date(dayStart + 2 * HOUR).toISOString() });
+    expect((await recap()).challenges).toEqual([]);
+    await prisma.competition.update({ where: { id }, data: { endTime: new Date(dayStart + 20 * HOUR) } });
+    expect((await recap()).challenges).toHaveLength(1);
+  });
+
+  it('weekend points count towards the daily goal', async () => {
+    const weekend = [0, 1, 2, 3, 4, 5].find((k) =>
+      [0, 6].includes(new Date(dayStart - k * DAY).getUTCDay()),
+    )!;
+    const id = await challenge(quota(50, { weekendMultiplier: 2 }));
+    await log(mate, id, 25, { daysBack: weekend });
+    expect(row(await recap(owner, day(weekend)), mate).status).toBe('DONE');
+  });
+
   it('daily totals have no time', async () => {
     const id = await challenge(quota(5));
     await log(mate, id, 5, { hour: 0, externalRecordId: 'hc:day:distance:1' });

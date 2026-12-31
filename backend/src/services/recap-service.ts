@@ -50,7 +50,7 @@ const HOUR = 3_600_000;
 const STREAK_DAYS = 30;
 const DAILY_TOTAL = /^hc:(day|agg):/;
 
-type Entrant = { joinedAt: Date; user: Person };
+type Entrant = { joinedAt: Date; goalCompletedAt: Date | null; user: Person };
 type Entered = Competition & { participants: Entrant[] };
 
 /** Everything needed to work out any day in a range, loaded once. */
@@ -65,7 +65,7 @@ async function loadHistory(prisma: PrismaClient, guildId: string, from: Date, to
     include: {
       participants: {
         where: { user: { guildMemberships: { some: { guildId } } } },
-        select: { joinedAt: true, user: { select: personSelect } },
+        select: { joinedAt: true, goalCompletedAt: true, user: { select: personSelect } },
       },
     },
     orderBy: [{ startTime: 'asc' }, { id: 'asc' }],
@@ -97,6 +97,18 @@ function isRestDay(competition: Competition, localDate: string): boolean {
     rules,
     competition.targetValue,
   ).some((p) => p.startDateKey === localDate);
+}
+
+/** A challenge settled early, such as a race that has been won, ends there. */
+function endOf({ endTime, settledAt }: Competition): Date {
+  return settledAt && settledAt < endTime ? settledAt : endTime;
+}
+
+/** A weekend day can be worth more or less towards a daily quota, as on the leaderboard. */
+function weekendFactor(competition: Competition, localDate: string): number {
+  const multiplier = parseRulesConfig(competition.rulesConfig)?.weekendMultiplier;
+  const weekend = [0, 6].includes(new Date(localDate).getUTCDay());
+  return weekend && multiplier ? multiplier : 1;
 }
 
 function isKnockedOut(competition: Competition, logs: ActivityLog[], noon: Date): boolean {
@@ -134,7 +146,9 @@ function memberDay(
     recordedAt: DAILY_TOTAL.test(records.get(s.id)!) ? null : s.recordedAt,
   }));
   const total = Math.round(counted.reduce((sum, s) => sum + s.amount, 0) * 1000) / 1000;
-  const daily = goal?.period === 'DAY' ? goal.value : null;
+  // Dividing the goal is the same as multiplying what was logged.
+  const daily =
+    goal?.period === 'DAY' ? goal.value / weekendFactor(competition, window.localDate) : null;
   const status: Status =
     counted.length === 0 ? 'NONE' : daily != null && total < daily ? 'SHORT' : 'DONE';
 
@@ -179,12 +193,15 @@ function challengesOn(history: History, window: DayWindow): Challenge[] {
   const noon = new Date(window.dayStart.getTime() + 12 * HOUR);
   const challenges: Challenge[] = [];
   for (const competition of history.competitions) {
-    if (competition.startTime >= window.dayEnd || competition.endTime <= window.dayStart) continue;
+    // Like a late start, an end before midday does not make it a day of the challenge.
+    if (competition.startTime >= window.dayEnd || endOf(competition) < noon) continue;
     if (isRestDay(competition, window.localDate)) continue;
     const goal = dayGoal(competition, window.localDate);
     const members: Member[] = [];
-    for (const { joinedAt, user } of competition.participants) {
+    for (const { joinedAt, goalCompletedAt, user } of competition.participants) {
       if (joinedAt > noon || competition.startTime > noon) continue;
+      // Already over the line: there is nothing left for them to do.
+      if (goal?.period === 'CHALLENGE' && goalCompletedAt && goalCompletedAt < window.dayStart) continue;
       const logs = history.logsByUser.get(user.id) ?? [];
       if (isKnockedOut(competition, logs, noon)) continue;
       members.push(memberDay(competition, user, logs, goal, window));

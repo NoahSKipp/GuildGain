@@ -82,14 +82,44 @@ async function liveDay(prisma: Db, post: GuildPost, competition: Competition): P
   };
 }
 
-/** The feed representation of a daily post. Totals are computed now, not stored. */
-async function toFeedPost(prisma: PrismaClient, post: GuildPost, day: Day) {
-  const [author, guild] = await Promise.all([
-    prisma.user.findUniqueOrThrow({
-      where: { id: post.authorId },
-      select: { id: true, displayName: true, username: true, avatarUrl: true },
+export const personSelect = {
+  id: true,
+  displayName: true,
+  username: true,
+  avatarUrl: true,
+} as const;
+
+/** How many likers a post names before "and N others". */
+const NAMED_LIKERS = 2;
+
+/** A post's likes as one viewer sees them: the viewer is named first, then the latest. */
+export async function likeSummary(prisma: PrismaClient, postId: string, viewerId: string) {
+  const include = { user: { select: personSelect } };
+  const [likeCount, mine, others] = await Promise.all([
+    prisma.postLike.count({ where: { postId } }),
+    prisma.postLike.findUnique({ where: { postId_userId: { postId, userId: viewerId } }, include }),
+    prisma.postLike.findMany({
+      where: { postId, userId: { not: viewerId } },
+      orderBy: { createdAt: 'desc' },
+      take: NAMED_LIKERS,
+      include,
     }),
+  ]);
+  const named = mine ? [mine, ...others] : others;
+  return {
+    likeCount,
+    likedByMe: !!mine,
+    topLikers: named.slice(0, NAMED_LIKERS).map((like) => like.user),
+  };
+}
+
+/** The feed representation of a daily post. Totals are computed now, not stored. */
+async function toFeedPost(prisma: PrismaClient, post: GuildPost, day: Day, viewerId: string) {
+  const [author, guild, likes, commentCount] = await Promise.all([
+    prisma.user.findUniqueOrThrow({ where: { id: post.authorId }, select: personSelect }),
     prisma.guild.findUniqueOrThrow({ where: { id: post.guildId }, select: { id: true, name: true } }),
+    likeSummary(prisma, post.id, viewerId),
+    prisma.postComment.count({ where: { postId: post.id } }),
   ]);
   return {
     id: post.id,
@@ -102,11 +132,13 @@ async function toFeedPost(prisma: PrismaClient, post: GuildPost, day: Day) {
     imageUrl: post.imageUrl,
     sessionCount: day.sessions.length,
     totals: sumByMetric(day.sessions),
+    ...likes,
+    commentCount,
   };
 }
 
 /** A daily post with its sessions, or null when there are none left to show. */
-export async function loadDailyPost(prisma: PrismaClient, post: GuildPost) {
+export async function loadDailyPost(prisma: PrismaClient, post: GuildPost, viewerId: string) {
   const competition = post.competitionId
     ? await prisma.competition.findUnique({ where: { id: post.competitionId } })
     : null;
@@ -114,7 +146,7 @@ export async function loadDailyPost(prisma: PrismaClient, post: GuildPost) {
     ? await liveDay(prisma, post, competition)
     : (post.snapshot as unknown as Day | null);
   if (!day || day.sessions.length === 0) return null;
-  return { view: await toFeedPost(prisma, post, day), sessions: day.sessions };
+  return { view: await toFeedPost(prisma, post, day, viewerId), sessions: day.sessions };
 }
 
 /** Call before deleting a challenge, so its posts stay in the feed. */

@@ -528,7 +528,7 @@ paths:
 
   /api/v1/feed/{postId}:
     get:
-      summary: One daily post with its sessions
+      summary: One daily post with its sessions and comments
       parameters:
         - name: postId
           in: path
@@ -536,9 +536,90 @@ paths:
           schema: { type: string, format: uuid }
       responses:
         "200":
-          description: Post and sessions
+          description: Post, sessions and comments
         "404":
           description: Not visible to this user
+
+  /api/v1/feed/{postId}/like:
+    post:
+      summary: Like a post
+      parameters:
+        - name: postId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: likeCount, likedByMe, topLikers
+        "404":
+          description: Post not visible to this user
+    delete:
+      summary: Remove your like
+      parameters:
+        - name: postId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: likeCount, likedByMe, topLikers
+        "404":
+          description: Post not visible to this user
+
+  /api/v1/feed/{postId}/likes:
+    get:
+      summary: Everyone who liked a post, latest first
+      parameters:
+        - name: postId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: users
+        "404":
+          description: Post not visible to this user
+
+  /api/v1/feed/{postId}/comments:
+    post:
+      summary: Comment on a post
+      parameters:
+        - name: postId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text]
+              properties:
+                text: { type: string, maxLength: 500 }
+      responses:
+        "201":
+          description: The new comment
+        "404":
+          description: Post not visible to this user
+
+  /api/v1/feed/{postId}/comments/{commentId}:
+    delete:
+      summary: Delete a comment (its author or the post author)
+      parameters:
+        - name: postId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: commentId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "204":
+          description: Deleted
+        "404":
+          description: Post not visible to this user
 
 components:
   securitySchemes:

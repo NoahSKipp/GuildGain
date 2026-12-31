@@ -436,3 +436,73 @@ describe('activity feed', () => {
     expect(res.json()).toEqual({ hidden: true, posts: [], nextCursor: null });
   });
 });
+
+describe('likes and comments', () => {
+  const names = (likers: { displayName: string }[]) => likers.map((l) => l.displayName);
+  const like = (who: Member, id: string) => call(who, 'POST', `/api/v1/feed/${id}/like`);
+  const unlike = (who: Member, id: string) => call(who, 'DELETE', `/api/v1/feed/${id}/like`);
+  const comment = (who: Member, id: string, text: string) =>
+    call(who, 'POST', `/api/v1/feed/${id}/comments`, { text });
+  const detail = async (who: Member, id: string) =>
+    (await call(who, 'GET', `/api/v1/feed/${id}`)).json();
+
+  it('likes once, shows the viewer first, and can be undone', async () => {
+    const { postId } = await postedDay();
+    expect((await like(owner, postId)).statusCode).toBe(200);
+    await like(mate, postId);
+    const again = await like(mate, postId);
+    expect(again.json()).toMatchObject({ likeCount: 2, likedByMe: true });
+    expect(names(again.json().topLikers)).toEqual(['mate', 'Owner']);
+    expect(names((await detail(owner, postId)).post.topLikers)).toEqual(['Owner', 'mate']);
+    const everyone = await call(owner, 'GET', `/api/v1/feed/${postId}/likes`);
+    expect(names(everyone.json().users)).toEqual(['mate', 'Owner']);
+
+    const undone = await unlike(mate, postId);
+    expect(undone.json()).toMatchObject({ likeCount: 1, likedByMe: false });
+    expect((await unlike(mate, postId)).statusCode).toBe(200);
+  });
+
+  it('comments are listed oldest first and counted', async () => {
+    const { postId } = await postedDay();
+    const first = await comment(mate, postId, '  Strong run  ');
+    expect(first.statusCode, first.body).toBe(201);
+    expect(first.json()).toMatchObject({ text: 'Strong run', canDelete: true });
+    await comment(owner, postId, 'Thanks');
+    const seen = await detail(mate, postId);
+    expect(seen.post.commentCount).toBe(2);
+    expect(seen.comments.map((c: { text: string; canDelete: boolean }) => [c.text, c.canDelete]))
+      .toEqual([['Strong run', true], ['Thanks', false]]);
+    expect((await comment(mate, postId, '   ')).statusCode).toBe(400);
+    expect((await comment(mate, postId, 'x'.repeat(501))).statusCode).toBe(400);
+  });
+
+  it('only the commenter or the post author can delete a comment', async () => {
+    const { postId } = await postedDay();
+    const byOwner = (await comment(owner, postId, 'mine')).json().id;
+    const byMate = (await comment(mate, postId, 'theirs')).json().id;
+    const remove = (who: Member, id: string) =>
+      call(who, 'DELETE', `/api/v1/feed/${postId}/comments/${id}`);
+    expect((await remove(mate, byOwner)).statusCode).toBe(403);
+    expect((await remove(owner, byMate)).statusCode).toBe(204);
+    expect((await remove(owner, byMate)).statusCode).toBe(404);
+    expect((await detail(owner, postId)).post.commentCount).toBe(1);
+  });
+
+  it('people who cannot see the post cannot touch it', async () => {
+    const { postId } = await postedDay();
+    expect((await like(outsider, postId)).statusCode).toBe(404);
+    expect((await unlike(outsider, postId)).statusCode).toBe(404);
+    expect((await comment(outsider, postId, 'hi')).statusCode).toBe(404);
+    expect((await call(outsider, 'GET', `/api/v1/feed/${postId}/likes`)).statusCode).toBe(404);
+  });
+
+  it('deleting the post takes its likes and comments with it', async () => {
+    const { postId } = await postedDay();
+    await like(mate, postId);
+    await comment(mate, postId, 'bye');
+    const res = await call(owner, 'DELETE', `/api/v1/guilds/${guildId}/posts/${postId}`);
+    expect(res.statusCode).toBe(204);
+    expect(await prisma.postLike.count({ where: { postId } })).toBe(0);
+    expect(await prisma.postComment.count({ where: { postId } })).toBe(0);
+  });
+});

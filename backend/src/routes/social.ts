@@ -117,7 +117,7 @@ export const socialRoutes: FastifyPluginAsync<SocialRoutesOptions> = async (fast
     const shown = await Promise.all(
       posts.map(async (p) => {
         if (!p.localDate) return p;
-        const daily = await loadDailyPost(prisma, p);
+        const daily = await loadDailyPost(prisma, p, request.user.id);
         if (!daily) return null;
         return { ...p, text: p.text ?? `${daily.view.competition.name}: finished the day` };
       }),

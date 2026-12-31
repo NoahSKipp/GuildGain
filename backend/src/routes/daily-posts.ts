@@ -4,7 +4,9 @@ import { z } from 'zod';
 import { blankOrNullToNull } from '../lib/zod-helpers.js';
 import {
   getDaySessions,
+  likeSummary,
   loadDailyPost,
+  personSelect,
   sumByMetric,
 } from '../services/daily-post-service.js';
 import { normalizeUserPreferences } from '../services/user-preferences.js';
@@ -26,6 +28,9 @@ const feedQuery = z.object({
     .pipe(z.tuple([z.string().datetime(), z.string().uuid()]))
     .optional(),
 });
+
+const commentParam = z.object({ postId: z.string().uuid(), commentId: z.string().uuid() });
+const commentBody = z.object({ text: z.string().trim().min(1).max(500) });
 
 const windowShape = {
   localDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
@@ -88,6 +93,30 @@ export const dailyPostRoutes: FastifyPluginAsync<DailyPostRoutesOptions> = async
     } satisfies Prisma.GuildPostWhereInput;
   }
 
+  function findReadable(postId: string, userId: string) {
+    return prisma.guildPost.findFirst({ where: { id: postId, ...readableBy(userId) } });
+  }
+
+  function toComment(
+    comment: {
+      id: string;
+      authorId: string;
+      text: string;
+      createdAt: Date;
+      author: { id: string; displayName: string; username: string; avatarUrl: string | null };
+    },
+    postAuthorId: string,
+    viewerId: string,
+  ) {
+    return {
+      id: comment.id,
+      author: comment.author,
+      text: comment.text,
+      createdAt: comment.createdAt.toISOString(),
+      canDelete: comment.authorId === viewerId || postAuthorId === viewerId,
+    };
+  }
+
   fastify.get('/api/v1/feed', async (request, reply) => {
     const query = feedQuery.safeParse(request.query);
     if (!query.success) return reply.code(400).send({ error: 'Invalid request' });
@@ -118,7 +147,7 @@ export const dailyPostRoutes: FastifyPluginAsync<DailyPostRoutesOptions> = async
     });
     const page = rows.slice(0, limit);
     const last = page.at(-1);
-    const loaded = await Promise.all(page.map((post) => loadDailyPost(prisma, post)));
+    const loaded = await Promise.all(page.map((post) => loadDailyPost(prisma, post, userId)));
     return {
       hidden: false,
       posts: loaded.flatMap((daily) => (daily ? [daily.view] : [])),
@@ -130,12 +159,93 @@ export const dailyPostRoutes: FastifyPluginAsync<DailyPostRoutesOptions> = async
     const params = postParam.safeParse(request.params);
     if (!params.success) return reply.code(400).send({ error: 'Invalid request' });
 
-    const post = await prisma.guildPost.findFirst({
-      where: { id: params.data.postId, ...readableBy(request.user.id) },
+    const userId = request.user.id;
+    const post = await findReadable(params.data.postId, userId);
+    const daily = post ? await loadDailyPost(prisma, post, userId) : null;
+    if (!post || !daily) return reply.code(404).send({ error: 'Not Found' });
+    const comments = await prisma.postComment.findMany({
+      where: { postId: post.id },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      include: { author: { select: personSelect } },
     });
-    const daily = post ? await loadDailyPost(prisma, post) : null;
-    if (!daily) return reply.code(404).send({ error: 'Not Found' });
-    return { post: daily.view, sessions: daily.sessions };
+    return {
+      post: daily.view,
+      sessions: daily.sessions,
+      comments: comments.map((comment) => toComment(comment, post.authorId, userId)),
+    };
+  });
+
+  fastify.post('/api/v1/feed/:postId/like', async (request, reply) => {
+    const params = postParam.safeParse(request.params);
+    if (!params.success) return reply.code(400).send({ error: 'Invalid request' });
+    const userId = request.user.id;
+    const post = await findReadable(params.data.postId, userId);
+    if (!post) return reply.code(404).send({ error: 'Not Found' });
+
+    // Liking twice is the same as liking once, also when both taps arrive together.
+    await prisma.postLike.createMany({
+      data: [{ postId: post.id, userId }],
+      skipDuplicates: true,
+    });
+    return likeSummary(prisma, post.id, userId);
+  });
+
+  fastify.delete('/api/v1/feed/:postId/like', async (request, reply) => {
+    const params = postParam.safeParse(request.params);
+    if (!params.success) return reply.code(400).send({ error: 'Invalid request' });
+    const userId = request.user.id;
+    const post = await findReadable(params.data.postId, userId);
+    if (!post) return reply.code(404).send({ error: 'Not Found' });
+
+    await prisma.postLike.deleteMany({ where: { postId: post.id, userId } });
+    return likeSummary(prisma, post.id, userId);
+  });
+
+  fastify.get('/api/v1/feed/:postId/likes', async (request, reply) => {
+    const params = postParam.safeParse(request.params);
+    if (!params.success) return reply.code(400).send({ error: 'Invalid request' });
+    const post = await findReadable(params.data.postId, request.user.id);
+    if (!post) return reply.code(404).send({ error: 'Not Found' });
+
+    const likes = await prisma.postLike.findMany({
+      where: { postId: post.id },
+      orderBy: { createdAt: 'desc' },
+      include: { user: { select: personSelect } },
+    });
+    return { users: likes.map((like) => like.user) };
+  });
+
+  fastify.post('/api/v1/feed/:postId/comments', async (request, reply) => {
+    const params = postParam.safeParse(request.params);
+    const body = commentBody.safeParse(request.body);
+    if (!params.success || !body.success) return reply.code(400).send({ error: 'Invalid request' });
+    const userId = request.user.id;
+    const post = await findReadable(params.data.postId, userId);
+    if (!post) return reply.code(404).send({ error: 'Not Found' });
+
+    const comment = await prisma.postComment.create({
+      data: { postId: post.id, authorId: userId, text: body.data.text },
+      include: { author: { select: personSelect } },
+    });
+    return reply.code(201).send(toComment(comment, post.authorId, userId));
+  });
+
+  fastify.delete('/api/v1/feed/:postId/comments/:commentId', async (request, reply) => {
+    const params = commentParam.safeParse(request.params);
+    if (!params.success) return reply.code(400).send({ error: 'Invalid request' });
+    const userId = request.user.id;
+    const post = await findReadable(params.data.postId, userId);
+    const comment = post
+      ? await prisma.postComment.findFirst({
+          where: { id: params.data.commentId, postId: post.id },
+        })
+      : null;
+    if (!post || !comment) return reply.code(404).send({ error: 'Not Found' });
+    if (comment.authorId !== userId && post.authorId !== userId) {
+      return reply.code(403).send({ error: 'Forbidden' });
+    }
+    await prisma.postComment.deleteMany({ where: { id: comment.id } });
+    return reply.code(204).send();
   });
 
   fastify.get('/api/v1/competitions/:competitionId/day', async (request, reply) => {
@@ -184,7 +294,7 @@ export const dailyPostRoutes: FastifyPluginAsync<DailyPostRoutesOptions> = async
 
     const { localDate, dayStart, dayEnd, text, imageUrl } = body.data;
     const existing = await findDailyPost(userId, competition.id, localDate);
-    if (existing) return (await loadDailyPost(prisma, existing))?.view ?? reply.code(409).send(NOTHING_LOGGED);
+    if (existing) return (await loadDailyPost(prisma, existing, userId))?.view ?? reply.code(409).send(NOTHING_LOGGED);
 
     if (competition.status === 'CANCELLED') {
       return reply.code(409).send({ error: 'Conflict', message: 'This challenge was cancelled.' });
@@ -214,12 +324,12 @@ export const dailyPostRoutes: FastifyPluginAsync<DailyPostRoutesOptions> = async
           dayEnd: end,
         },
       });
-      return reply.code(201).send((await loadDailyPost(prisma, post))!.view);
+      return reply.code(201).send((await loadDailyPost(prisma, post, userId))!.view);
     } catch (error) {
       // Two taps at once: the unique index keeps one, and both callers get it.
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
         const post = await findDailyPost(userId, competition.id, localDate);
-        const daily = post && (await loadDailyPost(prisma, post));
+        const daily = post && (await loadDailyPost(prisma, post, userId));
         if (daily) return daily.view;
       }
       throw error;

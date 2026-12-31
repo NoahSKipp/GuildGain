@@ -347,6 +347,10 @@ class GuildGainRepository @Inject constructor(
     }
 
     // Daily guild recap
+    suspend fun getMyUserId(): Result<String> = runCatching { api.getMe().user.id }
+
+    suspend fun getGuildIds(): Result<List<String>> = runCatching { api.getGuilds().guilds.map { it.id } }
+
     suspend fun getRecap(guildId: String, window: DayWindowDto): Result<RecapDto> =
         runCatching { api.getRecap(guildId, window.localDate, window.dayStart, window.dayEnd) }
 

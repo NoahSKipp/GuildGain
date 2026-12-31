@@ -197,7 +197,11 @@ function challengesOn(history: History, window: DayWindow): Challenge[] {
         b.total - a.total ||
         a.user.displayName.localeCompare(b.user.displayName),
     );
-    const { id, name, unitLabel, sportCategory, metricType } = competition;
+    const { id, name, sportCategory } = competition;
+    // A points challenge adds up points, whatever its own metric and unit say.
+    const points = competition.winCondition === 'MULTI_METRIC_POINTS';
+    const metricType = points ? 'CUSTOM_POINTS' : competition.metricType;
+    const unitLabel = points ? null : competition.unitLabel;
     challenges.push({ id, name, unitLabel, sportCategory, metricType, goal, members });
   }
   return challenges;

@@ -258,6 +258,17 @@ describe('yesterday in a guild', () => {
     expect((await recap()).challenges).toEqual([]);
   });
 
+  it('a points challenge is shown in points', async () => {
+    const id = await challenge({
+      winCondition: 'MULTI_METRIC_POINTS',
+      rulesConfig: { metricWeights: [{ metricType: 'DISTANCE_KM', pointsPerUnit: 10 }] },
+    });
+    await log(mate, id, 2);
+    const body = await recap();
+    expect(body.challenges[0]).toMatchObject({ metricType: 'CUSTOM_POINTS', unitLabel: null });
+    expect(row(body, mate).total).toBe(20);
+  });
+
   it('daily totals have no time', async () => {
     const id = await challenge(quota(5));
     await log(mate, id, 5, { hour: 0, externalRecordId: 'hc:day:distance:1' });

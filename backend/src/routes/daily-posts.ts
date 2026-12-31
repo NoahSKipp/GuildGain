@@ -4,9 +4,8 @@ import { z } from 'zod';
 import { blankOrNullToNull } from '../lib/zod-helpers.js';
 import {
   getDaySessions,
-  loadFeedPost,
+  loadDailyPost,
   sumByMetric,
-  toFeedPost,
 } from '../services/daily-post-service.js';
 import { normalizeUserPreferences } from '../services/user-preferences.js';
 
@@ -15,9 +14,18 @@ export interface DailyPostRoutesOptions {
 }
 
 const HOUR = 3_600_000;
+const NOTHING_LOGGED = { error: 'Conflict', message: 'Log a session before finishing.' };
 const compParam = z.object({ competitionId: z.string().uuid() });
 const postParam = z.object({ postId: z.string().uuid() });
-const feedQuery = z.object({ limit: z.coerce.number().int().min(1).max(100).default(30) });
+const feedQuery = z.object({
+  limit: z.coerce.number().int().min(1).max(100).default(30),
+  // Where the previous page ended: "<createdAt>_<postId>".
+  before: z
+    .string()
+    .transform((v) => v.split('_'))
+    .pipe(z.tuple([z.string().datetime(), z.string().uuid()]))
+    .optional(),
+});
 
 const windowShape = {
   localDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
@@ -90,16 +98,32 @@ export const dailyPostRoutes: FastifyPluginAsync<DailyPostRoutesOptions> = async
       select: { preferences: true },
     });
     if (!normalizeUserPreferences(viewer.preferences).showGuildBoard) {
-      return { hidden: true, posts: [] };
+      return { hidden: true, posts: [], nextCursor: null };
     }
 
-    const posts = await prisma.guildPost.findMany({
-      where: readableBy(userId),
-      orderBy: { createdAt: 'desc' },
-      take: query.data.limit,
+    const { limit, before } = query.data;
+    const older: Prisma.GuildPostWhereInput = before
+      ? {
+          OR: [
+            { createdAt: { lt: new Date(before[0]) } },
+            { createdAt: new Date(before[0]), id: { lt: before[1] } },
+          ],
+        }
+      : {};
+    // One extra row tells us whether another page exists.
+    const rows = await prisma.guildPost.findMany({
+      where: { AND: [readableBy(userId), older] },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: limit + 1,
     });
-    const views = await Promise.all(posts.map((post) => loadFeedPost(prisma, post)));
-    return { hidden: false, posts: views.filter((view) => view !== null) };
+    const page = rows.slice(0, limit);
+    const last = page.at(-1);
+    const loaded = await Promise.all(page.map((post) => loadDailyPost(prisma, post)));
+    return {
+      hidden: false,
+      posts: loaded.flatMap((daily) => (daily ? [daily.view] : [])),
+      nextCursor: rows.length > limit && last ? `${last.createdAt.toISOString()}_${last.id}` : null,
+    };
   });
 
   fastify.get('/api/v1/feed/:postId', async (request, reply) => {
@@ -109,28 +133,9 @@ export const dailyPostRoutes: FastifyPluginAsync<DailyPostRoutesOptions> = async
     const post = await prisma.guildPost.findFirst({
       where: { id: params.data.postId, ...readableBy(request.user.id) },
     });
-    const view = post ? await loadFeedPost(prisma, post) : null;
-    if (!post || !view) return reply.code(404).send({ error: 'Not Found' });
-
-    const competition = await prisma.competition.findUniqueOrThrow({
-      where: { id: view.competition.id },
-    });
-    const sessions = await getDaySessions(
-      prisma,
-      post.authorId,
-      competition,
-      post.dayStart!,
-      post.dayEnd!,
-    );
-    return {
-      post: view,
-      sessions: sessions.map((s) => ({
-        id: s.id,
-        metricType: s.metricType,
-        value: s.value,
-        recordedAt: s.recordedAt.toISOString(),
-      })),
-    };
+    const daily = post ? await loadDailyPost(prisma, post) : null;
+    if (!daily) return reply.code(404).send({ error: 'Not Found' });
+    return { post: daily.view, sessions: daily.sessions };
   });
 
   fastify.get('/api/v1/competitions/:competitionId/day', async (request, reply) => {
@@ -179,7 +184,7 @@ export const dailyPostRoutes: FastifyPluginAsync<DailyPostRoutesOptions> = async
 
     const { localDate, dayStart, dayEnd, text, imageUrl } = body.data;
     const existing = await findDailyPost(userId, competition.id, localDate);
-    if (existing) return toFeedPost(prisma, existing, competition);
+    if (existing) return (await loadDailyPost(prisma, existing))?.view ?? reply.code(409).send(NOTHING_LOGGED);
 
     if (competition.status === 'CANCELLED') {
       return reply.code(409).send({ error: 'Conflict', message: 'This challenge was cancelled.' });
@@ -193,7 +198,7 @@ export const dailyPostRoutes: FastifyPluginAsync<DailyPostRoutesOptions> = async
     }
     const sessions = await getDaySessions(prisma, userId, competition, start, end);
     if (sessions.length === 0) {
-      return reply.code(409).send({ error: 'Conflict', message: 'Log a session before finishing.' });
+      return reply.code(409).send(NOTHING_LOGGED);
     }
 
     try {
@@ -209,12 +214,13 @@ export const dailyPostRoutes: FastifyPluginAsync<DailyPostRoutesOptions> = async
           dayEnd: end,
         },
       });
-      return reply.code(201).send(await toFeedPost(prisma, post, competition));
+      return reply.code(201).send((await loadDailyPost(prisma, post))!.view);
     } catch (error) {
       // Two taps at once: the unique index keeps one, and both callers get it.
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
         const post = await findDailyPost(userId, competition.id, localDate);
-        if (post) return toFeedPost(prisma, post, competition);
+        const daily = post && (await loadDailyPost(prisma, post));
+        if (daily) return daily.view;
       }
       throw error;
     }

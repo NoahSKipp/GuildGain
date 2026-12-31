@@ -31,6 +31,7 @@ import {
   parseRulesConfig,
   previewCompetitionSchedule,
 } from '../services/rules-engine.js';
+import { preserveDailyPosts } from '../services/daily-post-service.js';
 import { computeMoneySettlement } from '../services/stakes.js';
 import { getPhotoStatus } from '../services/photo-policy.js';
 import {
@@ -802,6 +803,7 @@ export const competitionRoutes: FastifyPluginAsync<CompetitionRoutesOptions> = a
           },
         });
       }
+      await preserveDailyPosts(tx, competition);
       await tx.competition.delete({ where: { id: competition.id } });
     });
 

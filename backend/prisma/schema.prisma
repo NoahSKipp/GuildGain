@@ -396,6 +396,8 @@ model GuildPost {
   localDate       String?   @map("local_date")
   dayStart        DateTime? @map("day_start")
   dayEnd          DateTime? @map("day_end")
+  /// The challenge and sessions of a daily post whose challenge was deleted.
+  snapshot        Json?
 
   guild         Guild          @relation(fields: [guildId], references: [id], onDelete: Cascade)
   author        User           @relation(fields: [authorId], references: [id], onDelete: Cascade)

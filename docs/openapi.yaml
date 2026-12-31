@@ -518,9 +518,13 @@ paths:
         - name: limit
           in: query
           schema: { type: integer, default: 30, maximum: 100 }
+        - name: before
+          in: query
+          description: nextCursor from the previous page, for older posts
+          schema: { type: string }
       responses:
         "200":
-          description: hidden flag and posts
+          description: hidden flag, posts and nextCursor (null on the last page)
 
   /api/v1/feed/{postId}:
     get:

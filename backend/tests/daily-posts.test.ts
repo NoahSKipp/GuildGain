@@ -336,24 +336,57 @@ describe('activity feed', () => {
     expect(res.json().sessions[0]).toMatchObject({ metricType: 'DISTANCE_KM' });
   });
 
-  it('deleted sessions and challenges', async () => {
+  it('deleting all sessions takes the post out', async () => {
     const emptied = await postedDay(1, { text: 'gone soon' });
-    const orphaned = await postedDay();
-    const deleted = await call(owner, 'DELETE', `/api/v1/competitions/${orphaned.competitionId}`);
+    await prisma.activityLog.deleteMany({ where: { competitionId: emptied.competitionId } });
+    expect(await feedIds(mate)).not.toContain(emptied.postId);
+    expect((await call(mate, 'GET', `/api/v1/feed/${emptied.postId}`)).statusCode).toBe(404);
+    expect((await board(mate)).map((p) => p.id)).not.toContain(emptied.postId);
+  });
+
+  it('post outlives its challenge', async () => {
+    const { competitionId, postId } = await postedDay(2);
+    await log(owner, competitionId, 4); // after finishing: must be kept too
+    const deleted = await call(owner, 'DELETE', `/api/v1/competitions/${competitionId}`);
     expect(deleted.statusCode, deleted.body).toBeLessThan(300);
-    // A deleted challenge releases its sessions, so clear those along with this challenge's own.
-    await prisma.activityLog.deleteMany({
-      where: { OR: [{ competitionId: emptied.competitionId }, { competitionId: null }] },
+
+    const expected = {
+      id: postId,
+      competition: { id: competitionId, name: 'Morning miles' },
+      sessionCount: 3,
+      totals: [{ metricType: 'DISTANCE_KM', value: 7 }],
+    };
+    const feed = (await call(mate, 'GET', '/api/v1/feed?limit=100')).json().posts;
+    expect(feed.find((p: { id: string }) => p.id === postId)).toMatchObject(expected);
+    const detail = await call(mate, 'GET', `/api/v1/feed/${postId}`);
+    expect(detail.statusCode, detail.body).toBe(200);
+    expect(detail.json().post).toMatchObject(expected);
+    expect(detail.json().sessions.map((s: { value: number }) => s.value)).toEqual([1, 2, 4]);
+    expect((await board(mate)).map((p) => p.id)).toContain(postId);
+  });
+
+  it('old posts stay reachable page by page', async () => {
+    const first = await postedDay();
+    const second = await postedDay();
+    await prisma.guildPost.update({
+      where: { id: first.postId },
+      data: { createdAt: new Date(Date.now() - 800 * 24 * HOUR) },
     });
 
-    const ids = await feedIds(mate);
-    expect(ids).not.toContain(emptied.postId);
-    expect(ids).not.toContain(orphaned.postId);
-    expect((await call(mate, 'GET', `/api/v1/feed/${emptied.postId}`)).statusCode).toBe(404);
-    expect((await call(mate, 'GET', `/api/v1/feed/${orphaned.postId}`)).statusCode).toBe(404);
-    const boardIds = (await board(mate)).map((p) => p.id);
-    expect(boardIds).not.toContain(emptied.postId);
-    expect(boardIds).not.toContain(orphaned.postId);
+    const seen: string[] = [];
+    let url = '/api/v1/feed?limit=2';
+    for (let page = 0; page < 50; page++) {
+      const body = (await call(mate, 'GET', url)).json();
+      seen.push(...body.posts.map((p: { id: string }) => p.id));
+      if (!body.nextCursor) break;
+      url = `/api/v1/feed?limit=2&before=${encodeURIComponent(body.nextCursor)}`;
+    }
+    const everything = (await call(mate, 'GET', '/api/v1/feed?limit=100')).json();
+    expect(everything.nextCursor).toBeNull();
+    expect(seen).toEqual(everything.posts.map((p: { id: string }) => p.id));
+    expect(seen).toContain(second.postId);
+    expect(seen.at(-1)).toBe(first.postId);
+    expect((await call(mate, 'GET', '/api/v1/feed?before=nonsense')).statusCode).toBe(400);
   });
 
   it('hidden post is only for its author', async () => {
@@ -382,6 +415,6 @@ describe('activity feed', () => {
       data: { preferences: { showGuildBoard: false } },
     });
     const res = await call(mate, 'GET', '/api/v1/feed');
-    expect(res.json()).toEqual({ hidden: true, posts: [] });
+    expect(res.json()).toEqual({ hidden: true, posts: [], nextCursor: null });
   });
 });

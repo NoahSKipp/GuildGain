@@ -1,6 +1,7 @@
 package com.guildgain.app.ui.feed
 
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.Close
@@ -135,7 +136,7 @@ fun FeedPostScreen(
     Scaffold(
         bottomBar = {
             if (result?.isSuccess == true) {
-                Column(Modifier.imePadding().padding(horizontal = 18.dp, vertical = 8.dp)) {
+                Column(Modifier.navigationBarsPadding().imePadding().padding(horizontal = 18.dp, vertical = 8.dp)) {
                     actionError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         OutlinedTextField(

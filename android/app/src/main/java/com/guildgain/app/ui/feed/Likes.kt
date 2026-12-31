@@ -3,6 +3,7 @@ package com.guildgain.app.ui.feed
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -70,7 +71,7 @@ internal fun LikesAndComments(
             }
         }
         Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-            TextButton(onClick = onToggleLike) {
+            TextButton(onClick = onToggleLike, contentPadding = PaddingValues(0.dp)) {
                 Icon(
                     if (post.likedByMe) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                     contentDescription = if (post.likedByMe) "Unlike" else "Like",
@@ -78,7 +79,7 @@ internal fun LikesAndComments(
                 )
                 Text("  ${post.likeCount}", color = MaterialTheme.colorScheme.onSurface)
             }
-            TextButton(onClick = onComments) {
+            TextButton(onClick = onComments, contentPadding = PaddingValues(0.dp)) {
                 Icon(
                     Icons.Outlined.ChatBubbleOutline,
                     contentDescription = "Comments",

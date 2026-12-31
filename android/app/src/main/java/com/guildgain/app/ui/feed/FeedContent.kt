@@ -98,7 +98,7 @@ private fun FeedCard(
                     onToggleLike = onToggleLike,
                     onShowLikers = onClick,
                     onComments = onClick,
-                    modifier = Modifier.padding(horizontal = 8.dp).padding(top = 4.dp),
+                    modifier = Modifier.padding(horizontal = 16.dp).padding(top = 4.dp),
                 )
             }
         }

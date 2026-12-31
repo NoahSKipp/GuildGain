@@ -692,121 +692,50 @@ fun SportPosterCard(
 @Composable
 fun DailyVitalTile(
     icon: ImageVector,
-    label: String,
     value: String,
+    caption: String,
     tone: CapsuleTone,
     modifier: Modifier = Modifier,
-    subtitle: String? = null,
     progress: Float? = null,
     selected: Boolean = false,
     onClick: (() -> Unit)? = null,
 ) {
-    val palette = capsulePalette(tone)
-    val borderColor = if (selected) {
-        palette.ink.copy(alpha = 0.72f)
-    } else {
-        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
-    }
-    Surface(
+    val ink = capsulePalette(tone).ink
+    Column(
         modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
-        shape = RoundedCornerShape(10.dp),
-        color = if (selected) {
-            MaterialTheme.colorScheme.surfaceContainerHigh
-        } else {
-            MaterialTheme.colorScheme.surfaceContainer
-        },
-        border = androidx.compose.foundation.BorderStroke(if (selected) 1.5.dp else 1.dp, borderColor),
-        tonalElevation = 0.dp,
-        shadowElevation = 0.dp,
+            .clip(MaterialTheme.shapes.small)
+            .background(if (selected) MaterialTheme.colorScheme.background else Color.Transparent)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(12.dp),
     ) {
-        Column(
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+                .size(36.dp)
+                .clip(MaterialTheme.shapes.small)
+                .background(ink.copy(alpha = 0.14f)),
+            contentAlignment = Alignment.Center,
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(palette.ink.copy(alpha = 0.14f)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = palette.ink,
-                        modifier = Modifier.size(24.dp),
-                    )
-                }
-                if (selected) {
-                    Box(
-                        modifier = Modifier
-                            .size(8.dp)
-                            .clip(CircleShape)
-                            .background(palette.ink),
-                    )
-                }
-            }
-
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                )
-                Text(
-                    text = value,
-                    style = GuildGainNumericStyles.MetricMedium.copy(
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = (-0.4).sp,
-                    ),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (!subtitle.isNullOrBlank()) {
-                    Text(
-                        text = subtitle,
-                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-
-            if (progress != null) {
-                val clamped = progress.coerceIn(0f, 1f)
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(4.dp)
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)),
-                ) {
-                    if (clamped > 0f) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth(clamped.coerceAtLeast(0.05f))
-                                .height(4.dp)
-                                .clip(RoundedCornerShape(999.dp))
-                                .background(palette.ink),
-                        )
-                    }
-                }
-            } else {
-                Spacer(modifier = Modifier.height(4.dp))
+            Icon(imageVector = icon, contentDescription = null, tint = ink, modifier = Modifier.size(20.dp))
+        }
+        Spacer(Modifier.height(10.dp))
+        Text(value, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(
+            caption,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Spacer(Modifier.height(8.dp))
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(4.dp)
+                .clip(CircleShape)
+                .background(if (progress != null) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f) else Color.Transparent),
+        ) {
+            if (progress != null && progress > 0f) {
+                Box(Modifier.fillMaxWidth(progress.coerceIn(0.05f, 1f)).height(4.dp).clip(CircleShape).background(ink))
             }
         }
     }

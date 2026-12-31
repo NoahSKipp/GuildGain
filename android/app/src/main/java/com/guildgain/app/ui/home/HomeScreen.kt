@@ -44,7 +44,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.DirectionsRun
 import androidx.compose.material.icons.automirrored.rounded.DirectionsWalk
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.FitnessCenter
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Timer
@@ -85,17 +84,13 @@ import com.guildgain.app.core.health.HealthConnectAvailability
 import com.guildgain.app.core.network.dto.CompetitionDetailDto
 import com.guildgain.app.core.network.dto.GuildLeaderboardEntryDto
 import com.guildgain.app.core.prefs.UnitSystem
-import com.guildgain.app.core.prefs.WeekStartDay
-import com.guildgain.app.core.theme.AmberGold
 import com.guildgain.app.core.theme.DarkCanopy
-import com.guildgain.app.core.theme.GuildGainNumericStyles
 import com.guildgain.app.core.theme.LightCanopy
-import com.guildgain.app.ui.components.ArenaSectionHeader
 import com.guildgain.app.ui.components.CapsuleTone
 import com.guildgain.app.ui.components.DailyVitalTile
 import com.guildgain.app.ui.components.EmptyStateCard
 import com.guildgain.app.ui.components.GuildAvatar
-import com.guildgain.app.ui.components.HairlineSectionCard
+import com.guildgain.app.ui.components.AppCard
 import com.guildgain.app.ui.components.HeaderButton
 import com.guildgain.app.ui.components.PageHeader
 import com.guildgain.app.ui.components.UnderlineTabs
@@ -108,7 +103,6 @@ import com.guildgain.app.ui.components.PunchCardDotGrid
 import com.guildgain.app.ui.components.PunchDotState
 import com.guildgain.app.ui.components.SharedQuickMetricLogSheet
 import com.guildgain.app.ui.components.SportCategoryChip
-import com.guildgain.app.ui.components.XpPill
 import com.guildgain.app.ui.components.formatDistanceValue
 import com.guildgain.app.ui.components.formatMetricValue
 import com.guildgain.app.ui.components.formatWeightValue
@@ -149,7 +143,6 @@ fun HomeScreen(
     val primaryGuild by viewModel.primaryGuild.collectAsState()
     val guildScope by viewModel.guildLeaderboardScope.collectAsState()
     val guildLeaderboard by viewModel.guildLeaderboard.collectAsState()
-    val recentActivities by viewModel.recentActivities.collectAsState()
     val isInitialLoading by viewModel.isInitialLoading.collectAsState()
     val isRefreshing by viewModel.isRefreshing.collectAsState()
     val syncMessage by viewModel.syncMessage.collectAsState()
@@ -167,8 +160,6 @@ fun HomeScreen(
 
     val isDark = isAppDarkTheme()
     val arenaWashTop = if (isDark) DarkCanopy else LightCanopy
-    val chartAccent = MaterialTheme.colorScheme.primary
-    val dailyQuestAccent = MaterialTheme.colorScheme.secondary
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = PermissionController.createRequestPermissionResultContract(),
@@ -206,11 +197,6 @@ fun HomeScreen(
             } else {
                 val featured = activeCompetitions.find { it.id == selectedCompId }
                     ?: activeCompetitions.firstOrNull()
-                val secondary = if (featured != null) {
-                    activeCompetitions.filter { it.id != featured.id }
-                } else {
-                    emptyList()
-                }
                 val matchingDetail = featuredDetail?.takeIf { featured != null && it.id == featured.id }
 
                 // Reload on a challenge switch, after a log, and after a session is removed elsewhere.
@@ -310,140 +296,102 @@ fun HomeScreen(
                         }
                     }
 
-                    // 3. DAILY PULSE — GuildGain's Original 2x2 Tactile Icon Grid
                     item {
+                        val needsConnect =
+                            viewModel.healthConnectAvailability == HealthConnectAvailability.AVAILABLE && !hasPermissions
                         Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 18.dp)
-                                .padding(top = 18.dp, bottom = 6.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 20.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            ArenaSectionHeader(
-                                title = "Daily pulse",
-                                trailing = {
-                                    val needsConnect =
-                                        viewModel.healthConnectAvailability == HealthConnectAvailability.AVAILABLE && !hasPermissions
-                                    val statusLabel = when {
+                            Row(
+                                Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text("Today", style = MaterialTheme.typography.titleMedium)
+                                Text(
+                                    text = when {
                                         viewModel.healthConnectAvailability != HealthConnectAvailability.AVAILABLE -> "Manual logs"
                                         needsConnect -> "Connect Health"
                                         else -> lastSyncLabel
-                                    }
-                                    Surface(
-                                        onClick = {
-                                            if (needsConnect) {
-                                                permissionLauncher.launch(viewModel.requiredHealthPermissions)
-                                            } else {
-                                                viewModel.refresh(syncHealth = true)
-                                            }
-                                        },
-                                        shape = RoundedCornerShape(999.dp),
-                                        color = if (needsConnect) {
-                                            MaterialTheme.colorScheme.primaryContainer
+                                    },
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = if (needsConnect) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                    modifier = Modifier.clickable {
+                                        if (needsConnect) {
+                                            permissionLauncher.launch(viewModel.requiredHealthPermissions)
                                         } else {
-                                            MaterialTheme.colorScheme.surfaceContainer
-                                        },
-                                    ) {
-                                        Text(
-                                            text = statusLabel,
-                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                            color = if (needsConnect) {
-                                                MaterialTheme.colorScheme.primary
-                                            } else {
-                                                MaterialTheme.colorScheme.onSurfaceVariant
-                                            },
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                        )
-                                    }
-                                },
-                            )
+                                            viewModel.refresh(syncHealth = true)
+                                        }
+                                    }.padding(vertical = 4.dp),
+                                )
+                            }
 
                             val stepsGoal = appSettings.dailyStepsGoal
                             val activeGoal = appSettings.dailyActiveMinutesGoal
                             val unitSystem = appSettings.unitSystem
-                            val stepsPct = (dailyHealth.stepsToday / stepsGoal.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f)
-                            val activePct = (dailyHealth.activeMinutesToday / activeGoal.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f)
 
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            ) {
-                                DailyVitalTile(
-                                    icon = Icons.AutoMirrored.Rounded.DirectionsWalk,
-                                    label = "Steps",
-                                    value = String.format(Locale.US, "%,d", dailyHealth.stepsToday),
-                                    subtitle = dailyHealth.stepsDeltaPct?.let {
-                                        "${if (it >= 0) "+" else ""}$it% vs 7d avg"
-                                    } ?: String.format(Locale.US, "Goal %,d", stepsGoal),
-                                    progress = stepsPct,
-                                    tone = CapsuleTone.EMERALD,
-                                    selected = selectedMetric == HealthCadenceMetric.STEPS,
-                                    onClick = { selectedMetric = HealthCadenceMetric.STEPS },
-                                    modifier = Modifier.weight(1f),
-                                )
-                                DailyVitalTile(
-                                    icon = Icons.AutoMirrored.Rounded.DirectionsRun,
-                                    label = "Distance",
-                                    value = formatDistanceValue(dailyHealth.distanceKmToday, unitSystem),
-                                    subtitle = "${formatDistanceValue(dailyHealth.distanceKm7dTotal, unitSystem)} · 7d",
-                                    tone = CapsuleTone.CORAL,
-                                    selected = selectedMetric == HealthCadenceMetric.DISTANCE_KM,
-                                    onClick = { selectedMetric = HealthCadenceMetric.DISTANCE_KM },
-                                    modifier = Modifier.weight(1f),
-                                )
-                            }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            ) {
-                                DailyVitalTile(
-                                    icon = Icons.Rounded.Timer,
-                                    label = "Active",
-                                    value = "${dailyHealth.activeMinutesToday} min",
-                                    subtitle = "Goal ${activeGoal}m · avg ${dailyHealth.activeMinutes7dAvg}m",
-                                    progress = activePct,
-                                    tone = CapsuleTone.COBALT,
-                                    selected = selectedMetric == HealthCadenceMetric.ACTIVE_MINUTES,
-                                    onClick = { selectedMetric = HealthCadenceMetric.ACTIVE_MINUTES },
-                                    modifier = Modifier.weight(1f),
-                                )
-                                DailyVitalTile(
-                                    icon = Icons.Rounded.FitnessCenter,
-                                    label = "Strength",
-                                    value = formatWeightValue(dailyHealth.volumeKgToday.toDouble(), unitSystem),
-                                    subtitle = "${formatWeightValue(dailyHealth.volumeKg7dTotal.toDouble(), unitSystem)} · 7d",
-                                    tone = CapsuleTone.VIOLET,
-                                    selected = selectedMetric == HealthCadenceMetric.VOLUME_KG,
-                                    onClick = { selectedMetric = HealthCadenceMetric.VOLUME_KG },
-                                    modifier = Modifier.weight(1f),
-                                )
+                            AppCard(padding = 10.dp) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    DailyVitalTile(
+                                        icon = Icons.AutoMirrored.Rounded.DirectionsWalk,
+                                        value = String.format(Locale.US, "%,d", dailyHealth.stepsToday),
+                                        caption = String.format(Locale.US, "of %,d steps", stepsGoal),
+                                        progress = dailyHealth.stepsToday / stepsGoal.toFloat().coerceAtLeast(1f),
+                                        tone = CapsuleTone.EMERALD,
+                                        selected = selectedMetric == HealthCadenceMetric.STEPS,
+                                        onClick = { selectedMetric = HealthCadenceMetric.STEPS },
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    DailyVitalTile(
+                                        icon = Icons.AutoMirrored.Rounded.DirectionsRun,
+                                        value = formatDistanceValue(dailyHealth.distanceKmToday, unitSystem),
+                                        caption = "distance",
+                                        tone = CapsuleTone.CORAL,
+                                        selected = selectedMetric == HealthCadenceMetric.DISTANCE_KM,
+                                        onClick = { selectedMetric = HealthCadenceMetric.DISTANCE_KM },
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                                Spacer(Modifier.height(8.dp))
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    DailyVitalTile(
+                                        icon = Icons.Rounded.Timer,
+                                        value = "${dailyHealth.activeMinutesToday} min",
+                                        caption = "of $activeGoal active",
+                                        progress = dailyHealth.activeMinutesToday / activeGoal.toFloat().coerceAtLeast(1f),
+                                        tone = CapsuleTone.COBALT,
+                                        selected = selectedMetric == HealthCadenceMetric.ACTIVE_MINUTES,
+                                        onClick = { selectedMetric = HealthCadenceMetric.ACTIVE_MINUTES },
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    DailyVitalTile(
+                                        icon = Icons.Rounded.FitnessCenter,
+                                        value = formatWeightValue(dailyHealth.volumeKgToday.toDouble(), unitSystem),
+                                        caption = "lifted",
+                                        tone = CapsuleTone.VIOLET,
+                                        selected = selectedMetric == HealthCadenceMetric.VOLUME_KG,
+                                        onClick = { selectedMetric = HealthCadenceMetric.VOLUME_KG },
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
                             }
                         }
                     }
 
-                    // 4. WEEKLY RHYTHM Bar Chart
                     item {
-                        Box(modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp)) {
-                            WeeklyCadenceCard(
-                                summary = dailyHealth,
-                                selectedMetric = selectedMetric,
-                                unitSystem = appSettings.unitSystem,
-                                onSelectMetric = { selectedMetric = it },
-                                barAccentColor = chartAccent,
-                            )
+                        Box(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp)) {
+                            WeekCard(dailyHealth, selectedMetric, appSettings.unitSystem)
                         }
                     }
 
-                    // 5. Guild Clubhouse Standing Card
                     primaryGuild?.let { guild ->
                         item {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 18.dp, vertical = 6.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp),
-                            ) {
-                                ArenaSectionHeader(title = "Guild clubhouse")
+                            Box(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp)) {
                                 GuildStandingCard(
                                     guild = guild,
                                     scope = guildScope,
@@ -452,140 +400,6 @@ fun HomeScreen(
                                     onSelectScope = { viewModel.setGuildLeaderboardScope(it) },
                                     onOpenGuild = { onOpenGuild(guild.id) },
                                 )
-                            }
-                        }
-                    }
-
-                    // 6. Other Active Competitions
-                    if (secondary.isNotEmpty()) {
-                        item {
-                            Box(modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp)) {
-                                HairlineSectionCard {
-                                    Text(
-                                        text = "OTHER ACTIVE (${secondary.size})",
-                                        style = GuildGainNumericStyles.Eyebrow,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
-                                    )
-                                    secondary.forEach { comp ->
-                                        val gap = (comp.leaderValue - comp.myCurrentValue).coerceAtLeast(0.0)
-                                        val isFirst = comp.myRank == 1
-                                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .clickable { onOpenCompetition(comp.id) }
-                                                .padding(horizontal = 18.dp, vertical = 14.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                        ) {
-                                            Column(
-                                                modifier = Modifier
-                                                    .weight(1f)
-                                                    .padding(end = 10.dp),
-                                                verticalArrangement = Arrangement.spacedBy(2.dp),
-                                            ) {
-                                                Text(
-                                                    text = comp.name,
-                                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                )
-                                                Text(
-                                                    text = "${formatMetricValue(comp.myCurrentValue, comp.metricType, comp.unitLabel, appSettings.unitSystem)} · ${formatTimeRemaining(comp.endTime)}",
-                                                    style = GuildGainNumericStyles.MetricSmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                )
-                                            }
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                            ) {
-                                                Text(
-                                                    text = when {
-                                                        isFirst -> "#1 · Lead"
-                                                        comp.myRank != null -> "#${comp.myRank} · -${formatMetricValue(gap, comp.metricType, comp.unitLabel, appSettings.unitSystem)}"
-                                                        else -> "Open"
-                                                    },
-                                                    style = GuildGainNumericStyles.MetricSmall,
-                                                    color = if (isFirst) AmberGold else MaterialTheme.colorScheme.onSurfaceVariant,
-                                                )
-                                                Icon(
-                                                    imageVector = Icons.Rounded.ChevronRight,
-                                                    contentDescription = null,
-                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    modifier = Modifier.size(16.dp),
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // 7. Recent Logs Ledger
-                    item {
-                        Box(modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp)) {
-                            HairlineSectionCard {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 18.dp, vertical = 14.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Text(
-                                        text = "RECENT LOGS",
-                                        style = GuildGainNumericStyles.Eyebrow,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                    Text(
-                                        text = "+ Log lift",
-                                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
-                                        color = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.clickable { showStrengthSheet = true },
-                                    )
-                                }
-
-                                if (recentActivities.isEmpty()) {
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                                    Text(
-                                        text = "No workouts logged yet. Sync Health Connect or log a session.",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.padding(18.dp),
-                                    )
-                                } else {
-                                    recentActivities.forEach { act ->
-                                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(horizontal = 18.dp, vertical = 12.dp),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically,
-                                        ) {
-                                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                                Text(
-                                                    text = formatMetricValue(act.value, act.metricType, null, appSettings.unitSystem),
-                                                    style = GuildGainNumericStyles.MetricSmall.copy(fontWeight = FontWeight.SemiBold),
-                                                    color = MaterialTheme.colorScheme.onSurface,
-                                                )
-                                                Text(
-                                                    text = act.title ?: if (act.source == "HEALTH_CONNECT") "Health Connect" else "Manual log",
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                )
-                                            }
-                                            Text(
-                                                text = formatRelativeInstant(act.recordedAt),
-                                                style = GuildGainNumericStyles.MetricSmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            )
-                                        }
-                                    }
-                                }
                             }
                         }
                     }
@@ -658,147 +472,66 @@ private fun ChallengeChip(label: String, selected: Boolean, onClick: () -> Unit)
 }
 
 @Composable
-private fun WeeklyCadenceCard(
-    summary: DailyHealthSummary,
-    selectedMetric: HealthCadenceMetric,
-    unitSystem: UnitSystem,
-    onSelectMetric: (HealthCadenceMetric) -> Unit,
-    barAccentColor: Color,
-) {
-    val weekSeries = if (summary.weekDays.size == 7) summary.weekDays else summary.daysLast7
-    HairlineSectionCard {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        text = "Weekly rhythm",
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Text(
-                        text = "${summary.activeDaysThisWeek} active days · ${if (summary.weekStartsOn == WeekStartDay.SUNDAY) "Sun–Sat" else "Mon–Sun"}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                val totalWeek = weekSeries.sumOf { it.valueFor(selectedMetric) }
+private fun WeekCard(summary: DailyHealthSummary, metric: HealthCadenceMetric, unitSystem: UnitSystem) {
+    val week = if (summary.weekDays.size == 7) summary.weekDays else summary.daysLast7
+    val name = when (metric) {
+        HealthCadenceMetric.STEPS -> "Steps"
+        HealthCadenceMetric.DISTANCE_KM -> "Distance"
+        HealthCadenceMetric.ACTIVE_MINUTES -> "Active minutes"
+        HealthCadenceMetric.VOLUME_KG -> "Strength"
+    }
+    val max = week.maxOfOrNull { it.valueFor(metric) }?.coerceAtLeast(1.0) ?: 1.0
+
+    AppCard {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("$name this week", style = MaterialTheme.typography.titleMedium)
                 Text(
-                    text = formatMetricValue(totalWeek, selectedMetric.metricType, null, unitSystem),
-                    style = GuildGainNumericStyles.MetricSmall.copy(fontWeight = FontWeight.Bold),
-                    color = barAccentColor,
+                    "${summary.activeDaysThisWeek} active days",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-
-            Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                HealthCadenceMetric.entries.forEach { metric ->
-                    val active = metric == selectedMetric
-                    Surface(
-                        onClick = { onSelectMetric(metric) },
-                        shape = RoundedCornerShape(999.dp),
-                        color = if (active) barAccentColor else MaterialTheme.colorScheme.surfaceContainerHigh,
-                    ) {
-                        Text(
-                            text = metric.labelFor(unitSystem),
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                            color = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+            Text(
+                formatMetricValue(week.sumOf { it.valueFor(metric) }, metric.metricType, null, unitSystem),
+                style = MaterialTheme.typography.titleLarge,
+            )
+        }
+        Spacer(Modifier.height(16.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth().height(96.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            week.forEach { day ->
+                val value = day.valueFor(metric)
+                val fraction = if (!day.isFuture && value > 0.0) (value / max).toFloat().coerceIn(0.14f, 1f) else 0.08f
+                Column(
+                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
+                        Box(
+                            Modifier
+                                .fillMaxWidth(0.72f)
+                                .fillMaxHeight(fraction)
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(
+                                    if (day.isToday) {
+                                        MaterialTheme.colorScheme.secondary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface.copy(alpha = if (value > 0.0) 0.28f else 0.08f)
+                                    },
+                                ),
                         )
                     }
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        day.dayLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (day.isToday) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
-
-            if (weekSeries.isNotEmpty()) {
-                val maxVal = weekSeries.maxOfOrNull { it.valueFor(selectedMetric) }?.coerceAtLeast(1.0) ?: 1.0
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(104.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.Bottom,
-                ) {
-                    weekSeries.forEach { day ->
-                        val value = day.valueFor(selectedMetric)
-                        val fraction = if (!day.isFuture && value > 0.0) (value / maxVal).toFloat().coerceIn(0.14f, 1f) else 0.08f
-                        val barColor = when {
-                            day.isFuture -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.04f)
-                            day.isToday && value > 0.0 -> MaterialTheme.colorScheme.secondary
-                            value > 0.0 -> barAccentColor.copy(alpha = 0.52f)
-                            else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.09f)
-                        }
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight(),
-                            verticalArrangement = Arrangement.Bottom,
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth(0.72f)
-                                    .fillMaxHeight(fraction * 0.78f)
-                                    .clip(RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp, bottomStart = 4.dp, bottomEnd = 4.dp))
-                                    .background(barColor),
-                            )
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text(
-                                text = day.dayLabel,
-                                style = GuildGainNumericStyles.MetricSmall.copy(fontSize = 11.sp),
-                                fontWeight = if (day.isToday) FontWeight.Bold else FontWeight.Normal,
-                                color = when {
-                                    day.isToday -> MaterialTheme.colorScheme.onSurface
-                                    day.isFuture -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
-                                    else -> MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun TonalStatTile(
-    label: String,
-    value: String,
-    modifier: Modifier = Modifier,
-    highlightColor: Color? = null,
-) {
-    Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        modifier = modifier,
-    ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-            )
-            Text(
-                text = value,
-                style = GuildGainNumericStyles.MetricSmall.copy(fontWeight = FontWeight.SemiBold),
-                color = highlightColor ?: MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
         }
     }
 }
@@ -815,142 +548,73 @@ private fun GuildStandingCard(
     val standing = remember(entries, currentUserId, scope) {
         computeGuildStandingSummary(entries, currentUserId, scope)
     }
+    val line = standing.myRank?.let { rank ->
+        val gap = if (standing.gapLabel.startsWith("Leading by +")) {
+            standing.gapLabel.removePrefix("Leading by +") + " ahead"
+        } else {
+            standing.gapLabel
+        }
+        "You're ${ordinal(rank)} of ${standing.totalMembers} · $gap"
+    } ?: standing.gapLabel
 
-    HairlineSectionCard {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 18.dp, vertical = 14.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+    AppCard(padding = 18.dp) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                text = guild.name,
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                color = MaterialTheme.colorScheme.onSurface,
+                guild.name,
+                style = MaterialTheme.typography.titleMedium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f).padding(end = 12.dp),
             )
             Text(
-                text = "Full table",
-                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.clickable(onClick = onOpenGuild),
+                "Full table",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.clickable(onClick = onOpenGuild).padding(vertical = 4.dp),
             )
         }
-
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.padding(top = 10.dp).horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             listOf("monthly" to "Monthly", "all_time" to "All-time", "streaks" to "Streaks").forEach { (key, label) ->
-                val active = scope == key
-                Surface(
-                    onClick = { onSelectScope(key) },
-                    shape = RoundedCornerShape(999.dp),
-                    color = if (active) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
-                ) {
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                    )
-                }
+                ChallengeChip(label, scope == key) { onSelectScope(key) }
             }
         }
-
-        if (entries.isNotEmpty()) {
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                modifier = Modifier.fillMaxWidth(),
+        Text(
+            line,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 12.dp, bottom = 4.dp),
+        )
+        entries.take(3).forEach { entry ->
+            val isMe = currentUserId != null && entry.userId == currentUserId
+            val first = entry.rank == 1
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 18.dp, vertical = 9.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(
-                        text = standing.myRank?.let { "#$it of ${standing.totalMembers}" } ?: "${standing.totalMembers} ranked",
-                        style = GuildGainNumericStyles.MetricSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = if (standing.myRank == 1) AmberGold else MaterialTheme.colorScheme.onSurface,
-                    )
-                    Text(
-                        text = standing.gapLabel,
-                        style = GuildGainNumericStyles.MetricSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-
-            entries.take(4).forEach { entry ->
-                val isFirst = entry.rank == 1
-                val isMe = currentUserId != null && entry.userId == currentUserId
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 18.dp, vertical = 11.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Text(
-                            text = "${entry.rank}",
-                            style = GuildGainNumericStyles.MetricSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = if (isFirst) AmberGold else MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.End,
-                            modifier = Modifier.width(16.dp),
-                        )
-                        GuildAvatar(name = entry.displayName, avatarUrl = entry.avatarUrl, size = 30.dp)
-                        Text(
-                            text = if (isMe) "${entry.displayName} (You)" else entry.displayName,
-                            style = MaterialTheme.typography.bodySmall,
-                            fontWeight = FontWeight.Medium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    if (scope == "streaks") {
-                        Text(
-                            text = "${entry.score}d",
-                            style = GuildGainNumericStyles.MetricSmall.copy(fontWeight = FontWeight.SemiBold),
-                            color = if (isFirst) AmberGold else MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    } else if (isFirst) {
-                        XpPill(entry.score)
-                    } else {
-                        Text(
-                            text = String.format(Locale.US, "%,d XP", entry.score),
-                            style = GuildGainNumericStyles.MetricSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
+                Text(
+                    "${entry.rank}",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (first) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.width(18.dp),
+                )
+                GuildAvatar(name = entry.displayName, avatarUrl = entry.avatarUrl, size = 32.dp)
+                Text(
+                    if (isMe) "${entry.displayName} (You)" else entry.displayName,
+                    style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    if (scope == "streaks") "${entry.score}d" else String.format(Locale.US, "%,d XP", entry.score),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (first) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
-    }
-}
-
-private fun formatRelativeInstant(iso: String): String {
-    val parsed = runCatching { Instant.parse(iso) }.getOrNull() ?: return ""
-    val mins = Duration.between(parsed, Instant.now()).toMinutes().coerceAtLeast(0)
-    return when {
-        mins < 1 -> "now"
-        mins < 60 -> "${mins}m ago"
-        mins < 1440 -> "${mins / 60}h ago"
-        else -> "${mins / 1440}d ago"
     }
 }

@@ -1,5 +1,6 @@
 package com.guildgain.app
 
+import com.guildgain.app.core.network.dto.FeedGoalDto
 import com.guildgain.app.core.network.dto.PersonDto
 import com.guildgain.app.core.network.dto.RecapChallengeDto
 import com.guildgain.app.core.network.dto.RecapDto
@@ -10,8 +11,10 @@ import com.guildgain.app.core.prefs.AppSettingsState
 import com.guildgain.app.core.prefs.AppSettingsStore
 import com.guildgain.app.data.repository.GuildGainRepository
 import com.guildgain.app.ui.feed.dayWindow
+import com.guildgain.app.ui.recap.CheckEntry
 import com.guildgain.app.ui.recap.RecapViewModel
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -157,5 +160,62 @@ class RecapViewModelTest {
 
         assertEquals(morgan, viewModel.state.value.roasting)
         assertEquals("offline", viewModel.state.value.error)
+    }
+
+    private fun unfinished() {
+        coEvery { repository.getGuildIds() } returns Result.success(listOf("g1"))
+        coEvery { repository.getRecap("g1", any()) } returns Result.success(
+            recap("g1").copy(
+                challenges = listOf(
+                    RecapChallengeDto(
+                        "c", "Push-up Ladder", metricType = "REPS", goal = FeedGoalDto(100.0, "DAY"),
+                        members = listOf(RecapMemberDto(PersonDto("me", "Alex", "alex"), "SHORT", 60.0)),
+                    ),
+                ),
+            ),
+        )
+        coEvery { repository.getCompetitionDetail("c") } returns Result.failure(IOException("offline"))
+    }
+
+    private val forty = mapOf("c" to CheckEntry(sets = "2", reps = "20"))
+
+    @Test
+    fun `what is left yesterday is asked about first, then logged`() = runTest {
+        unfinished()
+        coEvery { repository.logManualActivity(any()) } returns Result.success(Unit)
+        val viewModel = model().apply { openIfDue() }
+        assertEquals(listOf("c"), viewModel.state.value.due.map { it.challenge.id })
+
+        viewModel.checkOff(forty)
+
+        assertTrue(viewModel.state.value.due.isEmpty())
+        assertTrue(viewModel.state.value.visible)
+        coVerify(exactly = 1) { repository.logManualActivity(match { it.value == 40.0 }) }
+        coVerify(exactly = 2) { repository.getRecap("g1", any()) }
+    }
+
+    @Test
+    fun `a failed log stays on the list with the reason`() = runTest {
+        unfinished()
+        coEvery { repository.logManualActivity(any()) } returns Result.failure(IOException("offline"))
+        val viewModel = model().apply { openIfDue() }
+
+        viewModel.checkOff(forty)
+
+        assertEquals(1, viewModel.state.value.due.size)
+        assertFalse(viewModel.state.value.logging)
+        assertNotNull(viewModel.state.value.error)
+    }
+
+    @Test
+    fun `ticking nothing goes straight to the recap`() = runTest {
+        unfinished()
+        val viewModel = model().apply { openIfDue() }
+
+        viewModel.checkOff(emptyMap())
+
+        assertTrue(viewModel.state.value.due.isEmpty())
+        assertTrue(viewModel.state.value.visible)
+        coVerify(exactly = 0) { repository.logManualActivity(any()) }
     }
 }

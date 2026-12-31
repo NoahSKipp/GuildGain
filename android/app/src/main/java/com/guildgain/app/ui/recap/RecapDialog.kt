@@ -94,11 +94,25 @@ fun RecapDialog(viewModel: RecapViewModel, onStartToday: () -> Unit) {
     val state by viewModel.state.collectAsState()
     if (!state.visible) return
 
+    val checking = state.due.isNotEmpty()
     Dialog(
-        onDismissRequest = viewModel::dismiss,
+        onDismissRequest = if (checking) viewModel::skipCheck else viewModel::dismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            val date = state.window
+            if (checking && date != null) {
+                CheckOffPage(
+                    date = LocalDate.parse(date.localDate).format(DATE),
+                    items = state.due,
+                    unitSystem = state.unitSystem,
+                    logging = state.logging,
+                    error = state.error,
+                    onDone = viewModel::checkOff,
+                    onSkip = viewModel::skipCheck,
+                )
+                return@Surface
+            }
             Column(modifier = Modifier.systemBarsPadding().padding(horizontal = 12.dp)) {
                 // The day plays from 6am (0) to its result (1) as the recap opens, and again on Replay.
                 val day = remember { Animatable(0f) }

@@ -36,6 +36,9 @@ data class RecapUiState(
     val roasting: PersonDto? = null,
     val sending: Boolean = false,
     val error: String? = null,
+    /** Asked about before the recap shows: what yesterday left unfinished. */
+    val due: List<DueItem> = emptyList(),
+    val logging: Boolean = false,
 )
 
 @HiltViewModel
@@ -68,6 +71,15 @@ class RecapViewModel @Inject constructor(
             val recaps = worthShowing(loaded.map { it.getOrThrow() })
             // Something the user asked for meanwhile wins over the pop-up.
             if (recaps.isEmpty() || _state.value.visible) return@launch
+            val due = coroutineScope {
+                dueItems(recaps, userId).map { item ->
+                    async {
+                        val policy = repository.getCompetitionDetail(item.challenge.id).getOrNull()?.photoPolicy
+                        item.copy(needsPhoto = policy != null && policy != "NONE")
+                    }
+                }.awaitAll()
+            }
+            if (_state.value.visible) return@launch
             markOnDismiss = userId to today
             _state.value = RecapUiState(
                 visible = true,
@@ -75,9 +87,49 @@ class RecapViewModel @Inject constructor(
                 window = window,
                 myUserId = userId,
                 unitSystem = settings.unitSystem,
+                due = due,
             )
         }
     }
+
+    /**
+     * Logs what was ticked, then shows the recap with it counted. Each one leaves the list
+     * once saved, so trying again after a failure cannot log it twice.
+     */
+    fun checkOff(ticked: Map<String, CheckEntry>) {
+        val current = _state.value
+        val window = current.window ?: return
+        if (current.logging) return
+        val requests = current.due.mapNotNull { item ->
+            val entry = ticked[item.challenge.id] ?: return@mapNotNull null
+            logRequest(item, entry, window, current.unitSystem)
+        }
+        _state.update { it.copy(logging = true, error = null) }
+        viewModelScope.launch {
+            var saved = false
+            for (request in requests) {
+                val failure = repository.logManualActivity(request).exceptionOrNull()
+                if (failure != null) {
+                    _state.update {
+                        it.copy(logging = false, error = failure.toUserErrorMessage("Couldn't log that."))
+                    }
+                    return@launch
+                }
+                saved = true
+                _state.update { state -> state.copy(due = state.due.filter { it.challenge.id != request.competitionId }) }
+            }
+            // If the reload fails, the recap from before is still worth showing.
+            val fresh = if (saved) {
+                current.recaps.map { repository.getRecap(it.guild.id, window).getOrDefault(it) }
+            } else {
+                current.recaps
+            }
+            _state.update { it.copy(recaps = fresh, due = emptyList(), logging = false) }
+        }
+    }
+
+    /** Leaves the list without logging anything. */
+    fun skipCheck() = _state.update { if (it.logging) it else it.copy(due = emptyList(), error = null) }
 
     /** One guild's recap, asked for from its page or from a roast notification. */
     fun open(guildId: String, date: String? = null) {

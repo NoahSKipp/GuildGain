@@ -1,5 +1,6 @@
 package com.guildgain.app.ui.guilds
 
+import com.guildgain.app.ui.components.cardBorder
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -14,7 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Image
@@ -88,7 +88,8 @@ fun GuildBoardTab(
     ) {
         item {
             Card(
-                shape = RoundedCornerShape(12.dp),
+                border = cardBorder(),
+                shape = MaterialTheme.shapes.medium,
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
             ) {
                 Column(
@@ -113,11 +114,11 @@ fun GuildBoardTab(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(max = 180.dp)
-                                .clip(RoundedCornerShape(10.dp)),
+                                .clip(MaterialTheme.shapes.medium),
                         )
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = { picker.launch("image/*") }, shape = RoundedCornerShape(10.dp)) {
+                        OutlinedButton(onClick = { picker.launch("image/*") }, shape = MaterialTheme.shapes.small) {
                             Icon(Icons.Rounded.Image, contentDescription = null, modifier = Modifier.size(18.dp))
                             Text(if (imageUri == null) " Add photo" else " Change photo")
                         }
@@ -128,7 +129,7 @@ fun GuildBoardTab(
                                 imageUri = null
                             },
                             enabled = !isPosting && (text.isNotBlank() || imageUri != null),
-                            shape = RoundedCornerShape(10.dp),
+                            shape = MaterialTheme.shapes.small,
                         ) {
                             Text(if (isPosting) "Posting…" else "Post")
                         }
@@ -164,7 +165,8 @@ private fun GuildPostCard(
     onDelete: () -> Unit,
 ) {
     Card(
-        shape = RoundedCornerShape(12.dp),
+        border = cardBorder(),
+        shape = MaterialTheme.shapes.medium,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
     ) {
         Column(
@@ -177,10 +179,10 @@ private fun GuildPostCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                GuildAvatar(name = post.author.displayName, avatarUrl = post.author.avatarUrl, size = 36.dp)
+                GuildAvatar(name = post.author.username, avatarUrl = post.author.avatarUrl, size = 36.dp)
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        post.author.displayName,
+                        post.author.username,
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                     )
                     Text(
@@ -217,7 +219,7 @@ private fun GuildPostCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(max = 320.dp)
-                        .clip(RoundedCornerShape(10.dp)),
+                        .clip(MaterialTheme.shapes.medium),
                 )
             }
         }

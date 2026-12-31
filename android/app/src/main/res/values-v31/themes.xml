@@ -1,0 +1,9 @@
+<resources>
+    <style name="Theme.GuildGain" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#000000</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <!-- Android 12+ draws its own launch screen, white unless told otherwise. -->
+        <item name="android:windowSplashScreenBackground">#000000</item>
+    </style>
+</resources>

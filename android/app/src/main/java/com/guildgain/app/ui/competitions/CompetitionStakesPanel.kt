@@ -1,5 +1,6 @@
 package com.guildgain.app.ui.competitions
 
+import com.guildgain.app.ui.components.selectedChipColors
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -11,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -36,7 +36,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.guildgain.app.core.network.dto.CompetitionDetailDto
-import com.guildgain.app.ui.components.HairlineSectionCard
+import com.guildgain.app.ui.components.TitledSection
 import com.guildgain.app.ui.components.resolveAvatarUrl
 import java.util.Locale
 
@@ -70,8 +70,8 @@ fun JoinStakeDialog(
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onConfirm) { Text("I agree, join") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        confirmButton = { TextButton(shape = MaterialTheme.shapes.small, onClick = onConfirm) { Text("I agree, join") } },
+        dismissButton = { TextButton(shape = MaterialTheme.shapes.small, onClick = onDismiss) { Text("Cancel") } },
     )
 }
 
@@ -113,6 +113,7 @@ fun CompetitionStakesPanel(
             },
             confirmButton = {
                 TextButton(
+                    shape = MaterialTheme.shapes.small,
                     onClick = {
                         viewModel.uploadProgressPhoto(comp.id, uri, caption.trim().ifBlank { null })
                         pendingUri = null
@@ -120,7 +121,7 @@ fun CompetitionStakesPanel(
                     },
                 ) { Text("Upload") }
             },
-            dismissButton = { TextButton(onClick = { pendingUri = null }) { Text("Cancel") } },
+            dismissButton = { TextButton(shape = MaterialTheme.shapes.small, onClick = { pendingUri = null }) { Text("Cancel") } },
         )
     }
 
@@ -136,13 +137,18 @@ fun CompetitionStakesPanel(
 
     if (!hasStakes && !hasPhotos && photos.isEmpty()) return
 
-    HairlineSectionCard {
+    val showPhotos = hasPhotos || photos.isNotEmpty()
+    val title = when {
+        hasStakes && showPhotos -> "Stakes and photos"
+        hasStakes -> "Stakes"
+        else -> "Progress photos"
+    }
+    TitledSection(title) {
         Column(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (hasStakes) {
-                Text("Stakes", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
                 if (comp.stakeType == "MONEY") {
                     Text(
                         "Loser pays the winner ${formatStakeAmount(comp.stakeAmount, comp.stakeCurrency)}. Settled outside the app.",
@@ -156,8 +162,8 @@ fun CompetitionStakesPanel(
                 if (comp.status == "COMPLETED" && comp.settlement.isNotEmpty()) {
                     val names = comp.participants.associateBy { it.userId }
                     comp.settlement.forEach { line ->
-                        val from = names[line.fromUserId]?.displayName ?: "Player"
-                        val to = names[line.toUserId]?.displayName ?: "Winner"
+                        val from = names[line.fromUserId]?.username ?: "Player"
+                        val to = names[line.toUserId]?.username ?: "Winner"
                         Text(
                             "$from owes $to ${formatStakeAmount(line.amount, line.currency)}",
                             style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
@@ -167,7 +173,7 @@ fun CompetitionStakesPanel(
                 }
 
                 if (comp.stakeType == "CUSTOM" && open && comp.joined && !isCreator) {
-                    OutlinedButton(onClick = { showSuggestDialog = true }, shape = RoundedCornerShape(10.dp)) {
+                    OutlinedButton(onClick = { showSuggestDialog = true }, shape = MaterialTheme.shapes.small) {
                         Text("Suggest a prize or penalty")
                     }
                 }
@@ -180,17 +186,17 @@ fun CompetitionStakesPanel(
                         pending.forEach { s ->
                             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text(
-                                    "${s.user?.displayName ?: "Player"} suggests a ${s.kind.lowercase()}: ${s.text}",
+                                    "${s.user?.username ?: "Player"} suggests a ${s.kind.lowercase()}: ${s.text}",
                                     style = MaterialTheme.typography.bodyMedium,
                                 )
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Button(
                                         onClick = { viewModel.resolveSuggestion(comp.id, s.id, true) },
-                                        shape = RoundedCornerShape(10.dp),
+                                        shape = MaterialTheme.shapes.small,
                                     ) { Text("Accept") }
                                     OutlinedButton(
                                         onClick = { viewModel.resolveSuggestion(comp.id, s.id, false) },
-                                        shape = RoundedCornerShape(10.dp),
+                                        shape = MaterialTheme.shapes.small,
                                     ) { Text("Decline") }
                                 }
                             }
@@ -212,10 +218,12 @@ fun CompetitionStakesPanel(
             }
 
             if (hasPhotos) {
-                Text(
-                    "Progress photos",
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                )
+                if (hasStakes) {
+                    Text(
+                        "Progress photos",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    )
+                }
                 Text(
                     text = when (comp.photoPolicy) {
                         "EVERY_LOG" -> "A photo is required with every log."
@@ -247,7 +255,7 @@ fun CompetitionStakesPanel(
                 Button(
                     onClick = { picker.launch("image/*") },
                     enabled = !uploading,
-                    shape = RoundedCornerShape(10.dp),
+                    shape = MaterialTheme.shapes.small,
                 ) {
                     Text(if (uploading) "Uploading…" else "Add progress photo")
                 }
@@ -267,10 +275,10 @@ fun CompetitionStakesPanel(
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier
                                     .size(96.dp)
-                                    .clip(RoundedCornerShape(10.dp)),
+                                    .clip(MaterialTheme.shapes.medium),
                             )
                             Text(
-                                photo.user?.displayName ?: "",
+                                photo.user?.username ?: "",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -297,8 +305,8 @@ private fun SuggestStakeDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = kind == "PENALTY", onClick = { kind = "PENALTY" }, label = { Text("Penalty") })
-                    FilterChip(selected = kind == "PRIZE", onClick = { kind = "PRIZE" }, label = { Text("Prize") })
+                    FilterChip(colors = selectedChipColors(), selected = kind == "PENALTY", onClick = { kind = "PENALTY" }, label = { Text("Penalty") })
+                    FilterChip(colors = selectedChipColors(), selected = kind == "PRIZE", onClick = { kind = "PRIZE" }, label = { Text("Prize") })
                 }
                 OutlinedTextField(
                     value = text,
@@ -309,10 +317,10 @@ private fun SuggestStakeDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { onSubmit(kind, text.trim()) }, enabled = text.trim().length >= 2) {
+            TextButton(shape = MaterialTheme.shapes.small, onClick = { onSubmit(kind, text.trim()) }, enabled = text.trim().length >= 2) {
                 Text("Send to creator")
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = { TextButton(shape = MaterialTheme.shapes.small, onClick = onDismiss) { Text("Cancel") } },
     )
 }

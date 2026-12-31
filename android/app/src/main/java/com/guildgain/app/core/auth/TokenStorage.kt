@@ -69,7 +69,9 @@ class TokenStorage @Inject constructor(
     }
 
     init {
-        RuntimeServerConfig.apiBaseUrl = getApiBaseUrl()
+        RuntimeServerConfig.apiBaseUrl = normalizeServerBaseUrl(
+            prefs.getString(KEY_API_BASE_URL, null)?.takeIf { it.isNotBlank() } ?: BuildConfig.API_BASE_URL,
+        )
     }
 
     fun getServerConfig(): ServerConfig = ServerConfig(
@@ -117,10 +119,8 @@ class TokenStorage @Inject constructor(
         prefs.edit().putBoolean(KEY_SERVER_CONNECTED, false).apply()
     }
 
-    fun getApiBaseUrl(): String =
-        normalizeServerBaseUrl(
-            prefs.getString(KEY_API_BASE_URL, null)?.takeIf { it.isNotBlank() } ?: BuildConfig.API_BASE_URL,
-        )
+    /** Every request asks for this, so it comes from memory instead of being decrypted each time. */
+    fun getApiBaseUrl(): String = RuntimeServerConfig.apiBaseUrl
 
     fun getAuthentikIssuerUrl(): String =
         prefs.getString(KEY_AUTHENTIK_ISSUER_URL, null)?.takeIf { it.isNotBlank() }
@@ -158,7 +158,6 @@ class TokenStorage @Inject constructor(
     }
 
     fun getLocalAccessToken(): String? = prefs.getString(KEY_LOCAL_ACCESS_TOKEN, null)
-    fun getLocalRefreshToken(): String? = prefs.getString(KEY_LOCAL_REFRESH_TOKEN, null)
     fun getLocalExpiresAtMillis(): Long = prefs.getLong(KEY_LOCAL_EXPIRES_AT, 0L)
 
     fun clearLocalTokens() {
@@ -176,15 +175,6 @@ class TokenStorage @Inject constructor(
 
     fun setLastHealthSync(instant: Instant) {
         prefs.edit().putString(KEY_LAST_HEALTH_SYNC, instant.toString()).apply()
-    }
-
-    fun isDarkThemePreferred(): Boolean? {
-        if (!prefs.contains(KEY_DARK_THEME)) return null
-        return prefs.getBoolean(KEY_DARK_THEME, true)
-    }
-
-    fun setDarkThemePreferred(dark: Boolean) {
-        prefs.edit().putBoolean(KEY_DARK_THEME, dark).apply()
     }
 
     fun getThemeMode(): String {
@@ -271,6 +261,18 @@ class TokenStorage @Inject constructor(
         prefs.edit().putBoolean(KEY_AUTO_CHECK_UPDATES, enabled).apply()
     }
 
+    fun isDailyRecapEnabled(): Boolean = prefs.getBoolean(KEY_DAILY_RECAP, true)
+
+    fun setDailyRecapEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_DAILY_RECAP, enabled).apply()
+    }
+
+    fun getRecapShownDate(userId: String): String? = prefs.getString(KEY_RECAP_SHOWN + userId, null)
+
+    fun setRecapShownDate(userId: String, date: String) {
+        prefs.edit().putString(KEY_RECAP_SHOWN + userId, date).apply()
+    }
+
     fun getDismissedUpdateKey(): String? = prefs.getString(KEY_DISMISSED_UPDATE_KEY, null)
 
     fun setDismissedUpdateKey(key: String?) {
@@ -303,6 +305,8 @@ class TokenStorage @Inject constructor(
         const val KEY_BG_SYNC_INTERVAL_HOURS = "pref_bg_sync_interval_hours"
         const val KEY_AUTO_SYNC_ON_OPEN = "pref_auto_sync_on_open"
         const val KEY_AUTO_CHECK_UPDATES = "pref_auto_check_updates"
+        const val KEY_DAILY_RECAP = "pref_daily_recap"
+        const val KEY_RECAP_SHOWN = "recap_shown_"
         const val KEY_DISMISSED_UPDATE_KEY = "dismissed_update_key"
         const val KEY_ONBOARDING_COMPLETED = "onboarding_completed"
         const val KEY_API_BASE_URL = "server_api_base_url"

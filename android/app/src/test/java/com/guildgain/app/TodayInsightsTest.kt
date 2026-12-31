@@ -1,5 +1,7 @@
 package com.guildgain.app
 
+import com.guildgain.app.data.repository.rankLabel
+import com.guildgain.app.data.repository.shareRanks
 import com.guildgain.app.core.database.CachedActivityEntity
 import com.guildgain.app.core.database.CachedCompetitionEntity
 import com.guildgain.app.core.network.dto.CompetitionDetailDto
@@ -8,9 +10,11 @@ import com.guildgain.app.core.network.dto.CurrentPeriodDto
 import com.guildgain.app.core.network.dto.GuildLeaderboardEntryDto
 import com.guildgain.app.core.network.dto.PayoutBreakdownDto
 import com.guildgain.app.ui.home.computeCompetitionStandingInsight
+import com.guildgain.app.ui.home.activeDaysLabel
 import com.guildgain.app.ui.home.computeDailyHealthSummary
 import com.guildgain.app.ui.home.computeGuildStandingSummary
 import com.guildgain.app.ui.home.formatTimeRemaining
+import com.guildgain.app.ui.home.guildCardRows
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -98,7 +102,7 @@ class TodayInsightsTest {
         )
 
         val secondPlace = computeCompetitionStandingInsight(comp, detail, "noah", fixedNow)
-        assertEquals("1.2 km behind Maya", secondPlace.gapLabel)
+        assertEquals("1.2 km behind maya", secondPlace.gapLabel)
         assertEquals("To finish", secondPlace.secondaryMetricTitle)
         assertEquals("2.6 km left", secondPlace.secondaryMetricValue)
         assertEquals("2.6 km to cross the finish line", secondPlace.headline)
@@ -263,10 +267,36 @@ class TodayInsightsTest {
         val standing = computeGuildStandingSummary(entries, "noah", "monthly")
         assertEquals(2, standing.myRank)
         assertEquals(2, standing.totalMembers)
-        assertEquals("180 XP behind Maya Chen", standing.gapLabel)
+        assertEquals("180 XP behind maya", standing.gapLabel)
 
         assertEquals("2d 0h left", formatTimeRemaining("2026-12-21T12:00:00Z", fixedNow))
         assertEquals("Ended", formatTimeRemaining("2026-12-19T11:00:00Z", fixedNow))
+    }
+
+    @Test
+    fun `ties share a place and no score means no place`() {
+        fun entry(id: String, score: Int) = GuildLeaderboardEntryDto(9, id, id, id, null, "MEMBER", 1, 0, 0, score)
+        val ranked = shareRanks(listOf(entry("a", 50), entry("b", 50), entry("c", 20), entry("d", 0)))
+        assertEquals(listOf(1, 1, 3, 4), ranked.map { it.rank })
+        assertEquals(listOf("1", "1", "3", "-"), ranked.map(::rankLabel))
+        assertEquals("Tied with a", computeGuildStandingSummary(ranked, "b", "monthly").gapLabel)
+
+        val none = computeGuildStandingSummary(shareRanks(listOf(entry("a", 0), entry("b", 0))), "a", "monthly")
+        assertEquals(null, none.myRank)
+        assertEquals("", none.gapLabel)
+    }
+
+    @Test
+    fun `guild card rows stop at ten but always include my own`() {
+        val entries = (1..14).map {
+            GuildLeaderboardEntryDto(it, "u$it", "u$it", "User $it", null, "MEMBER", 1, 0, 0, 100 - it)
+        }
+        fun ranks(list: List<GuildLeaderboardEntryDto>, me: String?) = guildCardRows(list, me).map { it.rank }
+
+        assertEquals((1..10).toList(), ranks(entries, "u3"))
+        assertEquals((1..10).toList() + 13, ranks(entries, "u13"))
+        assertEquals((1..10).toList(), ranks(entries, null))
+        assertEquals((1..4).toList(), ranks(entries.take(4), "u4"))
     }
 
     @Test
@@ -412,5 +442,12 @@ class TodayInsightsTest {
             "50 pushups",
             com.guildgain.app.ui.components.formatMetricValue(50.0, "REPS", "pushups", com.guildgain.app.core.prefs.UnitSystem.IMPERIAL),
         )
+    }
+
+    @Test
+    fun `active days wording`() {
+        assertEquals("1 active day", activeDaysLabel(1))
+        assertEquals("0 active days", activeDaysLabel(0))
+        assertEquals("4 active days", activeDaysLabel(4))
     }
 }

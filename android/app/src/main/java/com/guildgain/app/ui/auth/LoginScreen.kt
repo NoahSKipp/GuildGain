@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -67,7 +66,6 @@ fun LoginScreen(
         mutableStateOf(serverConfig.apiBaseUrl.trimEnd('/'))
     }
     var username by remember { mutableStateOf("") }
-    var displayName by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var registerMode by remember { mutableStateOf(false) }
 
@@ -90,7 +88,7 @@ fun LoginScreen(
             ) {
                 if (error != null) {
                     Surface(
-                        shape = RoundedCornerShape(10.dp),
+                        shape = MaterialTheme.shapes.medium,
                         color = MaterialTheme.colorScheme.errorContainer,
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.35f)),
                         modifier = Modifier.fillMaxWidth(),
@@ -109,7 +107,7 @@ fun LoginScreen(
                         Button(
                             onClick = { viewModel.connectToServer(serverUrlInput) },
                             enabled = !isLoading && serverUrlInput.isNotBlank(),
-                            shape = RoundedCornerShape(10.dp),
+                            shape = MaterialTheme.shapes.small,
                             elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -131,7 +129,7 @@ fun LoginScreen(
                         Button(
                             onClick = { viewModel.connectToServer(serverConfig.apiBaseUrl) },
                             enabled = !isLoading,
-                            shape = RoundedCornerShape(10.dp),
+                            shape = MaterialTheme.shapes.small,
                             elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -151,7 +149,7 @@ fun LoginScreen(
                                 }
                             },
                             enabled = !isLoading,
-                            shape = RoundedCornerShape(10.dp),
+                            shape = MaterialTheme.shapes.small,
                             elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -173,13 +171,13 @@ fun LoginScreen(
                         Button(
                             onClick = {
                                 if (registerMode) {
-                                    viewModel.registerLocal(username, displayName, password)
+                                    viewModel.registerLocal(username, password)
                                 } else {
                                     viewModel.loginLocal(username, password)
                                 }
                             },
                             enabled = !isLoading && username.isNotBlank() && password.isNotBlank(),
-                            shape = RoundedCornerShape(10.dp),
+                            shape = MaterialTheme.shapes.small,
                             elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -220,9 +218,9 @@ fun LoginScreen(
                 Box(
                     modifier = Modifier
                         .size(34.dp)
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(MaterialTheme.shapes.medium)
                         .background(MaterialTheme.colorScheme.surfaceContainer)
-                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(10.dp)),
+                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, MaterialTheme.shapes.medium),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
@@ -273,7 +271,7 @@ fun LoginScreen(
             } else {
                 // Connected server summary bar
                 Surface(
-                    shape = RoundedCornerShape(10.dp),
+                    shape = MaterialTheme.shapes.medium,
                     color = MaterialTheme.colorScheme.surfaceContainer,
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                     modifier = Modifier.fillMaxWidth(),
@@ -301,7 +299,7 @@ fun LoginScreen(
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
-                        TextButton(onClick = { viewModel.changeServer() }) {
+                        TextButton(shape = MaterialTheme.shapes.small, onClick = { viewModel.changeServer() }) {
                             Text("Change")
                         }
                     }
@@ -370,15 +368,6 @@ fun LoginScreen(
                                 textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
                                 modifier = Modifier.fillMaxWidth(),
                             )
-                            if (registerMode) {
-                                OutlinedTextField(
-                                    value = displayName,
-                                    onValueChange = { displayName = it },
-                                    label = { Text("Display name") },
-                                    singleLine = true,
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                            }
                             OutlinedTextField(
                                 value = password,
                                 onValueChange = { password = it },
@@ -392,13 +381,13 @@ fun LoginScreen(
                                 OutlinedButton(
                                     onClick = {
                                         if (registerMode) {
-                                            viewModel.registerLocal(username, displayName, password)
+                                            viewModel.registerLocal(username, password)
                                         } else {
                                             viewModel.loginLocal(username, password)
                                         }
                                     },
                                     enabled = !isLoading && username.isNotBlank() && password.isNotBlank(),
-                                    shape = RoundedCornerShape(10.dp),
+                                    shape = MaterialTheme.shapes.small,
                                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -408,6 +397,7 @@ fun LoginScreen(
                                 }
                             }
                             TextButton(
+                                shape = MaterialTheme.shapes.small,
                                 onClick = {
                                     viewModel.clearError()
                                     registerMode = !registerMode

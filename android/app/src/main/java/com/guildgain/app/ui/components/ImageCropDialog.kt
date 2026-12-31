@@ -27,6 +27,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -44,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import kotlin.math.max
@@ -82,6 +84,7 @@ fun ImageCropDialog(
     onCropped: (Uri) -> Unit,
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var bitmap by remember(uri) { mutableStateOf<Bitmap?>(null) }
     var failed by remember(uri) { mutableStateOf(false) }
     var zoom by remember(uri) { mutableStateOf(1f) }
@@ -185,10 +188,11 @@ fun ImageCropDialog(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                OutlinedButton(onClick = onCancel, modifier = Modifier.weight(1f), enabled = !saving) {
+                OutlinedButton(shape = MaterialTheme.shapes.small, onClick = onCancel, modifier = Modifier.weight(1f), enabled = !saving) {
                     Text("Cancel")
                 }
                 Button(
+                    shape = MaterialTheme.shapes.small,
                     onClick = {
                         val b = bitmap ?: return@Button
                         val v = viewport.takeIf { it > 0f } ?: return@Button
@@ -198,17 +202,22 @@ fun ImageCropDialog(
                         val srcSide = (v / s).coerceAtMost(minOf(b.width, b.height).toFloat())
                         val srcLeft = ((b.width * s / 2f - v / 2f - o.x) / s).coerceIn(0f, b.width - srcSide)
                         val srcTop = ((b.height * s / 2f - v / 2f - o.y) / s).coerceIn(0f, b.height - srcSide)
-                        val cropped = Bitmap.createBitmap(
-                            b,
-                            srcLeft.roundToInt(),
-                            srcTop.roundToInt(),
-                            srcSide.roundToInt().coerceAtLeast(1),
-                            srcSide.roundToInt().coerceAtLeast(1),
-                        )
-                        val scaled = Bitmap.createScaledBitmap(cropped, OUTPUT_SIDE, OUTPUT_SIDE, true)
-                        val file = File(context.cacheDir, "crop_${System.currentTimeMillis()}.jpg")
-                        file.outputStream().use { scaled.compress(Bitmap.CompressFormat.JPEG, 90, it) }
-                        onCropped(Uri.fromFile(file))
+                        scope.launch {
+                            val file = withContext(Dispatchers.IO) {
+                                val cropped = Bitmap.createBitmap(
+                                    b,
+                                    srcLeft.roundToInt(),
+                                    srcTop.roundToInt(),
+                                    srcSide.roundToInt().coerceAtLeast(1),
+                                    srcSide.roundToInt().coerceAtLeast(1),
+                                )
+                                val scaled = Bitmap.createScaledBitmap(cropped, OUTPUT_SIDE, OUTPUT_SIDE, true)
+                                val file = File(context.cacheDir, "crop_${System.currentTimeMillis()}.jpg")
+                                file.outputStream().use { scaled.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+                                file
+                            }
+                            onCropped(Uri.fromFile(file))
+                        }
                     },
                     modifier = Modifier.weight(1f),
                     enabled = bitmap != null && !saving,

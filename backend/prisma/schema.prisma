@@ -132,6 +132,8 @@ model User {
 
   ownedGuilds         Guild[]                  @relation("GuildOwner")
   guildMemberships    GuildMember[]
+  roastsWritten       GuildRoast[]          @relation("RoastAuthor")
+  roastsReceived      GuildRoast[]          @relation("RoastTarget")
   sentFriendships     Friendship[]             @relation("FriendshipRequester")
   receivedFriendships Friendship[]             @relation("FriendshipAddressee")
   createdTemplates    CompetitionTemplate[]    @relation("TemplateCreator")
@@ -143,6 +145,8 @@ model User {
   guildEvents         GuildEvent[]             @relation("GuildEventActor")
   progressPhotos      ProgressPhoto[]
   guildPosts          GuildPost[]
+  postLikes           PostLike[]
+  postComments        PostComment[]
   stakeSuggestions    StakeSuggestion[]
   notifications       Notification[]
 
@@ -166,6 +170,7 @@ model Guild {
   templates    CompetitionTemplate[]
   competitions Competition[]
   events       GuildEvent[]
+  roasts       GuildRoast[]
   posts        GuildPost[]
 
   @@map("guilds")
@@ -329,6 +334,7 @@ model ActivityLog {
 
   @@unique([userId, externalRecordId])
   @@index([userId, metricType, recordedAt])
+  @@index([userId, recordedAt])
   @@index([competitionId])
   @@map("activity_logs")
 }
@@ -392,14 +398,49 @@ model GuildPost {
   progressPhotoId String?  @map("progress_photo_id") @db.Uuid
   isVisible       Boolean  @default(true) @map("is_visible")
   createdAt       DateTime @default(now()) @map("created_at")
+  /// Set only on daily challenge posts: the author's local day and its bounds.
+  localDate       String?   @map("local_date")
+  dayStart        DateTime? @map("day_start")
+  dayEnd          DateTime? @map("day_end")
+  /// The challenge and sessions of a daily post whose challenge was deleted.
+  snapshot        Json?
 
   guild         Guild          @relation(fields: [guildId], references: [id], onDelete: Cascade)
   author        User           @relation(fields: [authorId], references: [id], onDelete: Cascade)
   progressPhoto ProgressPhoto? @relation(fields: [progressPhotoId], references: [id], onDelete: SetNull)
+  likes         PostLike[]
+  comments      PostComment[]
 
   @@index([guildId, createdAt])
   @@index([authorId])
+  @@unique([authorId, competitionId, localDate])
   @@map("guild_posts")
+}
+
+model PostLike {
+  postId    String   @map("post_id") @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at")
+
+  post GuildPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  user User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([postId, userId])
+  @@map("post_likes")
+}
+
+model PostComment {
+  id        String   @id @default(uuid()) @db.Uuid
+  postId    String   @map("post_id") @db.Uuid
+  authorId  String   @map("author_id") @db.Uuid
+  text      String
+  createdAt DateTime @default(now()) @map("created_at")
+
+  post   GuildPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  author User      @relation(fields: [authorId], references: [id], onDelete: Cascade)
+
+  @@index([postId, createdAt])
+  @@map("post_comments")
 }
 
 model StakeSuggestion {
@@ -433,4 +474,22 @@ model Notification {
 
   @@index([userId, readAt, createdAt])
   @@map("notifications")
+}
+
+/// One line a guild member wrote about another who missed a day.
+model GuildRoast {
+  id        String   @id @default(uuid()) @db.Uuid
+  guildId   String   @map("guild_id") @db.Uuid
+  localDate String   @map("local_date")
+  authorId  String   @map("author_id") @db.Uuid
+  targetId  String   @map("target_id") @db.Uuid
+  text      String
+  createdAt DateTime @default(now()) @map("created_at")
+
+  guild  Guild @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  author User  @relation("RoastAuthor", fields: [authorId], references: [id], onDelete: Cascade)
+  target User  @relation("RoastTarget", fields: [targetId], references: [id], onDelete: Cascade)
+
+  @@unique([guildId, localDate, authorId, targetId])
+  @@map("guild_roasts")
 }

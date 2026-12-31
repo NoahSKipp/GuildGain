@@ -33,7 +33,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -50,6 +49,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontFamily
@@ -61,7 +61,6 @@ import coil.compose.AsyncImage
 import com.guildgain.app.core.auth.RuntimeServerConfig
 import com.guildgain.app.core.health.StrengthVolumeCalculator
 import com.guildgain.app.core.prefs.UnitSystem
-import com.guildgain.app.core.theme.AmberGold
 import com.guildgain.app.core.theme.GuildGainNumericStyles
 import java.util.Locale
 
@@ -100,10 +99,6 @@ fun sportIcon(sportCategory: String): ImageVector = when (sportCategory) {
     else -> Icons.Rounded.Star
 }
 
-@Composable
-fun sportAccent(@Suppress("UNUSED_PARAMETER") sportCategory: String): Color =
-    MaterialTheme.colorScheme.primary
-
 fun formatMetricValue(
     value: Double,
     metricType: String,
@@ -133,19 +128,6 @@ fun formatMetricValue(
     }
 }
 
-fun formatMetricShort(metricType: String): String = when (metricType) {
-    "DISTANCE_KM" -> "km"
-    "STEPS" -> "steps"
-    "VOLUME_KG" -> "kg"
-    "ACTIVE_MINUTES" -> "min"
-    "CALORIES_KCAL" -> "kcal"
-    "WORKOUT_COUNT" -> "sessions"
-    "REPS" -> "reps"
-    "DURATION_SECONDS" -> "s"
-    "CUSTOM_POINTS" -> "pts"
-    else -> ""
-}
-
 fun formatWinCondition(condition: String): String = when (condition) {
     "FIRST_TO_GOAL" -> "First to Goal"
     "MOST_IN_TIMEFRAME" -> "Most in Timeframe"
@@ -163,9 +145,9 @@ fun HairlineSectionCard(
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(10.dp),
+        shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surfaceContainer,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+        border = cardBorder(),
         shadowElevation = 0.dp,
         tonalElevation = 0.dp,
     ) {
@@ -190,7 +172,7 @@ fun SkeletonBox(
     )
     Box(
         modifier = modifier
-            .alpha(alpha)
+            .graphicsLayer { this.alpha = alpha }
             .clip(RoundedCornerShape(cornerRadius))
             .background(MaterialTheme.colorScheme.surfaceContainerHigh),
     )
@@ -364,7 +346,7 @@ fun XpPill(
     // Amber reserved strictly for 1st-place rank and XP awards
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(8.dp),
+        shape = MaterialTheme.shapes.small,
         color = MaterialTheme.colorScheme.tertiaryContainer,
     ) {
         Row(
@@ -390,7 +372,7 @@ fun SportCategoryChip(
     // Quiet monochrome hairline chip (reserves teal for active progress, amber for 1st/XP)
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(8.dp),
+        shape = MaterialTheme.shapes.small,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
@@ -438,7 +420,7 @@ fun EmptyStateCard(
                 Spacer(modifier = Modifier.height(4.dp))
                 Button(
                     onClick = onAction,
-                    shape = RoundedCornerShape(999.dp),
+                    shape = MaterialTheme.shapes.small,
                     elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp),
                 ) {
                     Text(actionLabel)
@@ -537,7 +519,7 @@ fun ManualStrengthLogSheet(
             }
 
             Surface(
-                shape = RoundedCornerShape(10.dp),
+                shape = MaterialTheme.shapes.medium,
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 modifier = Modifier.fillMaxWidth(),
@@ -576,13 +558,10 @@ fun ManualStrengthLogSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(50.dp),
-                shape = RoundedCornerShape(10.dp),
+                shape = MaterialTheme.shapes.small,
             ) {
                 Text("Save workout")
             }
         }
     }
 }
-
-@Suppress("unused")
-private val unusedAmberCheck = AmberGold

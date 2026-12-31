@@ -1,0 +1,122 @@
+package com.guildgain.app
+
+import android.net.Uri
+import com.guildgain.app.core.network.dto.DayStatusDto
+import com.guildgain.app.core.network.dto.FeedPostDto
+import com.guildgain.app.data.repository.GuildGainRepository
+import com.guildgain.app.ui.feed.FinishDayViewModel
+import io.mockk.coEvery
+import io.mockk.coVerify
+import io.mockk.mockk
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import okhttp3.ResponseBody.Companion.toResponseBody
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import retrofit2.HttpException
+import retrofit2.Response
+import java.io.IOException
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class FinishDayViewModelTest {
+
+    private val repository = mockk<GuildGainRepository>()
+    private val post = mockk<FeedPostDto>()
+    private val ready = DayStatusDto(localDate = "2026-12-31", sessionCount = 2, canFinish = true)
+
+    @Before
+    fun setUp() {
+        Dispatchers.setMain(UnconfinedTestDispatcher())
+        coEvery { repository.getDayStatus("run", any()) } returns Result.success(ready)
+    }
+
+    @After
+    fun tearDown() = Dispatchers.resetMain()
+
+    private fun opened() = FinishDayViewModel(repository).apply { open("run") }
+
+    @Test
+    fun `posting closes the popup and marks the day finished`() = runTest {
+        coEvery { repository.finishDay("run", any(), "Good one", null) } returns Result.success(post)
+        val viewModel = opened()
+
+        viewModel.post("  Good one ", null)
+
+        assertNull(viewModel.ui.value)
+        assertTrue(viewModel.status.value!!.finished)
+    }
+
+    @Test
+    fun `a day with nothing to finish does not open the popup`() = runTest {
+        coEvery { repository.getDayStatus("run", any()) } returns
+            Result.success(ready.copy(sessionCount = 0, canFinish = false))
+
+        assertNull(opened().ui.value)
+    }
+
+    @Test
+    fun `network failure keeps the popup for a retry without uploading twice`() = runTest {
+        val photo = mockk<Uri>()
+        coEvery { repository.uploadPhoto(photo) } returns Result.success("/uploads/photos/a.jpg")
+        coEvery { repository.finishDay("run", any(), null, "/uploads/photos/a.jpg") } returnsMany
+            listOf(Result.failure(IOException("offline")), Result.success(post))
+        val viewModel = opened()
+        val window = viewModel.ui.value!!.window
+
+        viewModel.post("", photo)
+        assertEquals("offline", viewModel.ui.value?.error)
+        assertEquals(window, viewModel.ui.value?.window)
+
+        viewModel.post("", photo)
+        assertNull(viewModel.ui.value)
+        coVerify(exactly = 1) { repository.uploadPhoto(photo) }
+    }
+
+    @Test
+    fun `a day the server refuses closes the popup instead of trapping the member`() = runTest {
+        val refused = HttpException(
+            Response.error<Unit>(409, """{"message":"Log a session before finishing."}""".toResponseBody()),
+        )
+        coEvery { repository.finishDay("run", any(), null, null) } returns Result.failure(refused)
+        val viewModel = opened()
+
+        viewModel.post("", null)
+
+        assertNull(viewModel.ui.value)
+        assertEquals("Log a session before finishing.", viewModel.message.value)
+    }
+
+    @Test
+    fun `a rejected photo keeps the popup so it can be removed`() = runTest {
+        val photo = mockk<Uri>()
+        coEvery { repository.uploadPhoto(photo) } returns Result.failure(
+            HttpException(Response.error<Unit>(413, "".toResponseBody())),
+        )
+        val viewModel = opened()
+
+        viewModel.post("", photo)
+
+        assertNotNull(viewModel.ui.value?.error)
+    }
+
+    @Test
+    fun `a burst of reloads asks the server once more, not once each`() = runTest {
+        val viewModel = FinishDayViewModel(repository)
+
+        viewModel.load("run")
+        repeat(3) { viewModel.load("run") }
+        advanceUntilIdle()
+
+        coVerify(exactly = 2) { repository.getDayStatus("run", any()) }
+    }
+}

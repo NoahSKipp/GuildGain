@@ -3,6 +3,7 @@ import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
 import type { AppEnv } from '../config/env.js';
 import { blankOrNullToNull, nullToUndefined } from '../lib/zod-helpers.js';
+import { loadDailyPosts } from '../services/daily-post-service.js';
 import { getPhotoStatus } from '../services/photo-policy.js';
 import { createNotification } from '../services/stakes.js';
 import { saveImageUpload } from '../services/upload-service.js';
@@ -112,9 +113,19 @@ export const socialRoutes: FastifyPluginAsync<SocialRoutesOptions> = async (fast
       take: query.data.limit,
     });
 
+    // Daily challenge posts need a caption here, and drop off once nothing is left to show.
+    const daily = posts.filter((p) => p.localDate);
+    const loaded = await loadDailyPosts(prisma, daily, request.user.id);
+    const views = new Map(daily.map((p, i) => [p.id, loaded[i]]));
+    const shown = posts.map((p) => {
+      if (!p.localDate) return p;
+      const view = views.get(p.id)?.view;
+      return view ? { ...p, text: p.text ?? `${view.competition.name}: finished the day` } : null;
+    });
+
     return {
       boardHidden: false,
-      posts: posts.map((p) => ({
+      posts: shown.filter((p) => p !== null).map((p) => ({
         id: p.id,
         author: p.author,
         text: p.text,
@@ -377,7 +388,7 @@ export const socialRoutes: FastifyPluginAsync<SocialRoutesOptions> = async (fast
       userId: competition.creatorId,
       type: 'STAKE_SUGGESTION',
       title: `New ${body.data.kind === 'PENALTY' ? 'penalty' : 'prize'} idea`,
-      body: `${request.user.displayName} suggested for "${competition.name}": ${body.data.text}`,
+      body: `${request.user.username} suggested for "${competition.name}": ${body.data.text}`,
       data: { competitionId: competition.id, suggestionId: suggestion.id },
     });
 

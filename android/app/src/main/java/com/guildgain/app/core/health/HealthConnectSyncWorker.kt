@@ -21,7 +21,7 @@ class HealthConnectSyncWorker @AssistedInject constructor(
         if (!authManager.isAuthenticated) {
             return Result.success()
         }
-        return repository.syncHealthConnect().fold(
+        return repository.syncHealthConnect(refreshAfter = false).fold(
             onSuccess = {
                 repository.refreshDashboard()
                 Result.success()

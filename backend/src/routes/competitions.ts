@@ -17,6 +17,7 @@ import {
 } from '../lib/zod-helpers.js';
 import {
   getCurrentPeriodForUser,
+  loadRuleLogs,
   previewCompetitionXp,
   refreshActiveCompetitionRulesIfNeeded,
   type CompetitionSchedulerHooks,
@@ -31,6 +32,7 @@ import {
   parseRulesConfig,
   previewCompetitionSchedule,
 } from '../services/rules-engine.js';
+import { preserveDailyPosts } from '../services/daily-post-service.js';
 import { computeMoneySettlement } from '../services/stakes.js';
 import { getPhotoStatus } from '../services/photo-policy.js';
 import {
@@ -141,9 +143,11 @@ export const competitionRoutes: FastifyPluginAsync<CompetitionRoutesOptions> = a
       orderBy: [{ startTime: 'desc' }],
     });
 
+    const logs = await loadRuleLogs(opts.prisma, competitions, request.user.id);
+
     const summaries = await Promise.all(
       competitions.map(async (c) => {
-        await refreshActiveCompetitionRulesIfNeeded(opts.prisma, c);
+        await refreshActiveCompetitionRulesIfNeeded(opts.prisma, c, logs);
         const myEntry = c.participants.find((p) => p.userId === request.user.id);
         const sortedLive = [...c.participants].sort((a, b) =>
           compareParticipantsForCondition(a, b, c.winCondition),
@@ -156,6 +160,8 @@ export const competitionRoutes: FastifyPluginAsync<CompetitionRoutesOptions> = a
           opts.prisma,
           c,
           myEntry ? request.user.id : null,
+          undefined,
+          logs,
         );
 
         return {
@@ -389,7 +395,7 @@ export const competitionRoutes: FastifyPluginAsync<CompetitionRoutesOptions> = a
             guildId: data.guildId,
             actorUserId: request.user.id,
             eventType: 'COMPETITION_CREATED',
-            summary: `${request.user.displayName} started "${competition.name}".`,
+            summary: `${request.user.username} started "${competition.name}".`,
             metadata: { competitionId: competition.id },
           },
         });
@@ -517,6 +523,8 @@ export const competitionRoutes: FastifyPluginAsync<CompetitionRoutesOptions> = a
       opts.prisma,
       competition,
       isParticipant ? request.user.id : null,
+      undefined,
+      analyticsLogs,
     );
     const schedulePreview = previewCompetitionSchedule({
       startTime: competition.startTime,
@@ -798,12 +806,13 @@ export const competitionRoutes: FastifyPluginAsync<CompetitionRoutesOptions> = a
             guildId: competition.guildId,
             actorUserId: request.user.id,
             eventType: 'COMPETITION_DELETED',
-            summary: `${request.user.displayName} deleted challenge "${competition.name}".`,
+            summary: `${request.user.username} deleted challenge "${competition.name}".`,
           },
         });
       }
+      await preserveDailyPosts(tx, competition);
       await tx.competition.delete({ where: { id: competition.id } });
-    });
+    }, { timeout: 120_000 }); // snapshotting a long challenge takes more than the 5s default
 
     return { deleted: true, id: competition.id };
   });

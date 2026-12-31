@@ -1,34 +1,28 @@
 package com.guildgain.app.core.theme
 
 import androidx.compose.material3.Typography
-import android.graphics.Typeface
+import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.unit.sp
+import com.guildgain.app.R
 
-/**
- * Shared typography scale paired for hardware-utility legibility:
- * - UI & headings: clean sans family (mirrors Plus Jakarta Sans on Web)
- * - Metrics, ranks, XP, countdowns: FontFamily.Monospace + tabular numerals ("tnum")
- */
-/** Condensed grotesque for numbers and titles (system "sans-serif-condensed", no bundled font). */
-val CondensedFamily: FontFamily = FontFamily(Typeface.create("sans-serif-condensed", Typeface.NORMAL))
+/** Shared type scale: Manrope throughout, tabular numerals ("tnum") for figures. */
+/** Manrope, bundled as one variable font (licence in assets/licenses). */
+@OptIn(ExperimentalTextApi::class)
+val ManropeFamily = FontFamily(
+    listOf(FontWeight.Normal, FontWeight.Medium, FontWeight.SemiBold, FontWeight.Bold, FontWeight.ExtraBold)
+        .map { Font(R.font.manrope, it, variationSettings = FontVariation.Settings(FontVariation.weight(it.weight))) },
+)
 
 object GuildGainNumericStyles {
-    val HeroMetric = TextStyle(
-        fontFamily = CondensedFamily,
-        fontSize = 34.sp,
-        lineHeight = 38.sp,
-        fontWeight = FontWeight.SemiBold,
-        letterSpacing = (-0.5).sp,
-        fontFeatureSettings = "tnum",
-    )
-
     val MetricLarge = TextStyle(
-        fontFamily = CondensedFamily,
+        fontFamily = ManropeFamily,
         fontSize = 25.sp,
         lineHeight = 30.sp,
         fontWeight = FontWeight.SemiBold,
@@ -37,7 +31,7 @@ object GuildGainNumericStyles {
     )
 
     val MetricMedium = TextStyle(
-        fontFamily = CondensedFamily,
+        fontFamily = ManropeFamily,
         fontSize = 17.sp,
         lineHeight = 22.sp,
         fontWeight = FontWeight.Medium,
@@ -45,7 +39,7 @@ object GuildGainNumericStyles {
     )
 
     val MetricSmall = TextStyle(
-        fontFamily = CondensedFamily,
+        fontFamily = ManropeFamily,
         fontSize = 14.sp,
         lineHeight = 18.sp,
         fontWeight = FontWeight.Medium,
@@ -53,7 +47,7 @@ object GuildGainNumericStyles {
     )
 
     val Eyebrow = TextStyle(
-        fontFamily = CondensedFamily,
+        fontFamily = ManropeFamily,
         fontSize = 11.sp,
         lineHeight = 14.sp,
         fontWeight = FontWeight.Medium,
@@ -64,72 +58,80 @@ object GuildGainNumericStyles {
 
 private val BaseTypography = Typography(
     displaySmall = TextStyle(
-        fontFamily = CondensedFamily,
-        fontSize = 30.sp,
-        lineHeight = 36.sp,
-        fontWeight = FontWeight.SemiBold,
+        fontFamily = ManropeFamily,
+        fontSize = 28.sp,
+        lineHeight = 34.sp,
+        fontWeight = FontWeight.Bold,
         letterSpacing = (-0.5).sp,
         fontFeatureSettings = "tnum",
     ),
     headlineMedium = TextStyle(
-        fontFamily = CondensedFamily,
-        fontSize = 28.sp,
-        lineHeight = 33.sp,
-        fontWeight = FontWeight.SemiBold,
-        letterSpacing = (-0.3).sp,
+        fontFamily = ManropeFamily,
+        fontSize = 24.sp,
+        lineHeight = 30.sp,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = (-0.5).sp,
     ),
     headlineSmall = TextStyle(
-        fontFamily = CondensedFamily,
-        fontSize = 23.sp,
-        lineHeight = 28.sp,
-        fontWeight = FontWeight.SemiBold,
-        letterSpacing = (-0.2).sp,
+        fontFamily = ManropeFamily,
+        fontSize = 20.sp,
+        lineHeight = 26.sp,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = (-0.3).sp,
     ),
     titleLarge = TextStyle(
-        fontFamily = CondensedFamily,
-        fontSize = 21.sp,
-        lineHeight = 26.sp,
+        fontFamily = ManropeFamily,
+        fontSize = 17.sp,
+        lineHeight = 23.sp,
         fontWeight = FontWeight.SemiBold,
     ),
     titleMedium = TextStyle(
+        fontFamily = ManropeFamily,
         fontSize = 15.sp,
         lineHeight = 21.sp,
         fontWeight = FontWeight.SemiBold,
     ),
     titleSmall = TextStyle(
+        fontFamily = ManropeFamily,
         fontSize = 14.sp,
         lineHeight = 20.sp,
-        fontWeight = FontWeight.Medium,
+        fontWeight = FontWeight.SemiBold,
     ),
     bodyLarge = TextStyle(
+        fontFamily = ManropeFamily,
         fontSize = 15.sp,
         lineHeight = 22.sp,
-        fontWeight = FontWeight.Normal,
+        fontWeight = FontWeight.Medium,
     ),
     bodyMedium = TextStyle(
-        fontSize = 14.sp,
-        lineHeight = 20.sp,
-        fontWeight = FontWeight.Normal,
-    ),
-    bodySmall = TextStyle(
-        fontSize = 12.sp,
-        lineHeight = 17.sp,
-        fontWeight = FontWeight.Normal,
-    ),
-    labelLarge = TextStyle(
+        fontFamily = ManropeFamily,
         fontSize = 14.sp,
         lineHeight = 20.sp,
         fontWeight = FontWeight.Medium,
     ),
+    bodySmall = TextStyle(
+        fontFamily = ManropeFamily,
+        fontSize = 13.sp,
+        lineHeight = 18.sp,
+        fontWeight = FontWeight.Medium,
+    ),
+    labelLarge = TextStyle(
+        fontFamily = ManropeFamily,
+        fontSize = 13.sp,
+        lineHeight = 18.sp,
+        fontWeight = FontWeight.SemiBold,
+    ),
     labelMedium = TextStyle(
+        fontFamily = ManropeFamily,
         fontSize = 12.sp,
         lineHeight = 16.sp,
         fontWeight = FontWeight.Medium,
         fontFeatureSettings = "tnum",
     ),
     labelSmall = TextStyle(
-        fontSize = 11.sp,
-        lineHeight = 14.sp,
+        fontFamily = ManropeFamily,
+        fontSize = 12.sp,
+        lineHeight = 16.sp,
         fontWeight = FontWeight.Medium,
         fontFeatureSettings = "tnum",
     ),

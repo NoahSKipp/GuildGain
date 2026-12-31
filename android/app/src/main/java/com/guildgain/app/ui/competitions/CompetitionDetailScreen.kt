@@ -1,39 +1,33 @@
 package com.guildgain.app.ui.competitions
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -43,12 +37,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.guildgain.app.ui.components.AppCard
 import com.guildgain.app.ui.components.AppTopBar
+import com.guildgain.app.ui.components.SoftDivider
+import com.guildgain.app.ui.components.TitledSection
+import com.guildgain.app.ui.feed.FinishButton
+import com.guildgain.app.ui.feed.FinishDayDialog
+import com.guildgain.app.ui.feed.FinishDayViewModel
+import com.guildgain.app.ui.feed.finishState
+import androidx.hilt.navigation.compose.hiltViewModel
 import com.guildgain.app.core.theme.AmberGold
 import com.guildgain.app.core.theme.GuildGainNumericStyles
 import com.guildgain.app.ui.components.AvatarProgressRing
@@ -56,7 +57,6 @@ import com.guildgain.app.ui.components.CompetitionDetailSkeleton
 import com.guildgain.app.ui.components.CompetitionLiveFeedCard
 import com.guildgain.app.ui.components.CompetitionTrajectoryChart
 import com.guildgain.app.ui.components.HeadToHeadMatchupCard
-import com.guildgain.app.ui.components.HairlineSectionCard
 import com.guildgain.app.ui.components.HorizontalComparisonBar
 import com.guildgain.app.ui.components.ManualStrengthLogSheet
 import com.guildgain.app.ui.components.MirroredBreakdownCard
@@ -73,9 +73,16 @@ fun CompetitionDetailScreen(
     viewModel: CompetitionsViewModel,
     onBack: () -> Unit,
     onDeleted: () -> Unit = onBack,
+    finishViewModel: FinishDayViewModel = hiltViewModel(),
 ) {
-    val detail by viewModel.detail.collectAsState()
+    val loadedDetail by viewModel.detail.collectAsState()
+    // Until this one arrives the model still holds the challenge opened before it.
+    val detail = loadedDetail?.takeIf { it.id == competitionId }
+    val dayStatus by finishViewModel.status.collectAsState()
+    val finishUi by finishViewModel.ui.collectAsState()
+    val finishMessage by finishViewModel.message.collectAsState()
     val sessions by viewModel.sessions.collectAsState()
+    val photos by viewModel.progressPhotos.collectAsState()
     val message by viewModel.message.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     var showLogSheet by remember { mutableStateOf(false) }
@@ -83,8 +90,7 @@ fun CompetitionDetailScreen(
     var showStakeJoinDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(competitionId) {
-        viewModel.loadDetail(competitionId)
-        viewModel.loadSocial(competitionId)
+        viewModel.open(competitionId)
     }
 
     com.guildgain.app.ui.components.TransientSnackbarEffect(
@@ -92,6 +98,24 @@ fun CompetitionDetailScreen(
         snackbarHostState = snackbarHostState,
         onConsumed = viewModel::clearMessage,
     )
+    com.guildgain.app.ui.components.TransientSnackbarEffect(
+        message = finishMessage,
+        snackbarHostState = snackbarHostState,
+        onConsumed = finishViewModel::clearMessage,
+    )
+
+    // Reload whenever a session is added or removed.
+    LaunchedEffect(competitionId, sessions) {
+        finishViewModel.load(competitionId)
+    }
+    finishUi?.takeIf { it.competitionId == competitionId }?.let { ui ->
+        FinishDayDialog(
+            challengeName = detail?.name.orEmpty(),
+            unitLabel = detail?.unitLabel,
+            ui = ui,
+            onPost = finishViewModel::post,
+        )
+    }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -111,6 +135,12 @@ fun CompetitionDetailScreen(
                                     tint = MaterialTheme.colorScheme.error,
                                 )
                             }
+                        }
+                        if (comp != null && comp.id == competitionId && comp.joined) {
+                            FinishButton(
+                                state = finishState(hasGuild = comp.guildId != null, status = dayStatus),
+                                onClick = { finishViewModel.open(competitionId) },
+                            )
                         }
                     },
             )
@@ -145,11 +175,8 @@ fun CompetitionDetailScreen(
                 .fillMaxSize()
                 .padding(innerPadding),
             contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(28.dp),
         ) {
-            item {
-                CompetitionStakesPanel(comp = comp, viewModel = viewModel, viewerId = viewerId.orEmpty())
-            }
             if (analytics != null && h2h != null && leftParticipant != null && rightParticipant != null) {
                 item {
                     HeadToHeadMatchupCard(
@@ -161,18 +188,18 @@ fun CompetitionDetailScreen(
                             if (comp.status != "COMPLETED" && comp.status != "CANCELLED") {
                                 if (comp.joined) {
                                     OutlinedButton(
+                                        shape = MaterialTheme.shapes.small,
                                         onClick = { viewModel.leaveCompetition(comp.id) },
-                                        shape = RoundedCornerShape(10.dp),
                                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                                     ) {
                                         Text("Leave")
                                     }
                                 } else {
                                     Button(
+                                        shape = MaterialTheme.shapes.small,
                                         onClick = {
                                             if (comp.stakeType == "XP_ONLY") viewModel.joinCompetition(comp.id) else showStakeJoinDialog = true
                                         },
-                                        shape = RoundedCornerShape(10.dp),
                                         elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp),
                                     ) {
                                         Text("Join")
@@ -181,8 +208,8 @@ fun CompetitionDetailScreen(
                             }
                             if (comp.joined && comp.status == "ACTIVE") {
                                 Button(
+                                    shape = MaterialTheme.shapes.small,
                                     onClick = { showLogSheet = true },
-                                    shape = RoundedCornerShape(10.dp),
                                     elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp),
                                 ) {
                                     Text(if (comp.metricType == "VOLUME_KG") "Log lift" else "Log progress")
@@ -192,18 +219,10 @@ fun CompetitionDetailScreen(
                     )
                 }
 
-                item {
-                    MirroredBreakdownCard(
-                        leftParticipant = leftParticipant,
-                        rightParticipant = rightParticipant,
-                        rows = h2h.breakdownRows,
-                    )
-                }
             } else {
                 item {
-                    HairlineSectionCard {
+                    AppCard(padding = 18.dp) {
                         Column(
-                            modifier = Modifier.padding(18.dp),
                             verticalArrangement = Arrangement.spacedBy(14.dp),
                         ) {
                             Row(
@@ -217,9 +236,12 @@ fun CompetitionDetailScreen(
                                 ) {
                                     SportCategoryChip(comp.sportCategory)
                                     Text(
-                                        text = comp.status,
-                                        style = GuildGainNumericStyles.Eyebrow,
+                                        text = comp.status.lowercase().replaceFirstChar { it.uppercase() },
+                                        style = MaterialTheme.typography.labelMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier
+                                            .background(MaterialTheme.colorScheme.surfaceContainerHighest, MaterialTheme.shapes.extraSmall)
+                                            .padding(horizontal = 10.dp, vertical = 4.dp),
                                     )
                                 }
                                 XpPill(comp.calculatedXpPool)
@@ -235,9 +257,8 @@ fun CompetitionDetailScreen(
 
                             comp.currentPeriod?.let { cp ->
                                 Surface(
-                                    shape = RoundedCornerShape(10.dp),
+                                    shape = MaterialTheme.shapes.medium,
                                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                                     modifier = Modifier.fillMaxWidth(),
                                 ) {
                                     Row(
@@ -274,7 +295,6 @@ fun CompetitionDetailScreen(
                             }
 
                             if (comp.participants.isNotEmpty()) {
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                                 ProportionalRaceTrack(
                                     participants = comp.participants,
                                     metricType = comp.metricType,
@@ -287,26 +307,23 @@ fun CompetitionDetailScreen(
                                 )
                             }
 
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text(
                                     text = formatWinCondition(comp.winCondition),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.weight(1f),
                                 )
-                                Text(
-                                    text = if (comp.payoutBreakdown.rule == "TOP_HEAVY_75_25") {
-                                        "1st ${comp.payoutBreakdown.firstPlaceXp} XP · 2nd ${comp.payoutBreakdown.secondPlaceXp} XP"
-                                    } else {
-                                        "Winner ${comp.payoutBreakdown.firstPlaceXp} XP"
-                                    },
-                                    style = GuildGainNumericStyles.MetricSmall,
-                                    color = AmberGold,
-                                )
+                                if (comp.payoutBreakdown.rule == "TOP_HEAVY_75_25") {
+                                    PrizePill("1st", comp.payoutBreakdown.firstPlaceXp, AmberGold)
+                                    PrizePill("2nd", comp.payoutBreakdown.secondPlaceXp, MaterialTheme.colorScheme.onSurface)
+                                } else {
+                                    PrizePill("Winner", comp.payoutBreakdown.firstPlaceXp, AmberGold)
+                                }
                             }
 
                             val dqThreshold = comp.rulesConfig?.maxMissedDays
@@ -333,18 +350,18 @@ fun CompetitionDetailScreen(
                                 if (comp.status != "COMPLETED" && comp.status != "CANCELLED") {
                                     if (comp.joined) {
                                         OutlinedButton(
+                                            shape = MaterialTheme.shapes.small,
                                             onClick = { viewModel.leaveCompetition(comp.id) },
-                                            shape = RoundedCornerShape(10.dp),
                                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                                         ) {
                                             Text("Leave")
                                         }
                                     } else {
                                         Button(
+                                            shape = MaterialTheme.shapes.small,
                                             onClick = {
                                             if (comp.stakeType == "XP_ONLY") viewModel.joinCompetition(comp.id) else showStakeJoinDialog = true
                                         },
-                                            shape = RoundedCornerShape(10.dp),
                                             elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp),
                                         ) {
                                             Text("Join competition")
@@ -353,8 +370,8 @@ fun CompetitionDetailScreen(
                                 }
                                 if (comp.joined && comp.status == "ACTIVE") {
                                     Button(
+                                        shape = MaterialTheme.shapes.small,
                                         onClick = { showLogSheet = true },
-                                        shape = RoundedCornerShape(10.dp),
                                         elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp),
                                     ) {
                                         Text(if (comp.metricType == "VOLUME_KG") "Log lift" else "Log progress")
@@ -366,51 +383,11 @@ fun CompetitionDetailScreen(
                 }
             }
 
-            if (sessions.isNotEmpty()) {
-                item {
-                    CompetitionSessionsCard(
-                        sessions = sessions,
-                        metricType = comp.metricType,
-                        unitLabel = comp.unitLabel,
-                        onDelete = { viewModel.deleteSession(competitionId, it.id) },
-                    )
-                }
-            }
-
-            if (analytics != null && analytics.dailySeries.isNotEmpty()) {
-                item {
-                    CompetitionTrajectoryChart(
-                        series = analytics.dailySeries,
-                        participants = comp.participants,
-                        metricType = comp.metricType,
-                        unitLabel = comp.unitLabel,
-                        currentUserId = viewerId,
-                    )
-                }
-            }
-
             item {
-                HairlineSectionCard {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(
-                            text = "STANDINGS (${comp.participants.size})",
-                            style = GuildGainNumericStyles.Eyebrow,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Text(
-                            text = comp.targetValue?.let { "Goal ${formatMetricValue(it, comp.metricType, comp.unitLabel)}" } ?: "Open",
-                            style = GuildGainNumericStyles.MetricSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-
+                val goal = comp.targetValue?.let { "goal ${formatMetricValue(it, comp.metricType, comp.unitLabel)}" } ?: "open goal"
+                val players = if (comp.participants.size == 1) "1 player" else "${comp.participants.size} players"
+                TitledSection("Standings", trailing = "$players · $goal") {
                     if (comp.participants.isEmpty()) {
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         Text(
                             text = "No participants yet.",
                             style = MaterialTheme.typography.bodySmall,
@@ -424,7 +401,7 @@ fun CompetitionDetailScreen(
                             } else {
                                 null
                             }
-                        comp.participants.forEach { p ->
+                        comp.participants.forEachIndexed { index, p ->
                             val isFirst = p.rank == 1 && !p.isEliminated
                             val isMe = viewerId != null && p.userId == viewerId
                             val pStats = statsByUserId[p.userId]
@@ -451,9 +428,9 @@ fun CompetitionDetailScreen(
                                     }
                                 }
                                 pStats != null && pStats.todayValue > 0.0 -> "Today +${formatMetricValue(pStats.todayValue, comp.metricType, comp.unitLabel)}"
-                                else -> "Lvl ${p.level} · @${p.username}"
+                                else -> "Lvl ${p.level}"
                             }
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            if (index > 0) SoftDivider()
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -470,7 +447,7 @@ fun CompetitionDetailScreen(
                                     modifier = Modifier.width(20.dp),
                                 )
                                 AvatarProgressRing(
-                                    name = p.displayName,
+                                    name = p.username,
                                     avatarUrl = p.avatarUrl,
                                     progress = goalFrac,
                                     color = when {
@@ -496,7 +473,7 @@ fun CompetitionDetailScreen(
                                             modifier = Modifier.weight(1f),
                                         ) {
                                             Text(
-                                                text = if (isMe) "${p.displayName} (You)" else p.displayName,
+                                                text = if (isMe) "${p.username} (You)" else p.username,
                                                 style = MaterialTheme.typography.titleSmall,
                                             )
                                             if (p.isEliminated) {
@@ -527,6 +504,45 @@ fun CompetitionDetailScreen(
                             }
                         }
                     }
+                }
+            }
+
+            if (h2h != null && leftParticipant != null && rightParticipant != null && h2h.breakdownRows.isNotEmpty()) {
+                item {
+                    MirroredBreakdownCard(
+                        leftParticipant = leftParticipant,
+                        rightParticipant = rightParticipant,
+                        rows = h2h.breakdownRows,
+                    )
+                }
+            }
+
+            if (sessions.isNotEmpty()) {
+                item {
+                    CompetitionSessionsCard(
+                        sessions = sessions,
+                        metricType = comp.metricType,
+                        unitLabel = comp.unitLabel,
+                        onDelete = { viewModel.deleteSession(competitionId, it.id) },
+                    )
+                }
+            }
+
+            if (analytics != null && analytics.dailySeries.isNotEmpty()) {
+                item {
+                    CompetitionTrajectoryChart(
+                        series = analytics.dailySeries,
+                        participants = comp.participants,
+                        metricType = comp.metricType,
+                        unitLabel = comp.unitLabel,
+                        currentUserId = viewerId,
+                    )
+                }
+            }
+
+            if (comp.stakeType != "XP_ONLY" || comp.photoPolicy != "NONE" || photos.isNotEmpty()) {
+                item {
+                    CompetitionStakesPanel(comp = comp, viewModel = viewModel, viewerId = viewerId.orEmpty())
                 }
             }
 
@@ -589,6 +605,7 @@ fun CompetitionDetailScreen(
             },
             confirmButton = {
                 Button(
+                    shape = MaterialTheme.shapes.small,
                     onClick = {
                         showDeleteDialog = false
                         viewModel.deleteCompetition(comp.id, onDeleted = onDeleted)
@@ -599,10 +616,28 @@ fun CompetitionDetailScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showDeleteDialog = false }) {
+                TextButton(shape = MaterialTheme.shapes.small, onClick = { showDeleteDialog = false }) {
                     Text("Cancel")
                 }
             },
         )
+    }
+}
+
+@Composable
+private fun PrizePill(place: String, xp: Int, color: Color) {
+    Row(
+        modifier = Modifier
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest, MaterialTheme.shapes.extraSmall)
+            .padding(horizontal = 10.dp, vertical = 5.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = place,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(text = "$xp XP", style = GuildGainNumericStyles.MetricSmall, color = color)
     }
 }

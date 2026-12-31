@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -118,7 +117,7 @@ fun OnboardingFlowScreen(
                                 stage = 1
                             }
                         },
-                        shape = RoundedCornerShape(10.dp),
+                        shape = MaterialTheme.shapes.small,
                         elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -134,6 +133,7 @@ fun OnboardingFlowScreen(
                         )
                     }
                     TextButton(
+                        shape = MaterialTheme.shapes.small,
                         onClick = { stage = 1 },
                         modifier = Modifier.fillMaxWidth(),
                     ) {
@@ -148,7 +148,7 @@ fun OnboardingFlowScreen(
                             guildsViewModel.clearMessage()
                             onComplete()
                         },
-                        shape = RoundedCornerShape(10.dp),
+                        shape = MaterialTheme.shapes.small,
                         elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -191,7 +191,7 @@ fun OnboardingFlowScreen(
                             }
                         },
                         enabled = !isSubmitting,
-                        shape = RoundedCornerShape(10.dp),
+                        shape = MaterialTheme.shapes.small,
                         elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -208,6 +208,7 @@ fun OnboardingFlowScreen(
                         )
                     }
                     TextButton(
+                        shape = MaterialTheme.shapes.small,
                         onClick = {
                             guildsViewModel.clearMessage()
                             onComplete()
@@ -263,7 +264,7 @@ fun OnboardingFlowScreen(
                 }
 
                 Surface(
-                    shape = RoundedCornerShape(10.dp),
+                    shape = MaterialTheme.shapes.medium,
                     color = MaterialTheme.colorScheme.surfaceContainer,
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                     modifier = Modifier.fillMaxWidth(),
@@ -318,7 +319,7 @@ fun OnboardingFlowScreen(
 
                 if (hasExistingGuilds) {
                     Surface(
-                        shape = RoundedCornerShape(10.dp),
+                        shape = MaterialTheme.shapes.medium,
                         color = MaterialTheme.colorScheme.surfaceContainer,
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                         modifier = Modifier.fillMaxWidth(),
@@ -362,7 +363,7 @@ fun OnboardingFlowScreen(
                             guildsViewModel.clearMessage()
                             showAddGuildForm = !showAddGuildForm
                         },
-                        shape = RoundedCornerShape(10.dp),
+                        shape = MaterialTheme.shapes.small,
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
@@ -373,7 +374,7 @@ fun OnboardingFlowScreen(
                 if (formVisible) {
                     // Hairline segmented switcher
                     Surface(
-                        shape = RoundedCornerShape(10.dp),
+                        shape = MaterialTheme.shapes.medium,
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                         modifier = Modifier.fillMaxWidth(),
@@ -392,7 +393,7 @@ fun OnboardingFlowScreen(
                                         guildsViewModel.clearMessage()
                                         guildMode = idx
                                     },
-                                    shape = RoundedCornerShape(8.dp),
+                                    shape = MaterialTheme.shapes.small,
                                     color = if (selected) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
                                     border = if (selected) BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant) else null,
                                     modifier = Modifier.weight(1f),
@@ -447,7 +448,7 @@ fun OnboardingFlowScreen(
                     }
                     if (!shownError.isNullOrBlank()) {
                         Surface(
-                            shape = RoundedCornerShape(10.dp),
+                            shape = MaterialTheme.shapes.medium,
                             color = MaterialTheme.colorScheme.errorContainer,
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.3f)),
                             modifier = Modifier.fillMaxWidth(),

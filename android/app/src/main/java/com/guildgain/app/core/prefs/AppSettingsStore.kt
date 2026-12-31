@@ -57,6 +57,7 @@ data class AppSettingsState(
     val backgroundSyncIntervalHours: Int = 1,
     val autoSyncOnOpen: Boolean = true,
     val autoCheckUpdates: Boolean = true,
+    val dailyRecap: Boolean = true,
 )
 
 @Singleton
@@ -78,6 +79,7 @@ class AppSettingsStore @Inject constructor(
         backgroundSyncIntervalHours = tokenStorage.getBackgroundSyncIntervalHours(),
         autoSyncOnOpen = tokenStorage.isAutoSyncOnOpenEnabled(),
         autoCheckUpdates = tokenStorage.isAutoCheckUpdatesEnabled(),
+        dailyRecap = tokenStorage.isDailyRecapEnabled(),
     )
 
     fun applyServerPreferences(dto: UserPreferencesDto) {
@@ -91,19 +93,22 @@ class AppSettingsStore @Inject constructor(
             "monthly"
         }
 
-        tokenStorage.setWeekStartsOn(week.name)
-        tokenStorage.setUnitSystem(unit.name)
-        tokenStorage.setDailyStepsGoal(steps)
-        tokenStorage.setDailyActiveMinutesGoal(activeMin)
-        tokenStorage.setDefaultLeaderboardScope(scope)
-
-        _settings.value = _settings.value.copy(
+        val updated = _settings.value.copy(
             weekStartsOn = week,
             unitSystem = unit,
             dailyStepsGoal = steps,
             dailyActiveMinutesGoal = activeMin,
             defaultLeaderboardScope = scope,
         )
+        // Every profile load lands here, and each write below is encrypted on the main thread.
+        if (updated == _settings.value) return
+
+        tokenStorage.setWeekStartsOn(week.name)
+        tokenStorage.setUnitSystem(unit.name)
+        tokenStorage.setDailyStepsGoal(steps)
+        tokenStorage.setDailyActiveMinutesGoal(activeMin)
+        tokenStorage.setDefaultLeaderboardScope(scope)
+        _settings.value = updated
     }
 
     fun setWeekStartsOn(day: WeekStartDay) {
@@ -137,6 +142,16 @@ class AppSettingsStore @Inject constructor(
         tokenStorage.setThemeMode(mode.name)
         _settings.value = _settings.value.copy(themeMode = mode)
     }
+
+    fun setDailyRecap(enabled: Boolean) {
+        tokenStorage.setDailyRecapEnabled(enabled)
+        _settings.value = _settings.value.copy(dailyRecap = enabled)
+    }
+
+    /** The last day this account saw the recap pop-up on this phone. */
+    fun recapLastShown(userId: String): String? = tokenStorage.getRecapShownDate(userId)
+
+    fun markRecapShown(userId: String, date: String) = tokenStorage.setRecapShownDate(userId, date)
 
     fun setUseSystemAccent(enabled: Boolean) {
         tokenStorage.setSystemAccentEnabled(enabled)

@@ -460,6 +460,167 @@ paths:
         "200":
           description: Activity log list
 
+  /api/v1/competitions/{competitionId}/day:
+    get:
+      summary: The current user's sessions for one local day and whether it can be finished
+      parameters:
+        - name: competitionId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: localDate
+          in: query
+          required: true
+          schema: { type: string, format: date }
+        - name: dayStart
+          in: query
+          required: true
+          schema: { type: string, format: date-time }
+        - name: dayEnd
+          in: query
+          required: true
+          schema: { type: string, format: date-time }
+      responses:
+        "200":
+          description: sessionCount, totals, finished and canFinish
+
+  /api/v1/competitions/{competitionId}/finish-day:
+    post:
+      summary: Publish one post for the current user's day on a challenge
+      parameters:
+        - name: competitionId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [localDate, dayStart, dayEnd]
+              properties:
+                localDate: { type: string, format: date }
+                dayStart: { type: string, format: date-time }
+                dayEnd: { type: string, format: date-time }
+                text: { type: string, maxLength: 1000 }
+                imageUrl: { type: string }
+      responses:
+        "201":
+          description: The new post
+        "200":
+          description: The day was already finished; the existing post
+
+  /api/v1/feed:
+    get:
+      summary: Daily challenge posts from the current user's guilds, newest first
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, default: 30, maximum: 100 }
+        - name: before
+          in: query
+          description: nextCursor from the previous page, for older posts
+          schema: { type: string }
+      responses:
+        "200":
+          description: hidden flag, posts and nextCursor (null on the last page)
+
+  /api/v1/feed/{postId}:
+    get:
+      summary: One daily post with its sessions and comments
+      parameters:
+        - name: postId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Post, sessions and comments
+        "404":
+          description: Not visible to this user
+
+  /api/v1/feed/{postId}/like:
+    post:
+      summary: Like a post
+      parameters:
+        - name: postId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: likeCount, likedByMe, topLikers
+        "404":
+          description: Post not visible to this user
+    delete:
+      summary: Remove your like
+      parameters:
+        - name: postId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: likeCount, likedByMe, topLikers
+        "404":
+          description: Post not visible to this user
+
+  /api/v1/feed/{postId}/likes:
+    get:
+      summary: Everyone who liked a post, latest first
+      parameters:
+        - name: postId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: users
+        "404":
+          description: Post not visible to this user
+
+  /api/v1/feed/{postId}/comments:
+    post:
+      summary: Comment on a post
+      parameters:
+        - name: postId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text]
+              properties:
+                text: { type: string, maxLength: 500 }
+      responses:
+        "201":
+          description: The new comment
+        "404":
+          description: Post not visible to this user
+
+  /api/v1/feed/{postId}/comments/{commentId}:
+    delete:
+      summary: Delete a comment (its author or the post author)
+      parameters:
+        - name: postId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: commentId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "204":
+          description: Deleted
+        "404":
+          description: Post not visible to this user
+
 components:
   securitySchemes:
     BearerAuth:

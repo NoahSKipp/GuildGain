@@ -1,0 +1,120 @@
+package com.guildgain.app.ui.feed
+
+import android.net.Uri
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.guildgain.app.core.network.dto.DayStatusDto
+import com.guildgain.app.core.network.dto.DayWindowDto
+import com.guildgain.app.core.network.toUserErrorMessage
+import com.guildgain.app.data.repository.GuildGainRepository
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import retrofit2.HttpException
+import javax.inject.Inject
+
+/** The open popup. [window] is fixed when it opens, so a post after midnight keeps its day. */
+data class FinishUi(
+    val competitionId: String,
+    val window: DayWindowDto,
+    val status: DayStatusDto,
+    val sending: Boolean = false,
+    val error: String? = null,
+)
+
+private const val RELOAD_SETTLE_MS = 300L
+
+@HiltViewModel
+class FinishDayViewModel @Inject constructor(
+    private val repository: GuildGainRepository,
+) : ViewModel() {
+
+    private val _status = MutableStateFlow<DayStatusDto?>(null)
+    val status: StateFlow<DayStatusDto?> = _status.asStateFlow()
+
+    private val _ui = MutableStateFlow<FinishUi?>(null)
+    val ui: StateFlow<FinishUi?> = _ui.asStateFlow()
+
+    private val _message = MutableStateFlow<String?>(null)
+    val message: StateFlow<String?> = _message.asStateFlow()
+
+    private var statusFor: String? = null
+    private var reload: Job? = null
+    private var uploaded: Pair<Uri, String>? = null
+
+    /** Refreshes the button state. Call again whenever the day's sessions change. */
+    fun load(competitionId: String) {
+        if (statusFor != competitionId) _status.value = null
+        statusFor = competitionId
+        reload?.cancel()
+        reload = viewModelScope.launch {
+            // The home screen settles in several steps; only the last of a burst needs an answer.
+            if (_status.value != null) delay(RELOAD_SETTLE_MS)
+            repository.getDayStatus(competitionId, dayWindow()).onSuccess {
+                if (statusFor == competitionId) _status.value = it
+            }
+        }
+    }
+
+    fun open(competitionId: String) {
+        statusFor = competitionId
+        val window = dayWindow()
+        viewModelScope.launch {
+            repository.getDayStatus(competitionId, window)
+                .onSuccess {
+                    _status.value = it
+                    if (it.canFinish) _ui.value = FinishUi(competitionId, window, it)
+                }
+                .onFailure { _message.value = it.toUserErrorMessage("Unable to finish right now") }
+        }
+    }
+
+    fun post(text: String, photo: Uri?) {
+        val current = _ui.value ?: return
+        if (current.sending) return
+        _ui.value = current.copy(sending = true, error = null)
+        viewModelScope.launch {
+            val imageUrl = photo?.let { uri ->
+                uploaded?.takeIf { it.first == uri }?.second
+                    ?: repository.uploadPhoto(uri).getOrElse {
+                        // The popup stays: the member can retry or remove the photo.
+                        keepOpen(current, it)
+                        return@launch
+                    }.also { url -> uploaded = uri to url }
+            }
+            repository.finishDay(current.competitionId, current.window, text.trim().ifEmpty { null }, imageUrl)
+                .onSuccess {
+                    uploaded = null
+                    _ui.value = null
+                    if (statusFor == current.competitionId) {
+                        _status.value = current.status.copy(finished = true, canFinish = false)
+                    }
+                }
+                .onFailure {
+                    if (it.isRefusal()) {
+                        // Retrying cannot work, and the popup has no close button.
+                        _ui.value = null
+                        _message.value = it.toUserErrorMessage("Unable to post")
+                        load(current.competitionId)
+                    } else {
+                        keepOpen(current, it)
+                    }
+                }
+        }
+    }
+
+    fun clearMessage() {
+        _message.value = null
+    }
+
+    private fun keepOpen(current: FinishUi, cause: Throwable) {
+        _ui.value = current.copy(sending = false, error = cause.toUserErrorMessage("Unable to post"))
+    }
+
+    private fun Throwable.isRefusal(): Boolean =
+        this is HttpException && code() in setOf(400, 403, 404, 409)
+}

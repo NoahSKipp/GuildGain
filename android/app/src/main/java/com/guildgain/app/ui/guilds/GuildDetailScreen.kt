@@ -1,5 +1,7 @@
 package com.guildgain.app.ui.guilds
 
+import com.guildgain.app.ui.components.selectedChipColors
+import com.guildgain.app.ui.components.cardBorder
 import android.content.Intent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -25,7 +27,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
@@ -75,7 +76,7 @@ import com.guildgain.app.ui.components.AppTopBar
 import com.guildgain.app.core.network.dto.GuildMemberDto
 import com.guildgain.app.core.network.dto.GuildPermissionMetaDto
 import com.guildgain.app.core.network.dto.GuildRoleTierDto
-import com.guildgain.app.core.theme.AmberXp
+import com.guildgain.app.core.theme.AmberGold
 import com.guildgain.app.ui.components.GuildAvatar
 import com.guildgain.app.ui.components.TransientSnackbarEffect
 import com.guildgain.app.ui.components.XpPill
@@ -113,6 +114,7 @@ fun GuildDetailScreen(
     viewModel: GuildsViewModel,
     onBack: () -> Unit,
     onDeleted: () -> Unit = onBack,
+    onOpenRecap: () -> Unit,
 ) {
     val context = LocalContext.current
     val detail by viewModel.guildDetail.collectAsState()
@@ -129,7 +131,7 @@ fun GuildDetailScreen(
     var tierPickerMember by remember { mutableStateOf<GuildMemberDto?>(null) }
 
     LaunchedEffect(guildId) {
-        viewModel.loadGuildDetail(guildId, scope)
+        viewModel.openGuild(guildId, scope)
     }
 
     TransientSnackbarEffect(
@@ -193,7 +195,8 @@ fun GuildDetailScreen(
                 .padding(innerPadding),
         ) {
             Card(
-                shape = RoundedCornerShape(10.dp),
+                border = cardBorder(),
+                shape = MaterialTheme.shapes.medium,
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -255,6 +258,14 @@ fun GuildDetailScreen(
                 }
             }
 
+            OutlinedButton(
+                shape = MaterialTheme.shapes.small,
+                onClick = onOpenRecap,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+            ) { Text("Yesterday's recap") }
+
             ScrollableTabRow(selectedTabIndex = tabIndex, edgePadding = 0.dp) {
                 Tab(selected = tabIndex == 0, onClick = { tabIndex = 0 }, text = { Text("Rank", maxLines = 1, softWrap = false) })
                 Tab(selected = tabIndex == 1, onClick = { tabIndex = 1 }, text = { Text("Feed", maxLines = 1, softWrap = false) })
@@ -273,6 +284,7 @@ fun GuildDetailScreen(
                     ) {
                         listOf("all_time" to "All-Time", "monthly" to "Monthly", "streaks" to "Streaks").forEach { (key, label) ->
                             FilterChip(
+                                colors = selectedChipColors(),
                                 selected = scope == key,
                                 onClick = {
                                     scope = key
@@ -288,7 +300,8 @@ fun GuildDetailScreen(
                     ) {
                         items(leaderboard, key = { it.userId }) { entry ->
                             Card(
-                                shape = RoundedCornerShape(12.dp),
+                                border = cardBorder(),
+                                shape = MaterialTheme.shapes.medium,
                                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
                             ) {
                                 Row(
@@ -299,21 +312,21 @@ fun GuildDetailScreen(
                                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 ) {
                                     Text(
-                                        text = "#${entry.rank}",
+                                        text = if (entry.score > 0) "#${entry.rank}" else "-",
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.Bold,
-                                        color = if (entry.rank == 1) AmberXp else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        color = if (entry.rank == 1 && entry.score > 0) AmberGold else MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
-                                    GuildAvatar(name = entry.displayName, avatarUrl = entry.avatarUrl, size = 40.dp)
+                                    GuildAvatar(name = entry.username, avatarUrl = entry.avatarUrl, size = 40.dp)
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text(entry.displayName, style = MaterialTheme.typography.titleSmall)
+                                        Text(entry.username, style = MaterialTheme.typography.titleSmall)
                                         Text(
                                             "Lvl ${entry.level} • ${entry.tierName ?: entry.role}",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                     }
                                     if (scope == "streaks") {
-                                        Text("${entry.score}d", style = MaterialTheme.typography.titleMedium, color = AmberXp)
+                                        Text("${entry.score}d", style = MaterialTheme.typography.titleMedium, color = AmberGold)
                                     } else {
                                         XpPill(entry.score)
                                     }
@@ -330,7 +343,8 @@ fun GuildDetailScreen(
                     ) {
                         items(feed, key = { it.id }) { event ->
                             Card(
-                                shape = RoundedCornerShape(12.dp),
+                                border = cardBorder(),
+                                shape = MaterialTheme.shapes.medium,
                                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
                             ) {
                                 Column(
@@ -358,7 +372,8 @@ fun GuildDetailScreen(
                     ) {
                         items(g.members, key = { it.userId }) { m ->
                             Card(
-                                shape = RoundedCornerShape(12.dp),
+                                border = cardBorder(),
+                                shape = MaterialTheme.shapes.medium,
                                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
                             ) {
                                 Row(
@@ -368,9 +383,9 @@ fun GuildDetailScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 ) {
-                                    GuildAvatar(name = m.displayName, avatarUrl = m.avatarUrl, size = 40.dp)
+                                    GuildAvatar(name = m.username, avatarUrl = m.avatarUrl, size = 40.dp)
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text(m.displayName, style = MaterialTheme.typography.titleSmall)
+                                        Text(m.username, style = MaterialTheme.typography.titleSmall)
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -382,13 +397,13 @@ fun GuildDetailScreen(
                                                     .background(parseTierColor(m.tierColor)),
                                             )
                                             Text(
-                                                "@${m.username} • ${m.tierName ?: m.role}",
+                                                m.tierName ?: m.role,
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                         }
                                     }
                                     if (m.role != "OWNER" && canManageRoles && g.tiers.isNotEmpty()) {
-                                        TextButton(onClick = { tierPickerMember = m }) {
+                                        TextButton(shape = MaterialTheme.shapes.small, onClick = { tierPickerMember = m }) {
                                             Text("Tier")
                                         }
                                     }
@@ -428,6 +443,7 @@ fun GuildDetailScreen(
                                         style = MaterialTheme.typography.titleSmall,
                                     )
                                     Button(
+                                        shape = MaterialTheme.shapes.small,
                                         onClick = { showCreateTierDialog = true },
                                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                                     ) {
@@ -440,7 +456,7 @@ fun GuildDetailScreen(
 
                         items(g.tiers, key = { it.id }) { tier ->
                             Card(
-                                shape = RoundedCornerShape(12.dp),
+                                shape = MaterialTheme.shapes.medium,
                                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
                                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                             ) {
@@ -531,7 +547,7 @@ fun GuildDetailScreen(
                                             tier.permissions.forEach { key ->
                                                 val label = permCatalog.find { it.key == key }?.label ?: key
                                                 Surface(
-                                                    shape = RoundedCornerShape(8.dp),
+                                                    shape = MaterialTheme.shapes.small,
                                                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                                                 ) {
                                                     Text(
@@ -561,6 +577,7 @@ fun GuildDetailScreen(
             },
             confirmButton = {
                 Button(
+                    shape = MaterialTheme.shapes.small,
                     onClick = {
                         showDeleteGuildDialog = false
                         viewModel.deleteGuild(activeDetail.id, onDeleted = onDeleted)
@@ -571,7 +588,7 @@ fun GuildDetailScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showDeleteGuildDialog = false }) {
+                TextButton(shape = MaterialTheme.shapes.small, onClick = { showDeleteGuildDialog = false }) {
                     Text("Cancel")
                 }
             },
@@ -586,14 +603,14 @@ fun GuildDetailScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        "Choose a tier for ${member.displayName}:",
+                        "Choose a tier for ${member.username}:",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     tiers.forEach { tier ->
                         val selected = member.tierId == tier.id
                         Surface(
-                            shape = RoundedCornerShape(10.dp),
+                            shape = MaterialTheme.shapes.medium,
                             color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
                             border = BorderStroke(
                                 1.dp,
@@ -630,7 +647,7 @@ fun GuildDetailScreen(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { tierPickerMember = null }) { Text("Close") }
+                TextButton(shape = MaterialTheme.shapes.small, onClick = { tierPickerMember = null }) { Text("Close") }
             },
         )
     }
@@ -781,6 +798,7 @@ private fun TierEditorDialog(
         },
         confirmButton = {
             Button(
+                shape = MaterialTheme.shapes.small,
                 onClick = {
                     val pos = positionText.trim().toIntOrNull()?.coerceIn(0, 999) ?: 25
                     onSave(name.trim(), description.trim().ifBlank { null }, color, pos, isDefault, selectedPerms.toList())
@@ -791,7 +809,7 @@ private fun TierEditorDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+            TextButton(shape = MaterialTheme.shapes.small, onClick = onDismiss) { Text("Cancel") }
         },
     )
 }

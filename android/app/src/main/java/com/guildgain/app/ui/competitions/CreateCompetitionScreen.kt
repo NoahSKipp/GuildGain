@@ -1,5 +1,6 @@
 package com.guildgain.app.ui.competitions
 
+import com.guildgain.app.ui.components.selectedChipColors
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -16,19 +17,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -264,7 +260,7 @@ fun CreateCompetitionScreen(
                 ) {
                     if (!inlineError.isNullOrBlank()) {
                         Surface(
-                            shape = RoundedCornerShape(10.dp),
+                            shape = MaterialTheme.shapes.medium,
                             color = MaterialTheme.colorScheme.errorContainer,
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.35f)),
                             modifier = Modifier.fillMaxWidth(),
@@ -298,7 +294,7 @@ fun CreateCompetitionScreen(
                         },
                         enabled = !isSubmitting,
                         elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp),
-                        shape = RoundedCornerShape(10.dp),
+                        shape = MaterialTheme.shapes.small,
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(52.dp),
@@ -352,7 +348,7 @@ fun CreateCompetitionScreen(
                         durationHoursText = "8736"
                         startDateText = "2027-01-01"
                     },
-                    shape = RoundedCornerShape(8.dp),
+                    shape = MaterialTheme.shapes.small,
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 ) { Text("365 Pushups (+1/d)") }
                 OutlinedButton(
@@ -375,7 +371,7 @@ fun CreateCompetitionScreen(
                         durationHoursText = "696"
                         startDateText = ""
                     },
-                    shape = RoundedCornerShape(8.dp),
+                    shape = MaterialTheme.shapes.small,
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 ) { Text("Burpee Survival") }
             }
@@ -401,6 +397,7 @@ fun CreateCompetitionScreen(
             ) {
                 sports.forEach { s ->
                     FilterChip(
+                        colors = selectedChipColors(),
                         selected = sportCategory == s,
                         onClick = { sportCategory = s },
                         label = { Text(s.replace("_", " ").lowercase().replaceFirstChar { it.uppercase() }) },
@@ -415,6 +412,7 @@ fun CreateCompetitionScreen(
             ) {
                 metrics.forEach { m ->
                     FilterChip(
+                        colors = selectedChipColors(),
                         selected = metricType == m,
                         onClick = { metricType = m },
                         label = { Text(m.replace("_", " ").lowercase().replaceFirstChar { it.uppercase() }) },
@@ -429,6 +427,7 @@ fun CreateCompetitionScreen(
             ) {
                 conditions.forEach { c ->
                     FilterChip(
+                        colors = selectedChipColors(),
                         selected = winCondition == c,
                         onClick = {
                             winCondition = c
@@ -472,6 +471,7 @@ fun CreateCompetitionScreen(
                 listOf("48h" to "48", "7d" to "168", "14d" to "336", "30d" to "696", "365d" to "8736")
                     .forEach { (label, hrs) ->
                         FilterChip(
+                            colors = selectedChipColors(),
                             selected = durationHoursText == hrs,
                             onClick = { durationHoursText = hrs },
                             label = { Text(label) },
@@ -519,6 +519,7 @@ fun CreateCompetitionScreen(
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             cadences.forEach { c ->
                                 FilterChip(
+                                    colors = selectedChipColors(),
                                     selected = cadence == c,
                                     onClick = { cadence = c },
                                     label = { Text(c.lowercase().replaceFirstChar { it.uppercase() }) },
@@ -531,6 +532,7 @@ fun CreateCompetitionScreen(
                         ) {
                             progressions.forEach { p ->
                                 FilterChip(
+                                    colors = selectedChipColors(),
                                     selected = progType == p,
                                     onClick = { progType = p },
                                     label = { Text(p.replace("_", " ").lowercase().replaceFirstChar { it.uppercase() }) },
@@ -563,6 +565,7 @@ fun CreateCompetitionScreen(
                         ) {
                             carryOvers.forEach { cm ->
                                 FilterChip(
+                                    colors = selectedChipColors(),
                                     selected = carryOverMode == cm,
                                     onClick = { carryOverMode = cm },
                                     label = { Text(cm.replace("_", " ").lowercase().replaceFirstChar { it.uppercase() }) },
@@ -621,6 +624,7 @@ fun CreateCompetitionScreen(
                         ) {
                             listOf("1", "2", "3", "5", "7").forEach { preset ->
                                 FilterChip(
+                                    colors = selectedChipColors(),
                                     selected = maxMissedDaysText.trim() == preset,
                                     onClick = { maxMissedDaysText = preset },
                                     label = { Text(preset) },
@@ -638,11 +642,13 @@ fun CreateCompetitionScreen(
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             FilterChip(
+                                colors = selectedChipColors(),
                                 selected = missCountMode == "TOTAL",
                                 onClick = { missCountMode = "TOTAL" },
                                 label = { Text("Total") },
                             )
                             FilterChip(
+                                colors = selectedChipColors(),
                                 selected = missCountMode == "CONSECUTIVE",
                                 onClick = { missCountMode = "CONSECUTIVE" },
                                 label = { Text("In a row") },
@@ -675,12 +681,14 @@ fun CreateCompetitionScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     FilterChip(
+                        colors = selectedChipColors(),
                         selected = selectedGuildId == null,
                         onClick = { selectedGuildId = null },
                         label = { Text("Friends / Open") },
                     )
                     guilds.forEach { g ->
                         FilterChip(
+                            colors = selectedChipColors(),
                             selected = selectedGuildId == g.id,
                             onClick = { selectedGuildId = g.id },
                             label = { Text(g.name) },

@@ -1,5 +1,12 @@
 package com.guildgain.app.core.network
 
+import com.guildgain.app.core.network.dto.CommentRequestDto
+import com.guildgain.app.core.network.dto.RecapDto
+import com.guildgain.app.core.network.dto.RoastDto
+import com.guildgain.app.core.network.dto.RoastRequestDto
+import com.guildgain.app.core.network.dto.FeedCommentDto
+import com.guildgain.app.core.network.dto.LikeSummaryDto
+import com.guildgain.app.core.network.dto.LikersResponseDto
 import com.guildgain.app.core.network.dto.ActivitiesListResponseDto
 import com.guildgain.app.core.network.dto.ActivitySyncRequestDto
 import com.guildgain.app.core.network.dto.ActivitySyncResponseDto
@@ -19,7 +26,6 @@ import com.guildgain.app.core.network.dto.GuildFeedResponseDto
 import com.guildgain.app.core.network.dto.GuildLeaderboardResponseDto
 import com.guildgain.app.core.network.dto.GuildRoleTierDto
 import com.guildgain.app.core.network.dto.GuildSummaryDto
-import com.guildgain.app.core.network.dto.GuildTiersResponseDto
 import com.guildgain.app.core.network.dto.GuildsResponseDto
 import com.guildgain.app.core.network.dto.JoinCompetitionResponseDto
 import com.guildgain.app.core.network.dto.JoinGuildRequestDto
@@ -43,6 +49,11 @@ import com.guildgain.app.core.network.dto.UserPreferencesResponseDto
 import com.guildgain.app.core.network.dto.UsersSearchResponseDto
 import com.guildgain.app.core.network.dto.XpHistoryResponseDto
 import com.guildgain.app.core.network.dto.CreateGuildPostRequestDto
+import com.guildgain.app.core.network.dto.DayStatusDto
+import com.guildgain.app.core.network.dto.FeedPostDetailDto
+import com.guildgain.app.core.network.dto.FeedPostDto
+import com.guildgain.app.core.network.dto.FeedResponseDto
+import com.guildgain.app.core.network.dto.FinishDayRequestDto
 import com.guildgain.app.core.network.dto.CreateProgressPhotoRequestDto
 import com.guildgain.app.core.network.dto.CreateProgressPhotoResponseDto
 import com.guildgain.app.core.network.dto.CreateStakeSuggestionRequestDto
@@ -152,9 +163,6 @@ interface GuildGainApi {
     @POST("api/v1/guilds/{guildId}/invite-code/rotate")
     suspend fun rotateInviteCode(@Path("guildId") guildId: String): RotateInviteResponseDto
 
-    @GET("api/v1/guilds/{guildId}/tiers")
-    suspend fun getGuildTiers(@Path("guildId") guildId: String): GuildTiersResponseDto
-
     @POST("api/v1/guilds/{guildId}/tiers")
     suspend fun createGuildTier(
         @Path("guildId") guildId: String,
@@ -206,9 +214,6 @@ interface GuildGainApi {
         @Query("sportCategory") sportCategory: String? = null,
     ): TemplatesResponseDto
 
-    @DELETE("api/v1/templates/{templateId}")
-    suspend fun deleteTemplate(@Path("templateId") templateId: String)
-
     @GET("api/v1/competitions")
     suspend fun getCompetitions(
         @Query("status") status: String? = null,
@@ -236,15 +241,69 @@ interface GuildGainApi {
     @POST("api/v1/competitions/{competitionId}/leave")
     suspend fun leaveCompetition(@Path("competitionId") competitionId: String)
 
-    @POST("api/v1/competitions/{competitionId}/cancel")
-    suspend fun cancelCompetition(@Path("competitionId") competitionId: String)
-
     // Activities
     @POST("api/v1/activities/sync")
     suspend fun syncActivities(@Body request: ActivitySyncRequestDto): ActivitySyncResponseDto
 
     @POST("api/v1/activities/manual")
     suspend fun logManualActivity(@Body request: ManualActivityRequestDto)
+
+    // Daily challenge posts and the activity feed
+    @GET("api/v1/competitions/{competitionId}/day")
+    suspend fun getDayStatus(
+        @Path("competitionId") competitionId: String,
+        @Query("localDate") localDate: String,
+        @Query("dayStart") dayStart: String,
+        @Query("dayEnd") dayEnd: String,
+    ): DayStatusDto
+
+    @POST("api/v1/competitions/{competitionId}/finish-day")
+    suspend fun finishDay(
+        @Path("competitionId") competitionId: String,
+        @Body request: FinishDayRequestDto,
+    ): FeedPostDto
+
+    // Daily guild recap
+    @GET("api/v1/guilds/{guildId}/recap")
+    suspend fun getRecap(
+        @Path("guildId") guildId: String,
+        @Query("localDate") localDate: String,
+        @Query("dayStart") dayStart: String,
+        @Query("dayEnd") dayEnd: String,
+    ): RecapDto
+
+    @POST("api/v1/guilds/{guildId}/recap/roasts")
+    suspend fun roast(@Path("guildId") guildId: String, @Body request: RoastRequestDto): RoastDto
+
+    @DELETE("api/v1/guilds/{guildId}/recap/roasts/{roastId}")
+    suspend fun deleteRoast(@Path("guildId") guildId: String, @Path("roastId") roastId: String)
+
+    @GET("api/v1/feed")
+    suspend fun getFeed(@Query("before") before: String? = null): FeedResponseDto
+
+    @GET("api/v1/feed/{postId}")
+    suspend fun getFeedPost(@Path("postId") postId: String): FeedPostDetailDto
+
+    @POST("api/v1/feed/{postId}/like")
+    suspend fun likeFeedPost(@Path("postId") postId: String): LikeSummaryDto
+
+    @DELETE("api/v1/feed/{postId}/like")
+    suspend fun unlikeFeedPost(@Path("postId") postId: String): LikeSummaryDto
+
+    @GET("api/v1/feed/{postId}/likes")
+    suspend fun getFeedLikes(@Path("postId") postId: String): LikersResponseDto
+
+    @POST("api/v1/feed/{postId}/comments")
+    suspend fun addFeedComment(
+        @Path("postId") postId: String,
+        @Body body: CommentRequestDto,
+    ): FeedCommentDto
+
+    @DELETE("api/v1/feed/{postId}/comments/{commentId}")
+    suspend fun deleteFeedComment(
+        @Path("postId") postId: String,
+        @Path("commentId") commentId: String,
+    )
 
     // Social: photos, guild board, suggestions, notifications
     @Multipart

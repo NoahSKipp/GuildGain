@@ -12,6 +12,8 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.guildgain.app.core.notifications.PhoneNotifications
+import com.guildgain.app.core.notifications.validPostId
 import com.guildgain.app.core.prefs.AppSettingsStore
 import com.guildgain.app.core.prefs.ThemeMode
 import com.guildgain.app.core.theme.GuildGainTheme
@@ -27,10 +29,23 @@ class MainActivity : ComponentActivity() {
 
     private var pendingInviteCode by mutableStateOf<String?>(null)
 
+    /** The post a tapped phone notification is about. */
+    private var pendingPostId by mutableStateOf<String?>(null)
+
+    /** The guild whose recap a tapped roast notification is about. */
+    private var pendingRecapGuildId by mutableStateOf<String?>(null)
+    private var pendingRecapDate by mutableStateOf<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         pendingInviteCode = extractInviteCode(intent)
+        // Not after a rotation or restore: the post was already opened then.
+        if (savedInstanceState == null) {
+            pendingPostId = extractPostId(intent)
+            pendingRecapGuildId = extractRecapGuildId(intent)
+            pendingRecapDate = intent?.getStringExtra(PhoneNotifications.EXTRA_RECAP_DATE)
+        }
 
         setContent {
             val settings by appSettingsStore.settings.collectAsState()
@@ -57,6 +72,11 @@ class MainActivity : ComponentActivity() {
                 GuildGainNavHost(
                     pendingInviteCode = pendingInviteCode,
                     onInviteConsumed = { pendingInviteCode = null },
+                    pendingPostId = pendingPostId,
+                    onPostConsumed = { pendingPostId = null },
+                    pendingRecapGuildId = pendingRecapGuildId,
+                    pendingRecapDate = pendingRecapDate,
+                    onRecapConsumed = { pendingRecapGuildId = null },
                 )
             }
         }
@@ -66,7 +86,18 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         extractInviteCode(intent)?.let { pendingInviteCode = it }
+        extractPostId(intent)?.let { pendingPostId = it }
+        extractRecapGuildId(intent)?.let {
+            pendingRecapGuildId = it
+            pendingRecapDate = intent.getStringExtra(PhoneNotifications.EXTRA_RECAP_DATE)
+        }
     }
+
+    private fun extractPostId(intent: Intent?): String? =
+        validPostId(intent?.getStringExtra(PhoneNotifications.EXTRA_POST_ID))
+
+    private fun extractRecapGuildId(intent: Intent?): String? =
+        validPostId(intent?.getStringExtra(PhoneNotifications.EXTRA_GUILD_ID))
 
     private fun extractInviteCode(intent: Intent?): String? {
         val uri = intent?.data ?: return null

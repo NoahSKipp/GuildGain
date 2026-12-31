@@ -58,14 +58,27 @@ class ProfileViewModel @Inject constructor(
         }
     }
 
-    fun refresh() {
+    /** Separate from [refresh]: likes and comments arrive while the member is elsewhere. */
+    fun refreshNotifications() {
         viewModelScope.launch {
             repository.getNotifications().onSuccess {
                 _notifications.value = it.notifications
                 _unreadCount.value = it.unreadCount
             }
-            repository.getMe().onSuccess { _me.value = it }
-            repository.getXpHistory().onSuccess { _xpHistory.value = it }
+        }
+    }
+
+    fun refresh() {
+        viewModelScope.launch { repository.getMe().onSuccess { _me.value = it } }
+        viewModelScope.launch { repository.getXpHistory().onSuccess { _xpHistory.value = it } }
+    }
+
+    /** A lift logged from Recent logs, not tied to a challenge. */
+    fun logStrengthVolume(exerciseName: String, sets: Int, reps: Int, weightKg: Double) {
+        viewModelScope.launch {
+            repository.logManualStrengthVolume(null, exerciseName, sets, reps, weightKg)
+                .onSuccess { _message.value = "Logged $exerciseName" }
+                .onFailure { _message.value = it.toUserErrorMessage("Failed to log workout") }
         }
     }
 

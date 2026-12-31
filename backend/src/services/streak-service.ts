@@ -10,6 +10,15 @@ function diffUtcDays(older: Date, newer: Date): number {
   return Math.floor((newerUtc - olderUtc) / 86_400_000);
 }
 
+/** The stored count only moves on a new log, so a missed day has to be applied when reading it. */
+export function liveStreak(
+  user: { currentStreak: number; lastActivityDate: Date | null },
+  now = new Date(),
+): number {
+  if (!user.lastActivityDate || diffUtcDays(user.lastActivityDate, now) > 1) return 0;
+  return user.currentStreak;
+}
+
 export async function recordActivityStreak(
   prisma: PrismaClient,
   userId: string,

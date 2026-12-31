@@ -161,13 +161,20 @@ export function formatDisqualificationSummary(
   return `DQ after ${threshold} missed ${unitPlural} ${modeSuffix}`;
 }
 
+// Building a formatter costs far more than using one, and this runs for every log.
+const dateFormatters = new Map<string, Intl.DateTimeFormat>();
+
 export function getLocalDateKey(date: Date, timeZone: string): string {
-  const formatter = new Intl.DateTimeFormat('en-CA', {
-    timeZone,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  });
+  let formatter = dateFormatters.get(timeZone);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat('en-CA', {
+      timeZone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    });
+    dateFormatters.set(timeZone, formatter);
+  }
   const parts = formatter.formatToParts(date);
   const year = parts.find((p) => p.type === 'year')?.value ?? '1970';
   const month = parts.find((p) => p.type === 'month')?.value ?? '01';
@@ -412,7 +419,7 @@ export function previewCompetitionSchedule(params: {
   };
 }
 
-function logMatchesExercise(
+export function logMatchesExercise(
   log: EvaluatableLog,
   exerciseFilter: string | undefined,
   competitionId: string,
@@ -628,9 +635,13 @@ export function evaluateParticipantLogs(params: {
 
   for (const period of periods) {
     let periodValue = 0;
-    for (const [dateKey, dayVal] of dailyTotals.entries()) {
-      if (dateKey >= period.startDateKey && dateKey <= period.endDateKey) {
-        periodValue += dayVal;
+    if (period.startDateKey === period.endDateKey) {
+      periodValue = dailyTotals.get(period.startDateKey) ?? 0;
+    } else {
+      for (const [dateKey, dayVal] of dailyTotals.entries()) {
+        if (dateKey >= period.startDateKey && dateKey <= period.endDateKey) {
+          periodValue += dayVal;
+        }
       }
     }
     periodValue = round2(periodValue);

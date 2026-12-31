@@ -23,6 +23,7 @@ import {
   sanitizePermissions,
 } from '../services/guild-permissions.js';
 import { saveAvatarUpload } from '../services/upload-service.js';
+import { liveStreak } from '../services/streak-service.js';
 
 export interface GuildRoutesOptions {
   prisma: PrismaClient;
@@ -146,7 +147,7 @@ export const guildRoutes: FastifyPluginAsync<GuildRoutesOptions> = async (fastif
 
   async function addMemberToGuild(
     guild: { id: string; name: string },
-    user: { id: string; displayName: string },
+    user: { id: string; username: string },
   ): Promise<{ role: string; alreadyMember: boolean }> {
     const existing = await opts.prisma.guildMember.findUnique({
       where: { guildId_userId: { guildId: guild.id, userId: user.id } },
@@ -170,7 +171,7 @@ export const guildRoutes: FastifyPluginAsync<GuildRoutesOptions> = async (fastif
           guildId: guild.id,
           actorUserId: user.id,
           eventType: 'MEMBER_JOINED',
-          summary: `${user.displayName} joined the guild.`,
+          summary: `${user.username} joined the guild.`,
         },
       }),
     ]);
@@ -282,7 +283,7 @@ export const guildRoutes: FastifyPluginAsync<GuildRoutesOptions> = async (fastif
           guildId: created.id,
           actorUserId: request.user.id,
           eventType: 'GUILD_CREATED',
-          summary: `${request.user.displayName} founded ${created.name}.`,
+          summary: `${request.user.username} founded ${created.name}.`,
         },
       });
       return created;
@@ -413,6 +414,7 @@ export const guildRoutes: FastifyPluginAsync<GuildRoutesOptions> = async (fastif
                 totalXp: true,
                 level: true,
                 currentStreak: true,
+                lastActivityDate: true,
               },
             },
           },
@@ -479,7 +481,7 @@ export const guildRoutes: FastifyPluginAsync<GuildRoutesOptions> = async (fastif
           avatarUrl: m.user.avatarUrl,
           totalXp: m.user.totalXp,
           level: m.user.level,
-          currentStreak: m.user.currentStreak,
+          currentStreak: liveStreak(m.user),
         };
       }),
     };
@@ -702,7 +704,7 @@ export const guildRoutes: FastifyPluginAsync<GuildRoutesOptions> = async (fastif
             guildId,
             actorUserId: request.user.id,
             eventType: 'ROLE_TIER_CREATED',
-            summary: `${request.user.displayName} created permission tier "${tier.name}".`,
+            summary: `${request.user.username} created permission tier "${tier.name}".`,
             metadata: { tierId: tier.id },
           },
         });
@@ -885,7 +887,7 @@ export const guildRoutes: FastifyPluginAsync<GuildRoutesOptions> = async (fastif
           guildId,
           actorUserId: request.user.id,
           eventType: 'ROLE_TIER_DELETED',
-          summary: `${request.user.displayName} deleted permission tier "${tier.name}".`,
+          summary: `${request.user.username} deleted permission tier "${tier.name}".`,
         },
       });
     });
@@ -1077,6 +1079,7 @@ export const guildRoutes: FastifyPluginAsync<GuildRoutesOptions> = async (fastif
             totalXp: true,
             level: true,
             currentStreak: true,
+            lastActivityDate: true,
             longestStreak: true,
           },
         },
@@ -1111,7 +1114,7 @@ export const guildRoutes: FastifyPluginAsync<GuildRoutesOptions> = async (fastif
             ? m.user.totalXp
             : scope === 'monthly'
               ? (monthlyXpByUser.get(m.userId) ?? 0)
-              : m.user.currentStreak;
+              : liveStreak(m.user);
         return {
           userId: m.userId,
           username: m.user.username,
@@ -1122,11 +1125,11 @@ export const guildRoutes: FastifyPluginAsync<GuildRoutesOptions> = async (fastif
           tierColor: eff.tierColor,
           level: m.user.level,
           totalXp: m.user.totalXp,
-          currentStreak: m.user.currentStreak,
+          currentStreak: liveStreak(m.user),
           score,
         };
       })
-      .sort((a, b) => b.score - a.score || a.displayName.localeCompare(b.displayName))
+      .sort((a, b) => b.score - a.score || a.username.localeCompare(b.username))
       .map((entry, idx) => ({ ...entry, rank: idx + 1 }));
 
     const response = { guildId, scope, entries };

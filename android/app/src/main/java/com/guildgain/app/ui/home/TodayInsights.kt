@@ -27,13 +27,6 @@ enum class HealthCadenceMetric(val label: String, val metricType: String) {
     DISTANCE_KM("km", "DISTANCE_KM"),
     ACTIVE_MINUTES("min", "ACTIVE_MINUTES"),
     VOLUME_KG("kg", "VOLUME_KG"),
-    ;
-
-    fun labelFor(unitSystem: UnitSystem): String = when (this) {
-        DISTANCE_KM -> if (unitSystem == UnitSystem.IMPERIAL) "mi" else "km"
-        VOLUME_KG -> if (unitSystem == UnitSystem.IMPERIAL) "lb" else "kg"
-        else -> label
-    }
 }
 
 data class DailyMetricBucket(
@@ -138,6 +131,8 @@ private fun accumulateMetric(prev: DailyMetricBucket, metricType: String, value:
         else -> prev.copy(hasActivity = activeFlag)
     }
 }
+
+fun activeDaysLabel(days: Int): String = if (days == 1) "1 active day" else "$days active days"
 
 fun computeDailyHealthSummary(
     activities: List<CachedActivityEntity>,
@@ -270,7 +265,7 @@ fun computeCompetitionStandingInsight(
             if (lead > 0.0) {
                 "Lead +${fmt(abs(lead))}"
             } else {
-                "Tied with ${second.displayName.substringBefore(' ')}"
+                "Tied with ${second.username}"
             }
         }
         rank == 1 -> "Leading field"
@@ -278,7 +273,7 @@ fun computeCompetitionStandingInsight(
             val leaderVal = first?.currentValue ?: comp.leaderValue
             val gap = (leaderVal - myValue).coerceAtLeast(0.0)
             if (first != null && gap > 0.0) {
-                "${fmt(gap)} behind ${first.displayName.substringBefore(' ')}"
+                "${fmt(gap)} behind ${first.username}"
             } else if (gap > 0.0) {
                 "${fmt(gap)} behind #1"
             } else {
@@ -419,7 +414,7 @@ fun computeCompetitionStandingInsight(
             if (lead > 0.0) {
                 "Leading by +${fmt(lead)}"
             } else {
-                "Tied for first with ${second.displayName.substringBefore(' ')}"
+                "Tied for first with ${second.username}"
             }
         }
         rank == 1 -> "Out in front — keep the rhythm"
@@ -427,9 +422,9 @@ fun computeCompetitionStandingInsight(
             val gap = (first.currentValue - myValue).coerceAtLeast(0.0)
             if (gap > 0.0) {
                 val suffix = if (timeLeftShort != "Ended" && timeLeftShort != "—") " with $timeLeftShort" else ""
-                "${fmt(gap)} behind ${first.displayName.substringBefore(' ')}$suffix"
+                "${fmt(gap)} behind ${first.username}$suffix"
             } else {
-                "Level with ${first.displayName.substringBefore(' ')}"
+                "Level with ${first.username}"
             }
         }
         comp.targetValue != null && myValue >= comp.targetValue -> "Goal complete"
@@ -493,8 +488,11 @@ fun computeGuildStandingSummary(
         String.format(Locale.US, "%,d XP", score)
     }
 
+    // With no score there is no place and nothing to say about the gap.
+    if (me.score <= 0) return GuildStandingSummary(null, entries.size, "")
+
     return if (me.rank == 1) {
-        val second = sorted.getOrNull(1)
+        val second = sorted.firstOrNull { it.userId != me.userId }
         if (second == null) {
             GuildStandingSummary(1, entries.size, "Leading the guild")
         } else {
@@ -502,7 +500,7 @@ fun computeGuildStandingSummary(
             GuildStandingSummary(
                 1,
                 entries.size,
-                if (lead > 0) "Leading by +${formatScore(lead)}" else "Tied with ${second.displayName}",
+                if (lead > 0) "Leading by +${formatScore(lead)}" else "Tied with ${second.username}",
             )
         }
     } else {
@@ -511,9 +509,18 @@ fun computeGuildStandingSummary(
         GuildStandingSummary(
             me.rank,
             entries.size,
-            if (gap > 0) "${formatScore(gap)} behind ${first.displayName}" else "Tied with ${first.displayName}",
+            if (gap > 0) "${formatScore(gap)} behind ${first.username}" else "Tied with ${first.username}",
         )
     }
+}
+
+private const val GUILD_CARD_ROWS = 10
+
+/** The top of the table, plus your own row when you rank below it. */
+fun guildCardRows(entries: List<GuildLeaderboardEntryDto>, currentUserId: String?): List<GuildLeaderboardEntryDto> {
+    val sorted = entries.sortedBy { it.rank }
+    val mine = sorted.drop(GUILD_CARD_ROWS).filter { it.userId == currentUserId }
+    return sorted.take(GUILD_CARD_ROWS) + mine
 }
 
 fun formatTimeRemaining(endIso: String, now: Instant = Instant.now()): String {

@@ -24,7 +24,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import java.time.Instant
 import javax.inject.Inject
 
 @HiltViewModel
@@ -41,6 +40,10 @@ class SettingsViewModel @Inject constructor(
     val sessionState: StateFlow<AuthSessionState> = authManager.sessionState
     val updateState: StateFlow<AppUpdateState> = appUpdateManager.state
     val requiredHealthPermissions: Set<String> = repository.requiredHealthPermissions()
+
+    fun setDailyRecap(enabled: Boolean) {
+        appSettingsStore.setDailyRecap(enabled)
+    }
 
     fun setAutoCheckUpdates(enabled: Boolean) {
         appSettingsStore.setAutoCheckUpdates(enabled)
@@ -249,16 +252,15 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
-    fun saveProfile(displayName: String, username: String) {
-        val cleanName = displayName.trim()
+    fun saveProfile(username: String) {
         val cleanUsername = username.trim()
-        if (cleanName.isEmpty() || cleanUsername.length < 3) {
-            _message.value = "Display name is required and username must be 3+ characters."
+        if (cleanUsername.length < 3) {
+            _message.value = "Username must be 3+ characters."
             return
         }
         viewModelScope.launch {
             _isSaving.value = true
-            repository.updateProfile(cleanName, cleanUsername)
+            repository.updateProfile(cleanUsername)
                 .onSuccess {
                     _message.value = "Profile updated"
                     refresh()
@@ -286,16 +288,6 @@ class SettingsViewModel @Inject constructor(
     }
 
     private fun updateLastSyncLabel() {
-        val last = repository.getLastHealthSync()
-        _lastSyncLabel.value = if (last == null) {
-            "Not synced yet"
-        } else {
-            val minutesAgo = ((Instant.now().epochSecond - last.epochSecond) / 60).coerceAtLeast(0)
-            when {
-                minutesAgo < 1 -> "Synced just now"
-                minutesAgo < 60 -> "Synced ${minutesAgo}m ago"
-                else -> "Synced ${minutesAgo / 60}h ago"
-            }
-        }
+        _lastSyncLabel.value = repository.lastSyncLabel()
     }
 }

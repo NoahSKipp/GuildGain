@@ -74,7 +74,7 @@ describe('Competition Visual Analytics Engine', () => {
     expect(h2h.winOutlook.leftPct + h2h.winOutlook.rightPct).toBe(100);
     // Jordan has 18 vs Noah 15 so rightPct > leftPct
     expect(h2h.winOutlook.rightPct).toBeGreaterThan(h2h.winOutlook.leftPct);
-    expect(h2h.leadSummary).toBe('Jordan leads by 3.0 km');
+    expect(h2h.leadSummary).toBe('jordan leads by 3.0 km');
     expect(h2h.breakdownRows).toHaveLength(4);
     expect(h2h.breakdownRows[0]!.label).toBe('Today');
     expect(h2h.breakdownRows[0]!.leftValue).toBe(5);

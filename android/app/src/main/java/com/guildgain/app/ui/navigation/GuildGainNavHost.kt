@@ -1,5 +1,15 @@
 package com.guildgain.app.ui.navigation
 
+import android.Manifest
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
+import com.guildgain.app.core.notifications.NotificationScheduler
+import com.guildgain.app.core.notifications.PhoneNotifications
+import com.guildgain.app.ui.feed.FeedPostScreen
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -21,6 +31,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -45,6 +57,12 @@ import com.guildgain.app.ui.guilds.GuildsViewModel
 import com.guildgain.app.ui.home.HomeScreen
 import com.guildgain.app.ui.home.HomeViewModel
 import com.guildgain.app.ui.profile.ProfileScreen
+import com.guildgain.app.ui.recap.RecapDialog
+import com.guildgain.app.ui.recap.RecapViewModel
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import com.guildgain.app.ui.profile.ProfileViewModel
 import com.guildgain.app.ui.settings.SettingsScreen
 import com.guildgain.app.ui.settings.SettingsViewModel
@@ -60,7 +78,13 @@ private sealed class TabRoute(val route: String, val label: String, val icon: Im
 fun GuildGainNavHost(
     pendingInviteCode: String?,
     onInviteConsumed: () -> Unit,
+    pendingPostId: String?,
+    onPostConsumed: () -> Unit,
+    pendingRecapGuildId: String?,
+    pendingRecapDate: String?,
+    onRecapConsumed: () -> Unit,
 ) {
+    val context = LocalContext.current
     val authViewModel: AuthViewModel = hiltViewModel()
     val session by authViewModel.sessionState.collectAsState()
     val onboardingCompleted by authViewModel.onboardingCompleted.collectAsState()
@@ -81,6 +105,7 @@ fun GuildGainNavHost(
     }
 
     if (session is AuthSessionState.Unauthenticated) {
+        LaunchedEffect(Unit) { PhoneNotifications.reset(context) }
         LoginScreen(viewModel = authViewModel)
         return
     }
@@ -95,6 +120,17 @@ fun GuildGainNavHost(
             onComplete = { authViewModel.completeOnboarding() },
         )
         return
+    }
+
+    val askToNotify = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted -> if (granted) NotificationScheduler.checkNow(context) }
+    LaunchedEffect(Unit) {
+        if (PhoneNotifications.allowed(context)) {
+            NotificationScheduler.checkNow(context)
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            askToNotify.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
     }
 
     val navController = rememberNavController()
@@ -116,6 +152,39 @@ fun GuildGainNavHost(
         }
     }
 
+    // Declared before the Scaffold, so wait until the graph inside it exists.
+    LaunchedEffect(pendingPostId, navBackStackEntry == null) {
+        if (pendingPostId != null && navBackStackEntry != null) {
+            navController.navigate("feed/$pendingPostId") { launchSingleTop = true }
+            onPostConsumed()
+        }
+    }
+
+    val recapViewModel: RecapViewModel = hiltViewModel()
+    val openingSomething by rememberUpdatedState(pendingPostId != null || pendingRecapGuildId != null)
+    val lifecycleOwner = LocalLifecycleOwner.current
+    // Every return to the app, not only a fresh start: it can sit in memory overnight.
+    LaunchedEffect(lifecycleOwner) {
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            if (!openingSomething) recapViewModel.openIfDue()
+        }
+    }
+    LaunchedEffect(pendingRecapGuildId) {
+        if (pendingRecapGuildId != null) {
+            recapViewModel.open(pendingRecapGuildId, pendingRecapDate)
+            onRecapConsumed()
+        }
+    }
+    RecapDialog(
+        viewModel = recapViewModel,
+        onStartToday = {
+            navController.navigate(TabRoute.Home.route) {
+                popUpTo(navController.graph.findStartDestination().id)
+                launchSingleTop = true
+            }
+        },
+    )
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
@@ -124,7 +193,7 @@ fun GuildGainNavHost(
                 Column {
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
                     NavigationBar(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                        containerColor = MaterialTheme.colorScheme.background,
                         tonalElevation = 0.dp,
                     ) {
                         bottomTabs.forEach { tab ->
@@ -147,11 +216,11 @@ fun GuildGainNavHost(
                                         modifier = Modifier.size(24.dp),
                                     )
                                 },
-                                label = { Text(tab.label) },
+                                label = { Text(tab.label, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium) },
                                 colors = NavigationBarItemDefaults.colors(
-                                    selectedIconColor = MaterialTheme.colorScheme.primary,
-                                    selectedTextColor = MaterialTheme.colorScheme.primary,
-                                    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                                    selectedIconColor = MaterialTheme.colorScheme.onSurface,
+                                    selectedTextColor = MaterialTheme.colorScheme.onSurface,
+                                    indicatorColor = Color.Transparent,
                                     unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
                                     unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
                                 ),
@@ -165,10 +234,17 @@ fun GuildGainNavHost(
         NavHost(
             navController = navController,
             startDestination = TabRoute.Home.route,
+            // The library's default 700 ms fade made every page's colours look late.
+            enterTransition = { EnterTransition.None },
+            exitTransition = { ExitTransition.None },
             modifier = Modifier.padding(bottom = innerPadding.calculateBottomPadding()),
         ) {
-            composable(TabRoute.Home.route) {
+            composable(TabRoute.Home.route) { entry ->
+                val deletedPostId by entry.savedStateHandle
+                    .getStateFlow<String?>("deletedPostId", null)
+                    .collectAsState()
                 HomeScreen(
+                    deletedPostId = deletedPostId,
                     viewModel = homeViewModel,
                     onCreateCompetition = {
                         competitionsViewModel.selectTemplateForCreate(null)
@@ -176,12 +252,29 @@ fun GuildGainNavHost(
                     },
                     onOpenCompetition = { id -> navController.navigate("competition/$id") },
                     onOpenGuild = { id -> navController.navigate("guild/$id") },
+                    onOpenPost = { id -> navController.navigate("feed/$id") },
+                )
+            }
+
+            composable("feed/{postId}") { entry ->
+                val appSettings by homeViewModel.appSettings.collectAsState()
+                val user by homeViewModel.user.collectAsState()
+                FeedPostScreen(
+                    postId = entry.arguments?.getString("postId").orEmpty(),
+                    onBack = { navController.popBackStack() },
+                    onDeleted = { id ->
+                        navController.previousBackStackEntry?.savedStateHandle?.set("deletedPostId", id)
+                        navController.popBackStack()
+                    },
+                    currentUserId = user?.id,
+                    unitSystem = appSettings.unitSystem,
                 )
             }
 
             composable(TabRoute.Competitions.route) {
                 CompetitionsScreen(
                     viewModel = competitionsViewModel,
+                    unitSystem = homeViewModel.appSettings.collectAsState().value.unitSystem,
                     onOpenCompetition = { id -> navController.navigate("competition/$id") },
                     onCreateCompetition = { navController.navigate("competition-create") },
                 )
@@ -218,6 +311,7 @@ fun GuildGainNavHost(
                 GuildsScreen(
                     viewModel = guildsViewModel,
                     onOpenGuild = { id -> navController.navigate("guild/$id") },
+                    onOpenRecap = { id -> recapViewModel.open(id) },
                 )
             }
 
@@ -227,6 +321,7 @@ fun GuildGainNavHost(
                     guildId = guildId,
                     viewModel = guildsViewModel,
                     onBack = { navController.popBackStack() },
+                    onOpenRecap = { recapViewModel.open(guildId) },
                     onDeleted = {
                         competitionsViewModel.refreshAll()
                         homeViewModel.refresh(syncHealth = false)
@@ -240,6 +335,8 @@ fun GuildGainNavHost(
                 ProfileScreen(
                     viewModel = profileViewModel,
                     onOpenSettings = { navController.navigate("settings") },
+                    onOpenPost = { id -> navController.navigate("feed/$id") },
+                    onOpenRecap = { id, date -> recapViewModel.open(id, date) },
                 )
             }
 

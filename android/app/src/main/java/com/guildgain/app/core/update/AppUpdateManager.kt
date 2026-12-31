@@ -169,10 +169,6 @@ class AppUpdateManager @Inject constructor(
         }
     }
 
-    fun showPrompt() {
-        _promptVisible.value = true
-    }
-
     fun dismissPrompt() {
         val current = _state.value
         val key = when (current) {

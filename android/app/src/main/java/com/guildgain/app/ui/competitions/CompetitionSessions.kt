@@ -24,7 +24,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.guildgain.app.core.network.dto.ActivityLogDto
-import com.guildgain.app.ui.components.HairlineSectionCard
+import com.guildgain.app.ui.components.TitledSection
 import com.guildgain.app.ui.components.formatMetricValue
 import java.time.Instant
 import java.time.LocalDate
@@ -63,12 +63,11 @@ fun CompetitionSessionsCard(
     val dateFormat = remember { DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM) }
     val shown = if (showAll) days else days.take(DaysShownByDefault)
 
-    HairlineSectionCard(modifier = modifier) {
+    TitledSection("Your sessions", modifier = modifier) {
         Column(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Text("Your sessions", style = MaterialTheme.typography.titleMedium)
             shown.forEach { (date, entries) ->
                 val total = entries.sumOf { it.first.value }
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -129,7 +128,7 @@ fun CompetitionSessionsCard(
                 }
             }
             if (days.size > DaysShownByDefault) {
-                TextButton(onClick = { showAll = !showAll }) {
+                TextButton(shape = MaterialTheme.shapes.small, onClick = { showAll = !showAll }) {
                     Text(if (showAll) "Show fewer days" else "Show all ${days.size} days")
                 }
             }
@@ -144,9 +143,9 @@ fun CompetitionSessionsCard(
                 Text("${formatMetricValue(log.value, metricType, unitLabel)} will be taken off your total for that day.")
             },
             confirmButton = {
-                TextButton(onClick = { onDelete(log); pendingDelete = null }) { Text("Remove") }
+                TextButton(shape = MaterialTheme.shapes.small, onClick = { onDelete(log); pendingDelete = null }) { Text("Remove") }
             },
-            dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text("Cancel") } },
+            dismissButton = { TextButton(shape = MaterialTheme.shapes.small, onClick = { pendingDelete = null }) { Text("Cancel") } },
         )
     }
 }

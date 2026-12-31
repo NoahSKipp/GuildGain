@@ -3,24 +3,19 @@ package com.guildgain.app.ui.recap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.TextButton
@@ -51,9 +46,35 @@ import com.guildgain.app.core.network.dto.RecapChallengeDto
 import com.guildgain.app.core.network.dto.RecapDto
 import com.guildgain.app.core.network.dto.RecapMemberDto
 import com.guildgain.app.core.prefs.UnitSystem
-import com.guildgain.app.ui.components.AppCard
-import com.guildgain.app.ui.components.GuildAvatar
 import com.guildgain.app.ui.components.formatMetricValue
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.border
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.SentimentVeryDissatisfied
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
+import com.guildgain.app.core.network.dto.RoastDto
+import com.guildgain.app.ui.feed.challengeKind
+import kotlinx.coroutines.launch
+import kotlin.math.max
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -62,6 +83,9 @@ import java.util.Locale
 
 private val DATE = DateTimeFormatter.ofPattern("EEE, MMM d", Locale.US)
 private val TIME = DateTimeFormatter.ofPattern("h:mm", Locale.US)
+private const val REPLAY_MILLIS = 3_000
+private const val STAMP_MILLIS = 350
+private const val STAMP_STAGGER_MILLIS = 100
 
 /** Yesterday in each of the viewer's guilds, over whatever screen is open. */
 @Composable
@@ -74,7 +98,11 @@ fun RecapDialog(viewModel: RecapViewModel, onStartToday: () -> Unit) {
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            Column(modifier = Modifier.systemBarsPadding().padding(horizontal = 16.dp)) {
+            Column(modifier = Modifier.systemBarsPadding().padding(horizontal = 12.dp)) {
+                // 1 is the finished day; Replay runs it from 6am again.
+                val day = remember { Animatable(1f) }
+                val stamped = remember { mutableSetOf<String>() }
+                val scope = rememberCoroutineScope()
                 val pager = rememberPagerState { state.recaps.size }
                 LaunchedEffect(pager.currentPage) { viewModel.showPage(pager.currentPage) }
                 val recap = state.recaps.getOrNull(pager.currentPage)
@@ -93,6 +121,16 @@ fun RecapDialog(viewModel: RecapViewModel, onStartToday: () -> Unit) {
                             recap?.guild?.name ?: "Daily recap",
                             style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
                         )
+                    }
+                    TextButton(onClick = {
+                        scope.launch {
+                            stamped.clear()
+                            day.snapTo(0f)
+                            day.animateTo(1f, tween(REPLAY_MILLIS, easing = LinearEasing))
+                        }
+                    }) {
+                        Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Text("Replay")
                     }
                     IconButton(onClick = viewModel::dismiss) { Icon(Icons.Rounded.Close, "Close") }
                 }
@@ -116,6 +154,8 @@ fun RecapDialog(viewModel: RecapViewModel, onStartToday: () -> Unit) {
                         myUserId = state.myUserId,
                         canRoast = state.isYesterday,
                         unitSystem = state.unitSystem,
+                        position = day.value,
+                        stamped = stamped,
                         onRoast = viewModel::startRoast,
                         onDeleteRoast = viewModel::deleteRoast,
                     )
@@ -126,7 +166,7 @@ fun RecapDialog(viewModel: RecapViewModel, onStartToday: () -> Unit) {
                         viewModel.dismiss()
                         onStartToday()
                     },
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
                 ) { Text("Start today's sets", fontWeight = FontWeight.Bold) }
             }
         }
@@ -149,222 +189,364 @@ private fun RecapPage(
     myUserId: String?,
     canRoast: Boolean,
     unitSystem: UnitSystem,
+    position: Float,
+    stamped: MutableSet<String>,
     onRoast: (PersonDto) -> Unit,
     onDeleteRoast: (String) -> Unit,
 ) {
+    val sections = remember(recap, window) { recapSections(recap.challenges, window) }
+    // Each person keeps one colour down the page.
+    val colors = personColors()
+    val colorOf = remember(recap, colors) {
+        recap.challenges.flatMap { challenge -> challenge.members.map { it.user.id } }
+            .distinct().sorted()
+            .mapIndexed { index, id -> id to colors[index % colors.size] }
+            .toMap()
+    }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp),
     ) {
-        item {
-            Column(modifier = Modifier.padding(top = 4.dp)) {
-                Text(
-                    "${recap.score.done} of ${recap.score.total} got it done",
-                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+        sections.forEach { section ->
+            val challenge = section.challenge
+            item(key = challenge.id) { ChallengeHeading(challenge, unitSystem) }
+            itemsIndexed(section.entries, key = { _, entry -> "${challenge.id}:${entry.member.user.id}" }) { index, entry ->
+                PersonCard(
+                    entry = entry,
+                    challenge = challenge,
+                    window = window,
+                    color = colorOf.getValue(entry.member.user.id),
+                    myUserId = myUserId,
+                    canRoast = canRoast,
+                    unitSystem = unitSystem,
+                    position = position,
+                    stampKey = "${challenge.id}:${entry.member.user.id}",
+                    stampDelay = index * STAMP_STAGGER_MILLIS,
+                    stamped = stamped,
+                    onRoast = onRoast,
+                    onDeleteRoast = onDeleteRoast,
                 )
-                val streak = recap.streak
-                if (streak.days > 0) {
-                    val days = if (streak.days == 1) "1 day" else "${streak.days} days"
-                    Text(
-                        if (streak.broken) "$days full-guild streak lost" else "$days full-guild streak",
-                        color = if (streak.broken) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                    )
-                }
             }
-        }
-        items(recap.challenges, key = { it.id }) { challenge ->
-            ChallengeCard(challenge, window, myUserId, canRoast, unitSystem, onRoast, onDeleteRoast)
         }
     }
 }
 
 @Composable
-private fun ChallengeCard(
+private fun ChallengeHeading(challenge: RecapChallengeDto, unitSystem: UnitSystem) {
+    val kind = challengeKind(challenge.name, challenge.unitLabel, challenge.metricType, challenge.sportCategory)
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 10.dp, bottom = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Box(
+            Modifier.size(32.dp).clip(RoundedCornerShape(10.dp)).background(kind.color),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(kind.icon, contentDescription = null, tint = MaterialTheme.colorScheme.background, modifier = Modifier.size(22.dp))
+        }
+        Text(
+            challenge.name,
+            style = MaterialTheme.typography.titleMedium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        dailyGoal(challenge)?.let {
+            Text(
+                "goal " + formatMetricValue(it, challenge.metricType, challenge.unitLabel, unitSystem),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun PersonCard(
+    entry: RecapEntry,
     challenge: RecapChallengeDto,
     window: DayWindowDto,
+    color: Color,
     myUserId: String?,
     canRoast: Boolean,
     unitSystem: UnitSystem,
+    position: Float,
+    stampKey: String,
+    stampDelay: Int,
+    stamped: MutableSet<String>,
     onRoast: (PersonDto) -> Unit,
     onDeleteRoast: (String) -> Unit,
 ) {
+    val member = entry.member
+    val isMe = member.user.id == myUserId
+    val over = position >= 1f
+    val done = entry.stamp == RecapStamp.WELL_DONE
+    val noShow = entry.stamp == RecapStamp.NO_SHOW
+    val shame = noShow && over
+    val error = MaterialTheme.colorScheme.error
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val tone = when (entry.stamp) {
+        RecapStamp.WELL_DONE -> color
+        RecapStamp.NOT_DONE -> stampColor(RecapStamp.NOT_DONE)
+        RecapStamp.NO_SHOW -> error
+    }
     fun amount(value: Double) =
         formatMetricValue(value, challenge.metricType, challenge.unitLabel, unitSystem)
 
-    AppCard(padding = 18.dp) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(challenge.name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-            challenge.goal?.takeIf { it.period == "DAY" }?.let {
-                Text(
-                    amount(it.value),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-        TimeAxis()
-        challenge.members.forEach { member ->
-            val isMe = member.user.id == myUserId
-            HorizontalDivider(
-                color = MaterialTheme.colorScheme.outlineVariant,
-                modifier = Modifier.padding(top = 10.dp),
-            )
-            MemberRow(member, window, isMe, canRoast && !isMe, ::amount, onRoast, onDeleteRoast)
-        }
-    }
-}
-
-@Composable
-private fun MemberRow(
-    member: RecapMemberDto,
-    window: DayWindowDto,
-    isMe: Boolean,
-    canRoast: Boolean,
-    amount: (Double) -> String,
-    onRoast: (PersonDto) -> Unit,
-    onDeleteRoast: (String) -> Unit,
-) {
-    val done = member.status == "DONE"
-    val tone = if (done) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error
-
-    Column {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 10.dp, bottom = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            GuildAvatar(member.user.username, member.user.avatarUrl, size = 36.dp)
-            Column(modifier = Modifier.weight(1f)) {
+    val surface = MaterialTheme.colorScheme.surfaceContainer
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.medium,
+        color = if (shame) lerp(surface, error, 0.09f) else surface,
+        border = if (shame) BorderStroke(1.dp, error) else null,
+    ) {
+        Column(Modifier.padding(start = 8.dp, end = 8.dp, top = 6.dp, bottom = 4.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth().height(26.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                RankTile(entry, color, over)
                 Text(
                     if (isMe) "You" else member.user.username,
                     style = MaterialTheme.typography.titleSmall,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
                 )
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    if (done) Icon(Icons.Rounded.Check, contentDescription = null, tint = tone, modifier = Modifier.size(14.dp))
-                    Text(statusLine(member), style = MaterialTheme.typography.bodySmall, color = tone)
-                }
-            }
-            Text(amount(member.total), style = MaterialTheme.typography.titleMedium)
-        }
-        if (!done && canRoast) {
-            TextButton(onClick = { onRoast(member.user) }, modifier = Modifier.padding(start = 36.dp)) { Text("Roast") }
-        }
-
-        Timeline(member, window, amount)
-
-        member.roasts.forEach { roast ->
-            Row(
-                modifier = Modifier.padding(start = 48.dp, top = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+                if (over) Stamp(entry.stamp, stampKey, stampDelay, stamped)
                 Text(
-                    "${roast.author.username}: ${roast.text}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    if (over) entry.phrase else "",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = tone,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.End,
                     modifier = Modifier.weight(1f),
                 )
-                if (roast.canDelete) {
-                    IconButton(onClick = { onDeleteRoast(roast.id) }, modifier = Modifier.size(32.dp)) {
-                        Icon(Icons.Rounded.Close, "Remove roast", modifier = Modifier.size(16.dp))
-                    }
-                }
+                if (canRoast && !isMe && !done) RoastButton { onRoast(member.user) }
+                val total = amount(if (over) member.total else totalAt(member, window, position))
+                // A missed card drops the unit to make room; the heading already says it.
+                Text(if (done) total else total.substringBefore(' '), style = MaterialTheme.typography.titleSmall)
+            }
+            // Someone who never showed up has no day to draw, so their roasts take its place.
+            if (!(noShow && entry.roasts.isNotEmpty())) {
+                DayGraph(member, window, dailyGoal(challenge), color, position, ::amount)
+            }
+            entry.roasts.forEach { roast ->
+                RoastLine(roast, isMine = roast.author.id == myUserId, onDeleteRoast)
             }
         }
     }
 }
 
-/** Where the hours fall on every line below. */
 @Composable
-private fun TimeAxis() {
-    BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 10.dp)) {
-        val width = with(LocalDensity.current) { 34.sp.toDp() }
-        listOf("6am" to 0f, "12pm" to 0.375f, "6pm" to 0.75f, "10pm" to 1f).forEach { (label, at) ->
+private fun RankTile(entry: RecapEntry, color: Color, over: Boolean) {
+    val ranked = entry.rank != null && over
+    Box(
+        Modifier.size(19.dp).clip(RoundedCornerShape(5.dp))
+            .background(if (ranked) color else MaterialTheme.colorScheme.surfaceContainerHighest),
+        contentAlignment = Alignment.Center,
+    ) {
+        when {
+            ranked -> Text(
+                "${entry.rank}",
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                color = MaterialTheme.colorScheme.background,
+            )
+            over -> Icon(
+                Icons.Rounded.Close,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(13.dp),
+            )
+        }
+    }
+}
+
+/** Slams down onto the card the first time it is seen, and again after a replay. */
+@Composable
+private fun Stamp(stamp: RecapStamp, key: String, delayMillis: Int, stamped: MutableSet<String>) {
+    val landed = remember { Animatable(if (key in stamped) 1f else 0f) }
+    LaunchedEffect(Unit) {
+        stamped.add(key)
+        landed.animateTo(1f, tween(STAMP_MILLIS, delayMillis = delayMillis, easing = FastOutLinearInEasing))
+    }
+    val color = stampColor(stamp)
+    Text(
+        stamp.label,
+        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+        color = color,
+        maxLines = 1,
+        modifier = Modifier
+            .graphicsLayer {
+                val scale = 3f - 2f * landed.value
+                scaleX = scale
+                scaleY = scale
+                alpha = landed.value
+                rotationZ = -8f
+            }
+            .border(2.dp, color, RoundedCornerShape(4.dp))
+            .padding(horizontal = 5.dp, vertical = 1.dp),
+    )
+}
+
+@Composable
+private fun RoastButton(onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        shape = CircleShape,
+        color = Color(0xFFB91C1C),
+        contentColor = Color(0xFFFFF1F1),
+    ) {
+        Text(
+            "Roast",
+            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+        )
+    }
+}
+
+@Composable
+private fun RoastLine(roast: RoastDto, isMine: Boolean, onDeleteRoast: (String) -> Unit) {
+    val error = MaterialTheme.colorScheme.error
+    HorizontalDivider(color = error.copy(alpha = 0.3f))
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Icon(Icons.Rounded.SentimentVeryDissatisfied, contentDescription = null, tint = error, modifier = Modifier.size(22.dp))
+        Column(Modifier.weight(1f)) {
+            Text(roast.text, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium))
             Text(
-                label,
+                if (isMine) "You" else roast.author.username,
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = when (at) {
-                    0f -> TextAlign.Start
-                    1f -> TextAlign.End
-                    else -> TextAlign.Center
-                },
-                maxLines = 1,
-                modifier = Modifier.offset(x = (maxWidth - width) * at).width(width),
             )
         }
-    }
-}
-
-/** A mark for each set with a real time, on a line from 6am to 10pm, with the time under it. */
-@Composable
-private fun Timeline(member: RecapMemberDto, window: DayWindowDto, amount: (Double) -> String) {
-    val sets = member.sessions.filter { it.recordedAt != null }.sortedBy { Instant.parse(it.recordedAt) }
-    BoxWithConstraints(modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
-        val density = LocalDensity.current
-        val labelWidth = with(density) { 50.sp.toDp() }
-        val lineHeight = with(density) { 16.sp.toDp() }
-        // One set is the whole total, already on the right; several say how much each was.
-        val labelHeight = if (sets.size > 1) lineHeight * 2 else lineHeight
-        val track = maxWidth - 10.dp
-        val marks = sets.map { track * timelinePosition(it.recordedAt!!, window) }
-        val lefts = marks.map { (it + 5.dp - labelWidth / 2).coerceIn(0.dp, maxWidth - labelWidth) }
-        val rows = labelRows(lefts.map { it.value }, labelWidth.value)
-        val height = if (sets.isEmpty()) 10.dp else 12.dp + labelHeight * (rows.max() + 1)
-
-        Box(Modifier.fillMaxWidth().height(height)) {
-            Box(
-                Modifier
-                    .offset(y = 4.dp)
-                    .fillMaxWidth()
-                    .height(2.dp)
-                    .background(MaterialTheme.colorScheme.outlineVariant),
-            )
-            sets.forEachIndexed { index, set ->
-                Box(
-                    Modifier
-                        .offset(x = marks[index])
-                        .size(10.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primary),
-                )
-                Column(
-                    modifier = Modifier.offset(x = lefts[index], y = 12.dp + labelHeight * rows[index]).width(labelWidth),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Text(clock(set.recordedAt!!), style = MaterialTheme.typography.labelSmall, maxLines = 1)
-                    if (sets.size > 1) {
-                        Text(
-                            amount(set.value).substringBefore(' '),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                        )
-                    }
-                }
+        if (roast.canDelete) {
+            IconButton(onClick = { onDeleteRoast(roast.id) }, modifier = Modifier.size(32.dp)) {
+                Icon(Icons.Rounded.Close, "Remove roast", modifier = Modifier.size(16.dp))
             }
         }
     }
 }
 
-private fun statusLine(member: RecapMemberDto): String {
-    val status = when (member.status) {
-        "DONE" -> "Done"
-        "SHORT" -> "Short"
-        else -> "Nothing logged"
-    }
-    val tags = member.tags.mapNotNull {
-        when (it) {
-            "FIRST_IN" -> "first in"
-            "CUTTING_IT_CLOSE" -> "cutting it close"
-            "ONE_GO" -> "done in one go"
+/** What they had done as the day went on, from 6am to 10pm, against the goal. */
+@Composable
+private fun DayGraph(
+    member: RecapMemberDto,
+    window: DayWindowDto,
+    goal: Double?,
+    color: Color,
+    position: Float,
+    amount: (Double) -> String,
+) {
+    val measurer = rememberTextMeasurer()
+    val valueStyle = MaterialTheme.typography.labelSmall.copy(color = MaterialTheme.colorScheme.onSurface)
+    val timeStyle = MaterialTheme.typography.labelSmall.copy(color = MaterialTheme.colorScheme.onSurfaceVariant)
+    val axis = MaterialTheme.colorScheme.outlineVariant
+    val goalLine = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+    val ground = MaterialTheme.colorScheme.surfaceContainer
+    val timeHeight = with(LocalDensity.current) { 16.sp.toDp() }
+
+    Canvas(Modifier.fillMaxWidth().height(54.dp + timeHeight)) {
+        val goalY = 7.dp.toPx()
+        val base = 52.dp.toPx()
+        val inset = 5.dp.toPx()
+        val width = size.width - inset * 2
+        val top = goal ?: member.total
+        fun x(at: Float) = inset + width * at
+        fun y(total: Double) =
+            if (top <= 0.0) base else base - (total / top).coerceIn(0.0, 1.0).toFloat() * (base - goalY)
+
+        if (goal != null) {
+            drawLine(
+                goalLine, Offset(inset, goalY), Offset(inset + width, goalY), 1.dp.toPx(),
+                pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx())),
+            )
+        }
+        drawLine(axis, Offset(inset, base), Offset(inset + width, base), 1.dp.toPx())
+
+        val untimed = member.sessions.filter { it.recordedAt == null }.sumOf { it.value }
+        val sets = member.sessions
+            .mapNotNull { set -> set.recordedAt?.let { it to set.value } }
+            .sortedBy { Instant.parse(it.first) }
+            .filter { timelinePosition(it.first, window) <= position }
+
+        var total = untimed
+        val line = Path().apply { moveTo(x(0f), y(total)) }
+        val points = sets.map { (time, value) ->
+            val at = x(timelinePosition(time, window))
+            line.lineTo(at, y(total))
+            total += value
+            line.lineTo(at, y(total))
+            Triple(time, value, Offset(at, y(total)))
+        }
+        line.lineTo(x(position), y(total))
+        val area = Path().apply {
+            addPath(line)
+            lineTo(x(position), base)
+            lineTo(x(0f), base)
+            close()
+        }
+        drawPath(area, color.copy(alpha = 0.18f))
+        drawPath(line, color, style = Stroke(2.5.dp.toPx(), join = StrokeJoin.Round))
+
+        // Labels that would run into the one before are left out, so no card grows.
+        val values = points.map { measurer.measure("+" + amount(it.second).substringBefore(' '), valueStyle) }
+        val times = points.map { measurer.measure(clock(it.first), timeStyle) }
+        val valueLefts = points.mapIndexed { i, (_, _, at) ->
+            val right = at.x + 6.dp.toPx()
+            if (right + values[i].size.width > size.width) at.x - 6.dp.toPx() - values[i].size.width else right
+        }
+        val timeLefts = points.mapIndexed { i, (_, _, at) ->
+            (at.x - times[i].size.width / 2f).coerceIn(0f, max(0f, size.width - times[i].size.width))
+        }
+        val valueRows = labelRows(valueLefts, values.maxOfOrNull { it.size.width.toFloat() } ?: 0f)
+        val timeRows = labelRows(timeLefts, times.maxOfOrNull { it.size.width.toFloat() } ?: 0f)
+        points.forEachIndexed { i, (_, _, at) ->
+            drawCircle(ground, 6.dp.toPx(), at)
+            drawCircle(color, 4.dp.toPx(), at)
+            if (valueRows[i] == 0) {
+                val under = minOf(at.y + 2.dp.toPx(), base - values[i].size.height)
+                drawText(values[i], topLeft = Offset(valueLefts[i], under))
+            }
+            if (timeRows[i] == 0) drawText(times[i], topLeft = Offset(timeLefts[i], base + 2.dp.toPx()))
+        }
+
+        // Nothing to mark: say why the line is flat, or where it starts from.
+        val note = when {
+            member.sessions.isEmpty() -> "no sets"
+            untimed > 0.0 && points.isEmpty() -> "no time"
             else -> null
         }
+        note?.let {
+            val text = measurer.measure(it, timeStyle)
+            drawText(text, topLeft = Offset((size.width - text.size.width) / 2f, base + 2.dp.toPx()))
+        }
     }
-    return recapLine(status, tags)
+}
+
+@Composable
+private fun isDark() = MaterialTheme.colorScheme.background.luminance() < 0.5f
+
+/** Muted, and never red, which is kept for misses. */
+@Composable
+private fun personColors(): List<Color> =
+    if (isDark()) {
+        listOf(0xFF7FB8A4, 0xFFB5A8D0, 0xFFD9B26F, 0xFF86B8CC, 0xFFC9C27A, 0xFFD7A6C4).map { Color(it) }
+    } else {
+        listOf(0xFF2F6B59, 0xFF655487, 0xFF8A5A12, 0xFF2F6577, 0xFF66621C, 0xFF8A4470).map { Color(it) }
+    }
+
+@Composable
+private fun stampColor(stamp: RecapStamp): Color = when (stamp) {
+    RecapStamp.WELL_DONE -> if (isDark()) Color(0xFF4ADE80) else Color(0xFF15803D)
+    RecapStamp.NOT_DONE -> if (isDark()) Color(0xFFFB923C) else Color(0xFFC2410C)
+    RecapStamp.NO_SHOW -> MaterialTheme.colorScheme.error
 }
 
 /** "7:10am", in the viewer's time. */

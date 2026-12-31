@@ -36,10 +36,6 @@ fun timelinePosition(recordedAt: String, window: DayWindowDto): Float {
     return ((hours - TIMELINE_START_HOUR) / TIMELINE_HOURS).coerceIn(0f, 1f)
 }
 
-/** How it went, with at most one tag. */
-fun recapLine(status: String, tags: List<String>): String =
-    listOfNotNull(status, tags.firstOrNull()).joinToString(" · ")
-
 /** Which line under the timeline each time goes on, so that none overlaps. [lefts] are in time order. */
 fun labelRows(lefts: List<Float>, width: Float): List<Int> {
     val ends = mutableListOf<Float>()

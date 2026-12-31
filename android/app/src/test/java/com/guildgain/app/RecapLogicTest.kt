@@ -5,7 +5,6 @@ import com.guildgain.app.core.network.dto.RecapChallengeDto
 import com.guildgain.app.core.network.dto.RecapDto
 import com.guildgain.app.core.network.dto.RecapGuildDto
 import com.guildgain.app.ui.recap.labelRows
-import com.guildgain.app.ui.recap.recapLine
 import com.guildgain.app.ui.recap.recapWindow
 import com.guildgain.app.ui.recap.shouldShowRecap
 import com.guildgain.app.ui.recap.timelinePosition
@@ -67,12 +66,6 @@ class RecapLogicTest {
         assertEquals(0.5f, timelinePosition("2026-12-30T14:00:00.000Z", window), 0.001f)
         assertEquals(1f, timelinePosition("2026-12-30T23:00:00Z", window), 0.001f)
         assertEquals(0f, timelinePosition("2026-12-30T01:00:00Z", window), 0.001f)
-    }
-
-    @Test
-    fun `recap line`() {
-        assertEquals("Done · first in", recapLine("Done", listOf("first in", "done in one go")))
-        assertEquals("Short", recapLine("Short", emptyList()))
     }
 
     @Test

@@ -53,6 +53,12 @@ import com.guildgain.app.ui.guilds.GuildsViewModel
 import com.guildgain.app.ui.home.HomeScreen
 import com.guildgain.app.ui.home.HomeViewModel
 import com.guildgain.app.ui.profile.ProfileScreen
+import com.guildgain.app.ui.recap.RecapDialog
+import com.guildgain.app.ui.recap.RecapViewModel
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import com.guildgain.app.ui.profile.ProfileViewModel
 import com.guildgain.app.ui.settings.SettingsScreen
 import com.guildgain.app.ui.settings.SettingsViewModel
@@ -70,6 +76,8 @@ fun GuildGainNavHost(
     onInviteConsumed: () -> Unit,
     pendingPostId: String?,
     onPostConsumed: () -> Unit,
+    pendingRecapGuildId: String?,
+    onRecapConsumed: () -> Unit,
 ) {
     val context = LocalContext.current
     val authViewModel: AuthViewModel = hiltViewModel()
@@ -146,6 +154,31 @@ fun GuildGainNavHost(
             onPostConsumed()
         }
     }
+
+    val recapViewModel: RecapViewModel = hiltViewModel()
+    val openingSomething by rememberUpdatedState(pendingPostId != null || pendingRecapGuildId != null)
+    val lifecycleOwner = LocalLifecycleOwner.current
+    // Every return to the app, not only a fresh start: it can sit in memory overnight.
+    LaunchedEffect(lifecycleOwner) {
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            if (!openingSomething) recapViewModel.openIfDue()
+        }
+    }
+    LaunchedEffect(pendingRecapGuildId) {
+        if (pendingRecapGuildId != null) {
+            recapViewModel.open(pendingRecapGuildId)
+            onRecapConsumed()
+        }
+    }
+    RecapDialog(
+        viewModel = recapViewModel,
+        onStartToday = {
+            navController.navigate(TabRoute.Home.route) {
+                popUpTo(navController.graph.findStartDestination().id)
+                launchSingleTop = true
+            }
+        },
+    )
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -278,6 +311,7 @@ fun GuildGainNavHost(
                     guildId = guildId,
                     viewModel = guildsViewModel,
                     onBack = { navController.popBackStack() },
+                    onOpenRecap = { recapViewModel.open(guildId) },
                     onDeleted = {
                         competitionsViewModel.refreshAll()
                         homeViewModel.refresh(syncHealth = false)
@@ -292,6 +326,7 @@ fun GuildGainNavHost(
                     viewModel = profileViewModel,
                     onOpenSettings = { navController.navigate("settings") },
                     onOpenPost = { id -> navController.navigate("feed/$id") },
+                    onOpenRecap = recapViewModel::open,
                 )
             }
 

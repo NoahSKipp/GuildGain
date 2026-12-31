@@ -299,6 +299,25 @@ fun SettingsScreen(
                 }
             }
 
+            item {
+                SettingsSectionCard(
+                    title = "Daily recap",
+                    subtitle = "How your guild did yesterday, on the first open of the day.",
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("Show the pop-up", modifier = Modifier.weight(1f))
+                        Switch(
+                            checked = settings.dailyRecap,
+                            onCheckedChange = { viewModel.setDailyRecap(it) },
+                        )
+                    }
+                }
+            }
+
             // 3. Appearance
             item {
                 SettingsSectionCard(

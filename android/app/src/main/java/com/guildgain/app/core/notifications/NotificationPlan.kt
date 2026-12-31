@@ -22,6 +22,6 @@ fun planNotifications(items: List<NotificationDto>, shownUpTo: String?): Notific
     return NotificationPlan(fresh, maxOf(shownUpTo, newest))
 }
 
-/** The id from a tapped notification, or null if it is not one: any app can send the extra. */
+/** A post or guild id from a tapped notification, or null if it is not one: any app can send the extra. */
 fun validPostId(value: String?): String? =
     value?.takeIf { runCatching { UUID.fromString(it) }.isSuccess }

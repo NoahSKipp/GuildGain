@@ -68,6 +68,7 @@ fun ProfileScreen(
     viewModel: ProfileViewModel,
     onOpenSettings: () -> Unit,
     onOpenPost: (String) -> Unit,
+    onOpenRecap: (String) -> Unit,
 ) {
     val me by viewModel.me.collectAsState()
     val appSettings by viewModel.appSettings.collectAsState()
@@ -141,14 +142,20 @@ fun ProfileScreen(
                         items(notifications.size) { index ->
                             val n = notifications[index]
                             val postId = n.postId
+                            val recapGuildId = n.recapGuildId
+                            val open: (() -> Unit)? = when {
+                                postId != null -> ({ onOpenPost(postId) })
+                                recapGuildId != null -> ({ onOpenRecap(recapGuildId) })
+                                else -> null
+                            }
                             Column(
                                 verticalArrangement = Arrangement.spacedBy(2.dp),
-                                modifier = if (postId == null) {
+                                modifier = if (open == null) {
                                     Modifier.fillMaxWidth()
                                 } else {
                                     Modifier.fillMaxWidth().clickable {
                                         showNotifications = false
-                                        onOpenPost(postId)
+                                        open()
                                     }
                                 },
                             ) {

@@ -113,6 +113,7 @@ fun GuildDetailScreen(
     viewModel: GuildsViewModel,
     onBack: () -> Unit,
     onDeleted: () -> Unit = onBack,
+    onOpenRecap: () -> Unit,
 ) {
     val context = LocalContext.current
     val detail by viewModel.guildDetail.collectAsState()
@@ -254,6 +255,13 @@ fun GuildDetailScreen(
                     }
                 }
             }
+
+            OutlinedButton(
+                onClick = onOpenRecap,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+            ) { Text("Yesterday's recap") }
 
             ScrollableTabRow(selectedTabIndex = tabIndex, edgePadding = 0.dp) {
                 Tab(selected = tabIndex == 0, onClick = { tabIndex = 0 }, text = { Text("Rank", maxLines = 1, softWrap = false) })

@@ -3,6 +3,8 @@ package com.guildgain.app
 import com.guildgain.app.core.network.dto.NotificationDto
 import com.guildgain.app.core.notifications.planNotifications
 import com.guildgain.app.core.notifications.validPostId
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -51,6 +53,16 @@ class NotificationPlanTest {
         val plan = planNotifications(listOf(note(1)), shownUpTo = note(3).createdAt)
         assertEquals(note(3).createdAt, plan.shownUpTo)
         assertEquals(emptyList<NotificationDto>(), plan.show)
+    }
+
+    @Test
+    fun `a new roast is shown and still knows its guild`() {
+        val roast = note(2).copy(
+            type = "ROAST",
+            data = buildJsonObject { put("guildId", "g1") },
+        )
+        val plan = planNotifications(listOf(roast), shownUpTo = note(1).createdAt)
+        assertEquals("g1", plan.show.single().recapGuildId)
     }
 
     @Test

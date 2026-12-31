@@ -32,12 +32,18 @@ class MainActivity : ComponentActivity() {
     /** The post a tapped phone notification is about. */
     private var pendingPostId by mutableStateOf<String?>(null)
 
+    /** The guild whose recap a tapped roast notification is about. */
+    private var pendingRecapGuildId by mutableStateOf<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         pendingInviteCode = extractInviteCode(intent)
         // Not after a rotation or restore: the post was already opened then.
-        if (savedInstanceState == null) pendingPostId = extractPostId(intent)
+        if (savedInstanceState == null) {
+            pendingPostId = extractPostId(intent)
+            pendingRecapGuildId = extractRecapGuildId(intent)
+        }
 
         setContent {
             val settings by appSettingsStore.settings.collectAsState()
@@ -66,6 +72,8 @@ class MainActivity : ComponentActivity() {
                     onInviteConsumed = { pendingInviteCode = null },
                     pendingPostId = pendingPostId,
                     onPostConsumed = { pendingPostId = null },
+                    pendingRecapGuildId = pendingRecapGuildId,
+                    onRecapConsumed = { pendingRecapGuildId = null },
                 )
             }
         }
@@ -76,10 +84,14 @@ class MainActivity : ComponentActivity() {
         setIntent(intent)
         extractInviteCode(intent)?.let { pendingInviteCode = it }
         extractPostId(intent)?.let { pendingPostId = it }
+        extractRecapGuildId(intent)?.let { pendingRecapGuildId = it }
     }
 
     private fun extractPostId(intent: Intent?): String? =
         validPostId(intent?.getStringExtra(PhoneNotifications.EXTRA_POST_ID))
+
+    private fun extractRecapGuildId(intent: Intent?): String? =
+        validPostId(intent?.getStringExtra(PhoneNotifications.EXTRA_GUILD_ID))
 
     private fun extractInviteCode(intent: Intent?): String? {
         val uri = intent?.data ?: return null

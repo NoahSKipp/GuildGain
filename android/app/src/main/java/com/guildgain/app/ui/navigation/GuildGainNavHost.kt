@@ -77,6 +77,7 @@ fun GuildGainNavHost(
     pendingPostId: String?,
     onPostConsumed: () -> Unit,
     pendingRecapGuildId: String?,
+    pendingRecapDate: String?,
     onRecapConsumed: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -166,7 +167,7 @@ fun GuildGainNavHost(
     }
     LaunchedEffect(pendingRecapGuildId) {
         if (pendingRecapGuildId != null) {
-            recapViewModel.open(pendingRecapGuildId)
+            recapViewModel.open(pendingRecapGuildId, pendingRecapDate)
             onRecapConsumed()
         }
     }
@@ -326,7 +327,7 @@ fun GuildGainNavHost(
                     viewModel = profileViewModel,
                     onOpenSettings = { navController.navigate("settings") },
                     onOpenPost = { id -> navController.navigate("feed/$id") },
-                    onOpenRecap = recapViewModel::open,
+                    onOpenRecap = { id, date -> recapViewModel.open(id, date) },
                 )
             }
 

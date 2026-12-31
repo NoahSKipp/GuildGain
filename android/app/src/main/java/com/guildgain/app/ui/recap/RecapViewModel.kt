@@ -28,6 +28,8 @@ data class RecapUiState(
     val page: Int = 0,
     /** The day being shown; roasts are sent for this same day. */
     val window: DayWindowDto? = null,
+    /** Only yesterday can be roasted. */
+    val isYesterday: Boolean = true,
     val myUserId: String? = null,
     val unitSystem: UnitSystem = UnitSystem.METRIC,
     /** Who the roast sheet is open for. */
@@ -78,9 +80,9 @@ class RecapViewModel @Inject constructor(
     }
 
     /** One guild's recap, asked for from its page or from a roast notification. */
-    fun open(guildId: String) {
+    fun open(guildId: String, date: String? = null) {
         viewModelScope.launch {
-            val window = yesterdayWindow()
+            val window = recapWindow(date)
             val userId = repository.getMyUserId().getOrNull()
             val result = repository.getRecap(guildId, window)
             val recaps = worthShowing(listOfNotNull(result.getOrNull()))
@@ -89,11 +91,12 @@ class RecapViewModel @Inject constructor(
                 visible = true,
                 recaps = recaps,
                 window = window,
+                isYesterday = window.localDate == yesterdayWindow().localDate,
                 myUserId = userId,
                 unitSystem = settingsStore.settings.value.unitSystem,
                 error = when {
                     result.isFailure -> result.exceptionOrNull()?.toUserErrorMessage("Couldn't load the recap.")
-                    recaps.isEmpty() -> "Nothing to show for yesterday."
+                    recaps.isEmpty() -> "Nothing to show for that day."
                     else -> null
                 },
             )

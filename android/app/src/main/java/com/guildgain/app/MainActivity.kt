@@ -34,6 +34,7 @@ class MainActivity : ComponentActivity() {
 
     /** The guild whose recap a tapped roast notification is about. */
     private var pendingRecapGuildId by mutableStateOf<String?>(null)
+    private var pendingRecapDate by mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -43,6 +44,7 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) {
             pendingPostId = extractPostId(intent)
             pendingRecapGuildId = extractRecapGuildId(intent)
+            pendingRecapDate = intent?.getStringExtra(PhoneNotifications.EXTRA_RECAP_DATE)
         }
 
         setContent {
@@ -73,6 +75,7 @@ class MainActivity : ComponentActivity() {
                     pendingPostId = pendingPostId,
                     onPostConsumed = { pendingPostId = null },
                     pendingRecapGuildId = pendingRecapGuildId,
+                    pendingRecapDate = pendingRecapDate,
                     onRecapConsumed = { pendingRecapGuildId = null },
                 )
             }
@@ -84,7 +87,10 @@ class MainActivity : ComponentActivity() {
         setIntent(intent)
         extractInviteCode(intent)?.let { pendingInviteCode = it }
         extractPostId(intent)?.let { pendingPostId = it }
-        extractRecapGuildId(intent)?.let { pendingRecapGuildId = it }
+        extractRecapGuildId(intent)?.let {
+            pendingRecapGuildId = it
+            pendingRecapDate = intent.getStringExtra(PhoneNotifications.EXTRA_RECAP_DATE)
+        }
     }
 
     private fun extractPostId(intent: Intent?): String? =

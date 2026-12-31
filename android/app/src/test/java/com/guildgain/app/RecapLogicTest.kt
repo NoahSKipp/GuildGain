@@ -4,6 +4,7 @@ import com.guildgain.app.core.network.dto.DayWindowDto
 import com.guildgain.app.core.network.dto.RecapChallengeDto
 import com.guildgain.app.core.network.dto.RecapDto
 import com.guildgain.app.core.network.dto.RecapGuildDto
+import com.guildgain.app.ui.recap.recapWindow
 import com.guildgain.app.ui.recap.shouldShowRecap
 import com.guildgain.app.ui.recap.timelinePosition
 import com.guildgain.app.ui.recap.worthShowing
@@ -24,6 +25,17 @@ class RecapLogicTest {
         val window = yesterdayWindow(Instant.parse("2027-03-29T09:00:00Z"), ZoneId.of("Europe/London"))
         assertEquals("2027-03-28", window.localDate)
         assertEquals(23, Duration.between(Instant.parse(window.dayStart), Instant.parse(window.dayEnd)).toHours())
+    }
+
+    @Test
+    fun `an older roast opens its own day`() {
+        val now = Instant.parse("2026-12-31T09:00:00Z")
+        val zone = ZoneId.of("UTC")
+        assertEquals("2026-12-28", recapWindow("2026-12-28", now, zone).localDate)
+        // Nothing to ask for: no date, a day still running for this viewer, or nonsense from outside.
+        for (date in listOf(null, "2026-12-31", "2027-01-02", "../me")) {
+            assertEquals("2026-12-30", recapWindow(date, now, zone).localDate)
+        }
     }
 
     @Test

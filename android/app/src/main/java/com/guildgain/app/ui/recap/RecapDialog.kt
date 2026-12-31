@@ -79,7 +79,10 @@ fun RecapDialog(viewModel: RecapViewModel, onStartToday: () -> Unit) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(modifier = Modifier.weight(1f).padding(vertical = 8.dp)) {
                         Text(
-                            "Yesterday" + (recap?.let { " · " + LocalDate.parse(it.localDate).format(DATE) } ?: ""),
+                            listOfNotNull(
+                                "Yesterday".takeIf { state.isYesterday },
+                                recap?.let { LocalDate.parse(it.localDate).format(DATE) },
+                            ).joinToString(" · "),
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -108,6 +111,7 @@ fun RecapDialog(viewModel: RecapViewModel, onStartToday: () -> Unit) {
                         recap = shown,
                         window = state.window ?: return@HorizontalPager,
                         myUserId = state.myUserId,
+                        canRoast = state.isYesterday,
                         unitSystem = state.unitSystem,
                         onRoast = viewModel::startRoast,
                         onDeleteRoast = viewModel::deleteRoast,
@@ -140,6 +144,7 @@ private fun RecapPage(
     recap: RecapDto,
     window: DayWindowDto,
     myUserId: String?,
+    canRoast: Boolean,
     unitSystem: UnitSystem,
     onRoast: (PersonDto) -> Unit,
     onDeleteRoast: (String) -> Unit,
@@ -165,7 +170,7 @@ private fun RecapPage(
             }
         }
         items(recap.challenges, key = { it.id }) { challenge ->
-            ChallengeCard(challenge, window, myUserId, unitSystem, onRoast, onDeleteRoast)
+            ChallengeCard(challenge, window, myUserId, canRoast, unitSystem, onRoast, onDeleteRoast)
         }
     }
 }
@@ -175,6 +180,7 @@ private fun ChallengeCard(
     challenge: RecapChallengeDto,
     window: DayWindowDto,
     myUserId: String?,
+    canRoast: Boolean,
     unitSystem: UnitSystem,
     onRoast: (PersonDto) -> Unit,
     onDeleteRoast: (String) -> Unit,
@@ -207,7 +213,8 @@ private fun ChallengeCard(
                 }
             }
             challenge.members.forEach { member ->
-                MemberRow(member, window, member.user.id == myUserId, ::amount, onRoast, onDeleteRoast)
+                val isMe = member.user.id == myUserId
+                MemberRow(member, window, isMe, canRoast && !isMe, ::amount, onRoast, onDeleteRoast)
             }
         }
     }
@@ -219,6 +226,7 @@ private fun MemberRow(
     member: RecapMemberDto,
     window: DayWindowDto,
     isMe: Boolean,
+    canRoast: Boolean,
     amount: (Double) -> String,
     onRoast: (PersonDto) -> Unit,
     onDeleteRoast: (String) -> Unit,
@@ -270,7 +278,7 @@ private fun MemberRow(
                 }
             }
         }
-        if (!done && !isMe) {
+        if (!done && canRoast) {
             OutlinedButton(onClick = { onRoast(member.user) }) { Text("Roast ${member.user.displayName}") }
         }
     }

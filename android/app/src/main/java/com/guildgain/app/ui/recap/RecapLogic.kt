@@ -5,11 +5,20 @@ import com.guildgain.app.core.network.dto.RecapDto
 import com.guildgain.app.ui.feed.dayWindow
 import java.time.Duration
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 
 /** The local day before the one [now] falls in, which may last 23 or 25 hours. */
 fun yesterdayWindow(now: Instant = Instant.now(), zone: ZoneId = ZoneId.systemDefault()): DayWindowDto =
     dayWindow(now.atZone(zone).minusDays(1).toInstant(), zone)
+
+/** The day a roast was about, if it is over for this viewer; otherwise yesterday. */
+fun recapWindow(date: String?, now: Instant = Instant.now(), zone: ZoneId = ZoneId.systemDefault()): DayWindowDto {
+    val day = date?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+        ?.takeIf { it < now.atZone(zone).toLocalDate() }
+        ?: return yesterdayWindow(now, zone)
+    return dayWindow(day.atTime(12, 0).atZone(zone).toInstant(), zone)
+}
 
 /** The pop-up appears on the first open of a day. */
 fun shouldShowRecap(enabled: Boolean, lastShownDate: String?, today: String): Boolean =

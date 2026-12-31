@@ -31,6 +31,8 @@ class NotificationDtoTest {
         val data = ""","data":{"guildId":"g1","localDate":"2026-12-30"}"""
         val roast = parse(data).copy(type = "ROAST")
         assertEquals("g1", roast.recapGuildId)
+        assertEquals("2026-12-30", roast.recapDate)
+        assertNull(parse(data).recapDate)
         assertNull(parse(data).recapGuildId)
     }
 }

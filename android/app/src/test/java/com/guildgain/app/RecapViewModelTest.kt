@@ -112,6 +112,17 @@ class RecapViewModelTest {
     }
 
     @Test
+    fun `an old roast opens that day, where there is no roasting`() = runTest {
+        val viewModel = model().apply { open("g2", "2026-12-01") }
+
+        assertEquals("2026-12-01", viewModel.state.value.window?.localDate)
+        assertFalse(viewModel.state.value.isYesterday)
+
+        viewModel.open("g2")
+        assertTrue(viewModel.state.value.isYesterday)
+    }
+
+    @Test
     fun `asking for a recap that cannot load says so`() = runTest {
         coEvery { repository.getRecap("g2", any()) } returns Result.failure(IOException("offline"))
         val viewModel = model().apply { open("g2") }

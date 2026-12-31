@@ -121,6 +121,10 @@ data class NotificationDto(
     val recapGuildId: String?
         get() = if (type == "ROAST") text("guildId") else null
 
+    /** The day that roast was about, on the roaster's calendar. */
+    val recapDate: String?
+        get() = if (type == "ROAST") text("localDate") else null
+
     private fun text(key: String): String? = (data?.get(key) as? JsonPrimitive)?.takeIf { it.isString }?.content
 }
 

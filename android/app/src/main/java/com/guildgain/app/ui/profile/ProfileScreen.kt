@@ -68,7 +68,7 @@ fun ProfileScreen(
     viewModel: ProfileViewModel,
     onOpenSettings: () -> Unit,
     onOpenPost: (String) -> Unit,
-    onOpenRecap: (String) -> Unit,
+    onOpenRecap: (guildId: String, date: String?) -> Unit,
 ) {
     val me by viewModel.me.collectAsState()
     val appSettings by viewModel.appSettings.collectAsState()
@@ -145,7 +145,7 @@ fun ProfileScreen(
                             val recapGuildId = n.recapGuildId
                             val open: (() -> Unit)? = when {
                                 postId != null -> ({ onOpenPost(postId) })
-                                recapGuildId != null -> ({ onOpenRecap(recapGuildId) })
+                                recapGuildId != null -> ({ onOpenRecap(recapGuildId, n.recapDate) })
                                 else -> null
                             }
                             Column(

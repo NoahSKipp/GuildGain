@@ -13,6 +13,7 @@ import com.guildgain.app.ui.home.computeDailyHealthSummary
 import com.guildgain.app.ui.home.deltaVsWeek
 import com.guildgain.app.ui.home.computeGuildStandingSummary
 import com.guildgain.app.ui.home.formatTimeRemaining
+import com.guildgain.app.ui.home.guildCardRows
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -269,6 +270,19 @@ class TodayInsightsTest {
 
         assertEquals("2d 0h left", formatTimeRemaining("2026-12-21T12:00:00Z", fixedNow))
         assertEquals("Ended", formatTimeRemaining("2026-12-19T11:00:00Z", fixedNow))
+    }
+
+    @Test
+    fun `guild card rows stop at ten but always include my own`() {
+        val entries = (1..14).map {
+            GuildLeaderboardEntryDto(it, "u$it", "u$it", "User $it", null, "MEMBER", 1, 0, 0, 100 - it)
+        }
+        fun ranks(list: List<GuildLeaderboardEntryDto>, me: String?) = guildCardRows(list, me).map { it.rank }
+
+        assertEquals((1..10).toList(), ranks(entries, "u3"))
+        assertEquals((1..10).toList() + 13, ranks(entries, "u13"))
+        assertEquals((1..10).toList(), ranks(entries, null))
+        assertEquals((1..4).toList(), ranks(entries.take(4), "u4"))
     }
 
     @Test

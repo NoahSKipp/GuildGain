@@ -524,6 +524,15 @@ fun computeGuildStandingSummary(
     }
 }
 
+private const val GUILD_CARD_ROWS = 10
+
+/** The top of the table, plus your own row when you rank below it. */
+fun guildCardRows(entries: List<GuildLeaderboardEntryDto>, currentUserId: String?): List<GuildLeaderboardEntryDto> {
+    val sorted = entries.sortedBy { it.rank }
+    val mine = sorted.drop(GUILD_CARD_ROWS).filter { it.userId == currentUserId }
+    return sorted.take(GUILD_CARD_ROWS) + mine
+}
+
 fun formatTimeRemaining(endIso: String, now: Instant = Instant.now()): String {
     val end = runCatching { Instant.parse(endIso) }.getOrNull() ?: return "—"
     val totalMinutes = Duration.between(now, end).toMinutes()

@@ -1,6 +1,6 @@
 package com.guildgain.app
 
-import com.guildgain.app.ui.home.challengeSubtitle
+import com.guildgain.app.ui.home.challengeTags
 import com.guildgain.app.ui.home.ordinal
 import com.guildgain.app.ui.home.ringFraction
 import com.guildgain.app.ui.home.showsDuel
@@ -17,11 +17,11 @@ class ChallengeCardTest {
     }
 
     @Test
-    fun `subtitle is rank and whole days`() {
-        assertEquals("3rd · 29d left", challengeSubtitle(3, 4, "29d 21h left"))
-        assertEquals("5h 10m left", challengeSubtitle(1, 1, "5h 10m left"))
-        assertEquals("Ended", challengeSubtitle(null, 4, "Ended"))
-        assertEquals("1st · day 4", challengeSubtitle(1, 2, "day 4"))
+    fun `tags are rank and whole days`() {
+        assertEquals(listOf("3rd", "29d left"), challengeTags(3, 4, "29d 21h left"))
+        assertEquals(listOf("5h 10m left"), challengeTags(1, 1, "5h 10m left"))
+        assertEquals(listOf("Ended"), challengeTags(null, 4, "Ended"))
+        assertEquals(listOf("1st", "Day 4"), challengeTags(1, 2, "Day 4"))
     }
 
     @Test

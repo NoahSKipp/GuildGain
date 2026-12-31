@@ -87,6 +87,7 @@ import com.guildgain.app.core.network.dto.GuildLeaderboardEntryDto
 import com.guildgain.app.core.prefs.UnitSystem
 import com.guildgain.app.core.theme.DarkCanopy
 import com.guildgain.app.core.theme.LightCanopy
+import com.guildgain.app.data.repository.rankLabel
 import com.guildgain.app.ui.components.SectionHeader
 import com.guildgain.app.ui.components.CapsuleTone
 import com.guildgain.app.ui.components.DailyVitalTile
@@ -225,9 +226,8 @@ fun HomeScreen(
                     state = listState,
                     modifier = Modifier.fillMaxSize().drawWithContent {
                         drawContent()
-                        if (showFeed && listState.firstVisibleItemIndex > 0) {
-                            drawRect(barColor, size = Size(size.width, statusBar.getTop(this).toFloat()))
-                        }
+                        // Keeps scrolled content from showing through behind the clock.
+                        drawRect(barColor, size = Size(size.width, statusBar.getTop(this).toFloat()))
                     },
                     contentPadding = PaddingValues(bottom = 16.dp),
                 ) {
@@ -591,10 +591,10 @@ private fun GuildStandingCard(
 
     AppCard(padding = 18.dp) {
         val rank = standing.myRank
-        if (rank != null) {
-            Text("${ordinal(rank)} of ${standing.totalMembers}", style = MaterialTheme.typography.headlineMedium)
+        if (rank != null || gap.isEmpty()) {
+            Text("${rank?.let(::ordinal) ?: "-"} of ${standing.totalMembers}", style = MaterialTheme.typography.headlineMedium)
         }
-        Text(gap, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (gap.isNotEmpty()) Text(gap, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Row(
             modifier = Modifier.padding(top = 14.dp).horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -609,14 +609,14 @@ private fun GuildStandingCard(
         )
         guildCardRows(entries, currentUserId).forEach { entry ->
             val isMe = currentUserId != null && entry.userId == currentUserId
-            val first = entry.rank == 1
+            val first = entry.rank == 1 && entry.score > 0
             Row(
                 modifier = Modifier.fillMaxWidth().padding(vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Text(
-                    "${entry.rank}",
+                    rankLabel(entry),
                     style = MaterialTheme.typography.labelLarge,
                     color = if (first) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.width(18.dp),

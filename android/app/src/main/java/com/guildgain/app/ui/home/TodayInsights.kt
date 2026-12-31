@@ -501,8 +501,11 @@ fun computeGuildStandingSummary(
         String.format(Locale.US, "%,d XP", score)
     }
 
+    // With no score there is no place and nothing to say about the gap.
+    if (me.score <= 0) return GuildStandingSummary(null, entries.size, "")
+
     return if (me.rank == 1) {
-        val second = sorted.getOrNull(1)
+        val second = sorted.firstOrNull { it.userId != me.userId }
         if (second == null) {
             GuildStandingSummary(1, entries.size, "Leading the guild")
         } else {

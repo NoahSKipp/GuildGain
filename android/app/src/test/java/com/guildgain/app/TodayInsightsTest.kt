@@ -1,5 +1,7 @@
 package com.guildgain.app
 
+import com.guildgain.app.data.repository.rankLabel
+import com.guildgain.app.data.repository.shareRanks
 import com.guildgain.app.core.database.CachedActivityEntity
 import com.guildgain.app.core.database.CachedCompetitionEntity
 import com.guildgain.app.core.network.dto.CompetitionDetailDto
@@ -270,6 +272,19 @@ class TodayInsightsTest {
 
         assertEquals("2d 0h left", formatTimeRemaining("2026-12-21T12:00:00Z", fixedNow))
         assertEquals("Ended", formatTimeRemaining("2026-12-19T11:00:00Z", fixedNow))
+    }
+
+    @Test
+    fun `ties share a place and no score means no place`() {
+        fun entry(id: String, score: Int) = GuildLeaderboardEntryDto(9, id, id, id, null, "MEMBER", 1, 0, 0, score)
+        val ranked = shareRanks(listOf(entry("a", 50), entry("b", 50), entry("c", 20), entry("d", 0)))
+        assertEquals(listOf(1, 1, 3, 4), ranked.map { it.rank })
+        assertEquals(listOf("1", "1", "3", "-"), ranked.map(::rankLabel))
+        assertEquals("Tied with a", computeGuildStandingSummary(ranked, "b", "monthly").gapLabel)
+
+        val none = computeGuildStandingSummary(shareRanks(listOf(entry("a", 0), entry("b", 0))), "a", "monthly")
+        assertEquals(null, none.myRank)
+        assertEquals("", none.gapLabel)
     }
 
     @Test

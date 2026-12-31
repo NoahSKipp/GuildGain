@@ -83,6 +83,13 @@ import java.time.temporal.ChronoUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 
+/** Equal scores share a place and the next one skips ahead: 1, 1, 3. */
+fun shareRanks(entries: List<GuildLeaderboardEntryDto>): List<GuildLeaderboardEntryDto> =
+    entries.map { e -> e.copy(rank = 1 + entries.count { it.score > e.score }) }
+
+/** A place means nothing with no score. */
+fun rankLabel(entry: GuildLeaderboardEntryDto): String = if (entry.score > 0) "${entry.rank}" else "-"
+
 @Singleton
 class GuildGainRepository @Inject constructor(
     @ApplicationContext private val context: Context,
@@ -465,7 +472,7 @@ class GuildGainRepository @Inject constructor(
 
     suspend fun getGuildDetail(guildId: String): Result<GuildDetailDto> = runCatching { api.getGuildDetail(guildId) }
     suspend fun getGuildLeaderboard(guildId: String, scope: String): Result<List<GuildLeaderboardEntryDto>> =
-        runCatching { api.getGuildLeaderboard(guildId, scope).entries }
+        runCatching { shareRanks(api.getGuildLeaderboard(guildId, scope).entries) }
     suspend fun getGuildFeed(guildId: String): Result<List<GuildEventDto>> = runCatching { api.getGuildFeed(guildId).events }
     suspend fun rotateInviteCode(guildId: String): Result<String> = runCatching { api.rotateInviteCode(guildId).inviteCode }
     suspend fun updateMemberRole(guildId: String, userId: String, role: String): Result<Unit> =

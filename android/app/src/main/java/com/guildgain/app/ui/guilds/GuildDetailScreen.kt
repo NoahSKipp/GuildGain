@@ -307,10 +307,10 @@ fun GuildDetailScreen(
                                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 ) {
                                     Text(
-                                        text = "#${entry.rank}",
+                                        text = if (entry.score > 0) "#${entry.rank}" else "-",
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.Bold,
-                                        color = if (entry.rank == 1) AmberXp else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        color = if (entry.rank == 1 && entry.score > 0) AmberXp else MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                     GuildAvatar(name = entry.username, avatarUrl = entry.avatarUrl, size = 40.dp)
                                     Column(modifier = Modifier.weight(1f)) {

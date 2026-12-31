@@ -1,5 +1,6 @@
 package com.guildgain.app.ui.recap
 
+import com.guildgain.app.ui.components.cardBorder
 import android.app.TimePickerDialog
 import android.text.format.DateFormat
 import androidx.compose.foundation.BorderStroke
@@ -93,11 +94,12 @@ internal fun CheckOffPage(
         }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 8.dp)) }
         if (error != null) {
-            TextButton(onClick = onSkip, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+            TextButton(shape = MaterialTheme.shapes.small, onClick = onSkip, modifier = Modifier.align(Alignment.CenterHorizontally)) {
                 Text("Skip to the recap")
             }
         }
         Button(
+            shape = MaterialTheme.shapes.small,
             onClick = { onDone(ticked.toMap()) },
             enabled = !logging && !incomplete,
             modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
@@ -121,13 +123,14 @@ private fun CheckCard(
     val total = item.done + added
     val reached = total >= item.goal - 0.005
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surfaceContainer,
+        border = cardBorder(),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Box(Modifier.size(32.dp).clip(RoundedCornerShape(10.dp)).background(kind.color), Alignment.Center) {
+                Box(Modifier.size(32.dp).clip(MaterialTheme.shapes.medium).background(kind.color), Alignment.Center) {
                     Icon(kind.icon, null, tint = MaterialTheme.colorScheme.background, modifier = Modifier.size(22.dp))
                 }
                 Column(Modifier.weight(1f)) {
@@ -212,6 +215,7 @@ private fun Field(
 private fun TimeButton(time: LocalTime, onPick: (LocalTime) -> Unit) {
     val context = LocalContext.current
     TextButton(
+        shape = MaterialTheme.shapes.small,
         onClick = {
             TimePickerDialog(
                 context,

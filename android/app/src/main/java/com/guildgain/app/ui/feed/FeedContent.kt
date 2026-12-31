@@ -1,5 +1,6 @@
 package com.guildgain.app.ui.feed
 
+import com.guildgain.app.ui.components.AppCard
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,14 +13,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -78,7 +77,7 @@ private fun Spinner() {
     }
 }
 
-/** One post, edge to edge, with a thick band under it to set it apart from the next. */
+/** One post, as an outlined card. */
 @Composable
 private fun FeedEntry(
     post: FeedPostDto,
@@ -86,7 +85,11 @@ private fun FeedEntry(
     onClick: () -> Unit,
     onToggleLike: () -> Unit,
 ) {
-    Column(Modifier.fillMaxWidth().clickable(onClickLabel = "Open post", onClick = onClick)) {
+    AppCard(
+        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp),
+        padding = 0.dp,
+        onClick = onClick,
+    ) {
         FeedPostBody(post, unitSystem, Modifier.padding(top = 14.dp))
         // The full list of likers and the comments live on the post itself.
         LikesAndComments(
@@ -96,7 +99,6 @@ private fun FeedEntry(
             onComments = onClick,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
         )
-        HorizontalDivider(thickness = 10.dp, color = Color.Black.copy(alpha = 0.35f))
     }
 }
 

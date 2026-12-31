@@ -63,7 +63,7 @@ fun GuildDiscoverTab(
         }
         items(guilds, key = { it.id }) { g ->
             GuildListRow(g.name, g.avatarUrl, guildLine(g.memberCount, g.activeCompetitionsCount), avatarSize = 52.dp) {
-                Button(onClick = { viewModel.joinPublicGuild(g.id, onOpenGuild) }) { Text("Join") }
+                Button(shape = MaterialTheme.shapes.small, onClick = { viewModel.joinPublicGuild(g.id, onOpenGuild) }) { Text("Join") }
             }
         }
         item {

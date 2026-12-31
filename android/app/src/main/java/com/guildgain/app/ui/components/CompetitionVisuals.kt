@@ -185,7 +185,7 @@ fun LiveStatusPill(status: String, modifier: Modifier = Modifier) {
     }
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(999.dp),
+        shape = MaterialTheme.shapes.small,
         color = if (isLive) MaterialTheme.colorScheme.secondary.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceContainerHigh,
         border = BorderStroke(
             1.dp,
@@ -853,7 +853,7 @@ fun CompetitionTrajectoryChart(
             horizontalArrangement = Arrangement.End,
         ) {
             Surface(
-                shape = CircleShape,
+                shape = MaterialTheme.shapes.small,
                 color = MaterialTheme.colorScheme.background,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             ) {
@@ -862,7 +862,7 @@ fun CompetitionTrajectoryChart(
                         val active = mode == key
                         Surface(
                             onClick = { mode = key },
-                            shape = CircleShape,
+                            shape = MaterialTheme.shapes.extraSmall,
                             color = if (active) MaterialTheme.colorScheme.surfaceContainerHigh else Color.Transparent,
                         ) {
                             Text(

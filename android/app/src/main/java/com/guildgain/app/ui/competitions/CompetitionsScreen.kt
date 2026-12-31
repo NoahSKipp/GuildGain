@@ -1,5 +1,7 @@
 package com.guildgain.app.ui.competitions
 
+import com.guildgain.app.ui.components.cardBorder
+import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -155,7 +157,8 @@ private fun ListRow(
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Box(
-                Modifier.size(44.dp).background(MaterialTheme.colorScheme.surfaceContainer, MaterialTheme.shapes.small),
+                Modifier.size(44.dp).background(MaterialTheme.colorScheme.surfaceContainer, MaterialTheme.shapes.small)
+                    .border(cardBorder(), MaterialTheme.shapes.small),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(sportIcon(sportCategory), contentDescription = null, tint = MaterialTheme.colorScheme.secondary)

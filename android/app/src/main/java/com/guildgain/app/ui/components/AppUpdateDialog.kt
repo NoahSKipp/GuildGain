@@ -48,7 +48,7 @@ fun AppUpdateDialog(
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Surface(
-                            shape = RoundedCornerShape(10.dp),
+                            shape = MaterialTheme.shapes.medium,
                             color = MaterialTheme.colorScheme.surfaceContainerHigh,
                         ) {
                             Column(
@@ -106,13 +106,13 @@ fun AppUpdateDialog(
                 confirmButton = {
                     Button(
                         onClick = { onDownload(info) },
-                        shape = RoundedCornerShape(999.dp),
+                        shape = MaterialTheme.shapes.small,
                     ) {
                         Text("Download & install")
                     }
                 },
                 dismissButton = {
-                    TextButton(onClick = onDismiss) {
+                    TextButton(shape = MaterialTheme.shapes.small, onClick = onDismiss) {
                         Text("Later")
                     }
                 },
@@ -182,13 +182,13 @@ fun AppUpdateDialog(
                 confirmButton = {
                     Button(
                         onClick = onInstall,
-                        shape = RoundedCornerShape(999.dp),
+                        shape = MaterialTheme.shapes.small,
                     ) {
                         Text(if (state.needsInstallPermission) "Allow & install" else "Install update")
                     }
                 },
                 dismissButton = {
-                    TextButton(onClick = onDismiss) {
+                    TextButton(shape = MaterialTheme.shapes.small, onClick = onDismiss) {
                         Text("Later")
                     }
                 },
@@ -215,19 +215,19 @@ fun AppUpdateDialog(
                     if (state.info != null) {
                         Button(
                             onClick = { onDownload(state.info) },
-                            shape = RoundedCornerShape(999.dp),
+                            shape = MaterialTheme.shapes.small,
                         ) {
                             Text("Retry")
                         }
                     } else {
-                        TextButton(onClick = onDismiss) {
+                        TextButton(shape = MaterialTheme.shapes.small, onClick = onDismiss) {
                             Text("OK")
                         }
                     }
                 },
                 dismissButton = {
                     if (state.info != null) {
-                        TextButton(onClick = onDismiss) {
+                        TextButton(shape = MaterialTheme.shapes.small, onClick = onDismiss) {
                             Text("Dismiss")
                         }
                     }

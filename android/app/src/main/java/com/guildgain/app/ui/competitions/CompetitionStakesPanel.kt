@@ -1,5 +1,6 @@
 package com.guildgain.app.ui.competitions
 
+import com.guildgain.app.ui.components.selectedChipColors
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -71,8 +72,8 @@ fun JoinStakeDialog(
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onConfirm) { Text("I agree, join") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        confirmButton = { TextButton(shape = MaterialTheme.shapes.small, onClick = onConfirm) { Text("I agree, join") } },
+        dismissButton = { TextButton(shape = MaterialTheme.shapes.small, onClick = onDismiss) { Text("Cancel") } },
     )
 }
 
@@ -114,6 +115,7 @@ fun CompetitionStakesPanel(
             },
             confirmButton = {
                 TextButton(
+                    shape = MaterialTheme.shapes.small,
                     onClick = {
                         viewModel.uploadProgressPhoto(comp.id, uri, caption.trim().ifBlank { null })
                         pendingUri = null
@@ -121,7 +123,7 @@ fun CompetitionStakesPanel(
                     },
                 ) { Text("Upload") }
             },
-            dismissButton = { TextButton(onClick = { pendingUri = null }) { Text("Cancel") } },
+            dismissButton = { TextButton(shape = MaterialTheme.shapes.small, onClick = { pendingUri = null }) { Text("Cancel") } },
         )
     }
 
@@ -173,7 +175,7 @@ fun CompetitionStakesPanel(
                 }
 
                 if (comp.stakeType == "CUSTOM" && open && comp.joined && !isCreator) {
-                    OutlinedButton(onClick = { showSuggestDialog = true }, shape = CircleShape) {
+                    OutlinedButton(onClick = { showSuggestDialog = true }, shape = MaterialTheme.shapes.small) {
                         Text("Suggest a prize or penalty")
                     }
                 }
@@ -192,11 +194,11 @@ fun CompetitionStakesPanel(
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Button(
                                         onClick = { viewModel.resolveSuggestion(comp.id, s.id, true) },
-                                        shape = CircleShape,
+                                        shape = MaterialTheme.shapes.small,
                                     ) { Text("Accept") }
                                     OutlinedButton(
                                         onClick = { viewModel.resolveSuggestion(comp.id, s.id, false) },
-                                        shape = CircleShape,
+                                        shape = MaterialTheme.shapes.small,
                                     ) { Text("Decline") }
                                 }
                             }
@@ -255,7 +257,7 @@ fun CompetitionStakesPanel(
                 Button(
                     onClick = { picker.launch("image/*") },
                     enabled = !uploading,
-                    shape = CircleShape,
+                    shape = MaterialTheme.shapes.small,
                 ) {
                     Text(if (uploading) "Uploading…" else "Add progress photo")
                 }
@@ -275,7 +277,7 @@ fun CompetitionStakesPanel(
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier
                                     .size(96.dp)
-                                    .clip(RoundedCornerShape(10.dp)),
+                                    .clip(MaterialTheme.shapes.medium),
                             )
                             Text(
                                 photo.user?.username ?: "",
@@ -305,8 +307,8 @@ private fun SuggestStakeDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = kind == "PENALTY", onClick = { kind = "PENALTY" }, label = { Text("Penalty") })
-                    FilterChip(selected = kind == "PRIZE", onClick = { kind = "PRIZE" }, label = { Text("Prize") })
+                    FilterChip(colors = selectedChipColors(), selected = kind == "PENALTY", onClick = { kind = "PENALTY" }, label = { Text("Penalty") })
+                    FilterChip(colors = selectedChipColors(), selected = kind == "PRIZE", onClick = { kind = "PRIZE" }, label = { Text("Prize") })
                 }
                 OutlinedTextField(
                     value = text,
@@ -317,10 +319,10 @@ private fun SuggestStakeDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { onSubmit(kind, text.trim()) }, enabled = text.trim().length >= 2) {
+            TextButton(shape = MaterialTheme.shapes.small, onClick = { onSubmit(kind, text.trim()) }, enabled = text.trim().length >= 2) {
                 Text("Send to creator")
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = { TextButton(shape = MaterialTheme.shapes.small, onClick = onDismiss) { Text("Cancel") } },
     )
 }

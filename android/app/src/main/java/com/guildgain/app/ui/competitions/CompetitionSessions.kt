@@ -128,7 +128,7 @@ fun CompetitionSessionsCard(
                 }
             }
             if (days.size > DaysShownByDefault) {
-                TextButton(onClick = { showAll = !showAll }) {
+                TextButton(shape = MaterialTheme.shapes.small, onClick = { showAll = !showAll }) {
                     Text(if (showAll) "Show fewer days" else "Show all ${days.size} days")
                 }
             }
@@ -143,9 +143,9 @@ fun CompetitionSessionsCard(
                 Text("${formatMetricValue(log.value, metricType, unitLabel)} will be taken off your total for that day.")
             },
             confirmButton = {
-                TextButton(onClick = { onDelete(log); pendingDelete = null }) { Text("Remove") }
+                TextButton(shape = MaterialTheme.shapes.small, onClick = { onDelete(log); pendingDelete = null }) { Text("Remove") }
             },
-            dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text("Cancel") } },
+            dismissButton = { TextButton(shape = MaterialTheme.shapes.small, onClick = { pendingDelete = null }) { Text("Cancel") } },
         )
     }
 }

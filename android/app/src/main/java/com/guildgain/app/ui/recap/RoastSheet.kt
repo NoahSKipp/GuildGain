@@ -72,6 +72,7 @@ fun RoastSheet(
                 Text(error, color = MaterialTheme.colorScheme.error)
             }
             Button(
+                shape = MaterialTheme.shapes.small,
                 onClick = { onSend(text) },
                 enabled = !sending && text.isNotBlank(),
                 modifier = Modifier.fillMaxWidth(),

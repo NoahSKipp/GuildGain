@@ -1,5 +1,6 @@
 package com.guildgain.app.ui.home
 
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -187,7 +188,7 @@ fun ChallengeCard(
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Button(
                 onClick = onLogMetric,
-                shape = MaterialTheme.shapes.medium,
+                shape = MaterialTheme.shapes.small,
                 elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp),
                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
                 modifier = Modifier.weight(3f).heightIn(min = 44.dp),
@@ -204,7 +205,7 @@ fun ChallengeCard(
                 OutlinedButton(
                     onClick = onFinish,
                     enabled = finishState == FinishState.ENABLED,
-                    shape = MaterialTheme.shapes.medium,
+                    shape = MaterialTheme.shapes.small,
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
                     modifier = Modifier.weight(2f).heightIn(min = 44.dp),
                 ) {
@@ -228,7 +229,7 @@ private fun Tag(text: String) {
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         maxLines = 1,
         modifier = Modifier
-            .background(MaterialTheme.colorScheme.surfaceContainerHighest, CircleShape)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, MaterialTheme.shapes.extraSmall)
             .padding(horizontal = 10.dp, vertical = 4.dp),
     )
 }

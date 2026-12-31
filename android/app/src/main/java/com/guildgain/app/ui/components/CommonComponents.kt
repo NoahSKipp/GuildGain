@@ -163,9 +163,9 @@ fun HairlineSectionCard(
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(10.dp),
+        shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surfaceContainer,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+        border = cardBorder(),
         shadowElevation = 0.dp,
         tonalElevation = 0.dp,
     ) {
@@ -364,7 +364,7 @@ fun XpPill(
     // Amber reserved strictly for 1st-place rank and XP awards
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(8.dp),
+        shape = MaterialTheme.shapes.small,
         color = MaterialTheme.colorScheme.tertiaryContainer,
     ) {
         Row(
@@ -390,7 +390,7 @@ fun SportCategoryChip(
     // Quiet monochrome hairline chip (reserves teal for active progress, amber for 1st/XP)
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(8.dp),
+        shape = MaterialTheme.shapes.small,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
@@ -438,7 +438,7 @@ fun EmptyStateCard(
                 Spacer(modifier = Modifier.height(4.dp))
                 Button(
                     onClick = onAction,
-                    shape = RoundedCornerShape(999.dp),
+                    shape = MaterialTheme.shapes.small,
                     elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp),
                 ) {
                     Text(actionLabel)
@@ -537,7 +537,7 @@ fun ManualStrengthLogSheet(
             }
 
             Surface(
-                shape = RoundedCornerShape(10.dp),
+                shape = MaterialTheme.shapes.medium,
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 modifier = Modifier.fillMaxWidth(),
@@ -576,7 +576,7 @@ fun ManualStrengthLogSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(50.dp),
-                shape = RoundedCornerShape(10.dp),
+                shape = MaterialTheme.shapes.small,
             ) {
                 Text("Save workout")
             }

@@ -1,5 +1,6 @@
 package com.guildgain.app.ui.recap
 
+import com.guildgain.app.ui.components.cardBorder
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -144,7 +145,7 @@ fun RecapDialog(viewModel: RecapViewModel, onStartToday: () -> Unit) {
                             style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
                         )
                     }
-                    TextButton(onClick = { scope.launch { play() } }) {
+                    TextButton(shape = MaterialTheme.shapes.small, onClick = { scope.launch { play() } }) {
                         Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
                         Text("Replay")
                     }
@@ -178,6 +179,7 @@ fun RecapDialog(viewModel: RecapViewModel, onStartToday: () -> Unit) {
                 }
 
                 Button(
+                    shape = MaterialTheme.shapes.small,
                     onClick = {
                         viewModel.dismiss()
                         onStartToday()
@@ -264,7 +266,7 @@ private fun ChallengeHeading(challenge: RecapChallengeDto, unitSystem: UnitSyste
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Box(
-            Modifier.size(32.dp).clip(RoundedCornerShape(10.dp)).background(kind.color),
+            Modifier.size(32.dp).clip(MaterialTheme.shapes.medium).background(kind.color),
             contentAlignment = Alignment.Center,
         ) {
             Icon(kind.icon, contentDescription = null, tint = MaterialTheme.colorScheme.background, modifier = Modifier.size(22.dp))
@@ -323,7 +325,7 @@ private fun PersonCard(
         modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.medium,
         color = if (shame) lerp(surface, error, 0.09f) else surface,
-        border = if (shame) BorderStroke(1.dp, error) else null,
+        border = if (shame) BorderStroke(1.dp, error) else cardBorder(),
     ) {
         Column(Modifier.padding(start = 8.dp, end = 8.dp, top = 6.dp, bottom = 4.dp)) {
             Row(
@@ -423,7 +425,7 @@ private fun Stamp(stamp: RecapStamp, key: String, delayMillis: Int, stamped: Mut
 private fun RoastButton(onClick: () -> Unit) {
     Surface(
         onClick = onClick,
-        shape = CircleShape,
+        shape = MaterialTheme.shapes.small,
         color = Color(0xFFB91C1C),
         contentColor = Color(0xFFFFF1F1),
     ) {

@@ -2,39 +2,39 @@ package com.guildgain.app.core.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Shared Cross-Platform Design Tokens — 1:1 parity with web/tailwind.config.ts & theme.css
+// Android design tokens: flat black (or off-white) pages with outlined cards. The web client has its own.
 
-// Dark Mode (Primary) — GuildGain cool graphite athletic arena (distinct from Fitbit pine green)
-val DarkCanopy = Color(0xFF242A2E)
-val DarkCanvas = Color(0xFF1B2023)
-val DarkSurface = Color(0xFF242A2E)
-val DarkSurfaceSubtle = Color(0xFF30383D)
-val DarkSurfaceHover = Color(0xFF3B444A)
-val DarkHairline = Color(0x0DFFFFFF)      // rgba(255, 255, 255, 0.08)
-val DarkBorderStrong = Color(0x24FFFFFF)  // rgba(255, 255, 255, 0.16)
-val DarkInkPrimary = Color(0xFFEDEFEA)
-val DarkInkSecondary = Color(0xFFD0D6D4)
-val DarkInkMuted = Color(0xFFA9B2B4)
+// Dark mode (primary)
+val DarkCanopy = Color(0xFF111111)
+val DarkCanvas = Color(0xFF000000)
+val DarkSurface = Color(0xFF111111)
+val DarkSurfaceSubtle = Color(0xFF1A1A1A)
+val DarkSurfaceHover = Color(0xFF262626)
+val DarkHairline = Color(0xFF2A2A2A)
+val DarkBorderStrong = Color(0xFF3D3D3D)
+val DarkInkPrimary = Color(0xFFF5F5F5)
+val DarkInkSecondary = Color(0xFF9A9A9A)
+val DarkInkMuted = Color(0xFF9A9A9A)
 
-// Light Mode — Crisp chalk/slate athletic arena
-val LightCanopy = Color(0xFFE9E8E2)
-val LightCanvas = Color(0xFFF2F1EC)
-val LightSurface = Color(0xFFFBFBF8)
-val LightSurfaceSubtle = Color(0xFFE9E8E2)
-val LightSurfaceHover = Color(0xFFDFDED7)
-val LightHairline = Color(0xFFDDDCD4)
-val LightBorderStrong = Color(0xFFC3C2B9)
-val LightInkPrimary = Color(0xFF1B2023)
-val LightInkSecondary = Color(0xFF4C575B)
-val LightInkMuted = Color(0xFF5F6B6F)
+// Light mode
+val LightCanopy = Color(0xFFEFEFEF)
+val LightCanvas = Color(0xFFF4F4F4)
+val LightSurface = Color(0xFFFFFFFF)
+val LightSurfaceSubtle = Color(0xFFEFEFEF)
+val LightSurfaceHover = Color(0xFFE6E6E6)
+val LightHairline = Color(0xFFDCDCDC)
+val LightBorderStrong = Color(0xFFB8B8B8)
+val LightInkPrimary = Color(0xFF141414)
+val LightInkSecondary = Color(0xFF666666)
+val LightInkMuted = Color(0xFF666666)
 
-// Primary: chalk on slate (dark), iron ink on paper (light). Not a hue; the only hue is EmberLive.
-val AccentActive = Color(0xFFEDEFEA)
+// Primary is the text colour, not a hue; the only hue is EmberLive.
+val AccentActive = Color(0xFFF5F5F5)
 val AccentActiveAlt = Color(0xFFFF6A3D)
-val AccentInkDark = Color(0xFF1B2023)
-val AccentContainerDark = Color(0xFF30383D)
-val AccentPrimaryLight = Color(0xFF1B2023)
-val AccentContainerLight = Color(0xFFDFDED7)
+val AccentInkDark = Color(0xFF000000)
+val AccentContainerDark = Color(0xFF262626)
+val AccentPrimaryLight = Color(0xFF141414)
+val AccentContainerLight = Color(0xFFE6E6E6)
 
 // GuildGain Arena Icon Accents (used for tinted squircle badges & top accent stripes)
 val CobaltActionDark = Color(0xFF0B6299)
@@ -112,7 +112,7 @@ val CoralBurn = StatusErrorDark
 val CoralContainer = StatusErrorContainerDark
 val PurpleStrength = AccentActive
 
-// Live-state accent (running challenge, today). Used sparingly; everything else is chalk on slate.
+// Live-state accent (running challenge, today). Used sparingly; everything else is neutral.
 val EmberLive = Color(0xFFFF6A3D)
 val EmberLiveLight = Color(0xFFC23F18)
-val DarkWell = Color(0xFF15191C)
+val DarkWell = Color(0xFF000000)

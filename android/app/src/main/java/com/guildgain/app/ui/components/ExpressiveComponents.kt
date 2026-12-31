@@ -1,5 +1,6 @@
 package com.guildgain.app.ui.components
 
+import androidx.compose.foundation.border
 import com.guildgain.app.core.theme.StatusErrorLight
 import com.guildgain.app.core.theme.StatusErrorDark
 import androidx.compose.material.icons.rounded.ArrowDownward
@@ -255,9 +256,9 @@ fun TonalMetricCapsule(
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
+            .clip(MaterialTheme.shapes.medium)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
-        shape = RoundedCornerShape(10.dp),
+        shape = MaterialTheme.shapes.medium,
         color = palette.container,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
@@ -273,7 +274,7 @@ fun TonalMetricCapsule(
                 modifier = Modifier
                     .width(42.dp)
                     .height(48.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(MaterialTheme.shapes.medium)
                     .background(recessedBg),
                 contentAlignment = Alignment.Center,
             ) {
@@ -336,7 +337,7 @@ fun OrganicWaveDivider(
     ) {
         Surface(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+            shape = RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp),
             color = bottomColor,
             tonalElevation = 0.dp,
             shadowElevation = 0.dp,
@@ -567,8 +568,14 @@ fun DailyVitalTile(
     val ink = capsulePalette(tone).ink
     Column(
         modifier = modifier
-            .clip(MaterialTheme.shapes.small)
-            .background(if (selected) MaterialTheme.colorScheme.background else Color.Transparent)
+            .clip(MaterialTheme.shapes.medium)
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            // The tile driving the week chart gets the stronger outline.
+            .border(
+                1.dp,
+                if (selected) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.outlineVariant,
+                MaterialTheme.shapes.medium,
+            )
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(10.dp),
     ) {
@@ -615,7 +622,7 @@ private fun DeltaPill(percent: Int) {
     }
     Row(
         modifier = Modifier
-            .clip(CircleShape)
+            .clip(MaterialTheme.shapes.extraSmall)
             .background(color.copy(alpha = 0.14f))
             .padding(horizontal = 7.dp, vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -694,7 +701,7 @@ fun SharedQuickMetricLogSheet(
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
         tonalElevation = 0.dp,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        shape = RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp),
     ) {
         Column(
             modifier = Modifier
@@ -713,7 +720,7 @@ fun SharedQuickMetricLogSheet(
                     onValueChange = { exercise = it },
                     label = { Text("Exercise") },
                     singleLine = true,
-                    shape = RoundedCornerShape(10.dp),
+                    shape = MaterialTheme.shapes.medium,
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -723,7 +730,7 @@ fun SharedQuickMetricLogSheet(
                 label = { Text(displayUnit.replaceFirstChar { c -> c.uppercase() }) },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 singleLine = true,
-                shape = RoundedCornerShape(10.dp),
+                shape = MaterialTheme.shapes.medium,
                 textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -736,7 +743,7 @@ fun SharedQuickMetricLogSheet(
                 },
                 enabled = parsed > 0.0,
                 elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp),
-                shape = RoundedCornerShape(999.dp),
+                shape = MaterialTheme.shapes.small,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(50.dp),

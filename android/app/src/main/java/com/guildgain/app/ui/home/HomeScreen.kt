@@ -1,5 +1,6 @@
 package com.guildgain.app.ui.home
 
+import com.guildgain.app.ui.components.cardBorder
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -85,8 +86,6 @@ import com.guildgain.app.core.health.HealthConnectAvailability
 import com.guildgain.app.core.network.dto.CompetitionDetailDto
 import com.guildgain.app.core.network.dto.GuildLeaderboardEntryDto
 import com.guildgain.app.core.prefs.UnitSystem
-import com.guildgain.app.core.theme.DarkCanopy
-import com.guildgain.app.core.theme.LightCanopy
 import com.guildgain.app.data.repository.rankLabel
 import com.guildgain.app.ui.components.SectionHeader
 import com.guildgain.app.ui.components.CapsuleTone
@@ -109,7 +108,6 @@ import com.guildgain.app.ui.components.formatDistanceValue
 import com.guildgain.app.ui.components.formatMetricValue
 import com.guildgain.app.ui.components.formatWeightValue
 import com.guildgain.app.ui.components.formatWinCondition
-import com.guildgain.app.ui.components.isAppDarkTheme
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
@@ -160,9 +158,6 @@ fun HomeScreen(
             .format(DateTimeFormatter.ofPattern("EEEE, MMM d", Locale.US))
     }
 
-    val isDark = isAppDarkTheme()
-    val arenaWashTop = if (isDark) DarkCanopy else LightCanopy
-
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = PermissionController.createRequestPermissionResultContract(),
     ) {
@@ -181,7 +176,7 @@ fun HomeScreen(
         onConsumed = finishViewModel::clearMessage,
     )
 
-    // Zero insets on inner Scaffold so our Arena header wash bleeds seamlessly behind the status bar
+    // Zero insets: the header pads itself below the status bar.
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -326,8 +321,8 @@ fun HomeScreen(
                             val activeGoal = appSettings.dailyActiveMinutesGoal
                             val unitSystem = appSettings.unitSystem
 
-                            AppCard(padding = 4.dp) {
-                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Column {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     DailyVitalTile(
                                         icon = Icons.AutoMirrored.Rounded.DirectionsWalk,
                                         value = String.format(Locale.US, "%,d", dailyHealth.stepsToday),
@@ -350,8 +345,8 @@ fun HomeScreen(
                                         modifier = Modifier.weight(1f),
                                     )
                                 }
-                                Spacer(Modifier.height(4.dp))
-                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Spacer(Modifier.height(8.dp))
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     DailyVitalTile(
                                         icon = Icons.Rounded.Timer,
                                         value = "${dailyHealth.activeMinutesToday} min",
@@ -455,7 +450,7 @@ fun HomeScreen(
 
 @Composable
 private fun StreakPill(days: Int) {
-    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainer) {
+    Surface(shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.surfaceContainer, border = cardBorder()) {
         Row(
             modifier = Modifier.heightIn(min = 44.dp).padding(horizontal = 14.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -474,7 +469,7 @@ private fun StreakPill(days: Int) {
 
 @Composable
 private fun LevelPill(level: Int, totalXp: Int) {
-    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainer) {
+    Surface(shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.surfaceContainer, border = cardBorder()) {
         Row(
             modifier = Modifier.heightIn(min = 44.dp).padding(horizontal = 14.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -500,8 +495,9 @@ private fun ChallengeChip(
 ) {
     Surface(
         onClick = onClick,
-        shape = CircleShape,
+        shape = MaterialTheme.shapes.small,
         color = if (selected) MaterialTheme.colorScheme.onSurface else idleColor,
+        border = if (selected) null else cardBorder(),
     ) {
         Text(
             text = label,

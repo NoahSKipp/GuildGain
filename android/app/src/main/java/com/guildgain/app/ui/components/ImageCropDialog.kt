@@ -185,10 +185,11 @@ fun ImageCropDialog(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                OutlinedButton(onClick = onCancel, modifier = Modifier.weight(1f), enabled = !saving) {
+                OutlinedButton(shape = MaterialTheme.shapes.small, onClick = onCancel, modifier = Modifier.weight(1f), enabled = !saving) {
                     Text("Cancel")
                 }
                 Button(
+                    shape = MaterialTheme.shapes.small,
                     onClick = {
                         val b = bitmap ?: return@Button
                         val v = viewport.takeIf { it > 0f } ?: return@Button

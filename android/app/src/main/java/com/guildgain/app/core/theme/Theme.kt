@@ -21,6 +21,8 @@ private val DarkColors = darkColorScheme(
     onPrimaryContainer = AccentActive,
     secondary = EmberLive,
     onSecondary = AccentInkDark,
+    secondaryContainer = DarkSurfaceHover,
+    onSecondaryContainer = DarkInkPrimary,
     tertiary = AmberGold,
     onTertiary = Color(0xFF2B1B00),
     tertiaryContainer = AmberContainerDark,
@@ -51,6 +53,8 @@ private val LightColors = lightColorScheme(
     onPrimaryContainer = AccentPrimaryLight,
     secondary = EmberLiveLight,
     onSecondary = Color.White,
+    secondaryContainer = LightSurfaceHover,
+    onSecondaryContainer = LightInkPrimary,
     tertiary = AmberGoldLight,
     onTertiary = Color.White,
     tertiaryContainer = AmberContainerLight,
@@ -74,12 +78,13 @@ private val LightColors = lightColorScheme(
     outlineVariant = LightHairline,
 )
 
+// Tags, then buttons/chips/pills, then cards, then dialogs and sheets.
 val GuildGainShapes = Shapes(
-    extraSmall = RoundedCornerShape(8.dp),
-    small = RoundedCornerShape(14.dp),
-    medium = RoundedCornerShape(16.dp),
-    large = RoundedCornerShape(20.dp),
-    extraLarge = RoundedCornerShape(24.dp),
+    extraSmall = RoundedCornerShape(4.dp),
+    small = RoundedCornerShape(6.dp),
+    medium = RoundedCornerShape(8.dp),
+    large = RoundedCornerShape(8.dp),
+    extraLarge = RoundedCornerShape(12.dp),
 )
 
 @Composable

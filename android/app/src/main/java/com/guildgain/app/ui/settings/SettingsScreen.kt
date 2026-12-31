@@ -1,5 +1,7 @@
 package com.guildgain.app.ui.settings
 
+import com.guildgain.app.ui.components.selectedChipColors
+import com.guildgain.app.ui.components.cardBorder
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
@@ -116,6 +118,7 @@ fun SettingsScreen(
             },
             confirmButton = {
                 TextButton(
+                    shape = MaterialTheme.shapes.small,
                     onClick = {
                         showSwitchServerDialog = false
                         onSwitchServer()
@@ -125,7 +128,7 @@ fun SettingsScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showSwitchServerDialog = false }) {
+                TextButton(shape = MaterialTheme.shapes.small, onClick = { showSwitchServerDialog = false }) {
                     Text("Cancel")
                 }
             },
@@ -159,11 +162,13 @@ fun SettingsScreen(
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             FilterChip(
+                                colors = selectedChipColors(),
                                 selected = settings.weekStartsOn == WeekStartDay.MONDAY,
                                 onClick = { viewModel.setWeekStartsOn(WeekStartDay.MONDAY) },
                                 label = { Text("Monday") },
                             )
                             FilterChip(
+                                colors = selectedChipColors(),
                                 selected = settings.weekStartsOn == WeekStartDay.SUNDAY,
                                 onClick = { viewModel.setWeekStartsOn(WeekStartDay.SUNDAY) },
                                 label = { Text("Sunday") },
@@ -189,11 +194,13 @@ fun SettingsScreen(
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             FilterChip(
+                                colors = selectedChipColors(),
                                 selected = settings.unitSystem == UnitSystem.METRIC,
                                 onClick = { viewModel.setUnitSystem(UnitSystem.METRIC) },
                                 label = { Text("Metric (km, kg)") },
                             )
                             FilterChip(
+                                colors = selectedChipColors(),
                                 selected = settings.unitSystem == UnitSystem.IMPERIAL,
                                 onClick = { viewModel.setUnitSystem(UnitSystem.IMPERIAL) },
                                 label = { Text("Imperial (mi, lb)") },
@@ -218,6 +225,7 @@ fun SettingsScreen(
                                 "streaks" to "Streaks",
                             ).forEach { (key, label) ->
                                 FilterChip(
+                                    colors = selectedChipColors(),
                                     selected = settings.defaultLeaderboardScope == key,
                                     onClick = { viewModel.setDefaultLeaderboardScope(key) },
                                     label = { Text(label) },
@@ -249,6 +257,7 @@ fun SettingsScreen(
                         ) {
                             STEP_PRESETS.forEach { preset ->
                                 FilterChip(
+                                    colors = selectedChipColors(),
                                     selected = stepsText.toIntOrNull() == preset,
                                     onClick = { stepsText = preset.toString() },
                                     label = { Text("%,d".format(preset)) },
@@ -272,6 +281,7 @@ fun SettingsScreen(
                         ) {
                             ACTIVE_MINUTE_PRESETS.forEach { preset ->
                                 FilterChip(
+                                    colors = selectedChipColors(),
                                     selected = minutesText.toIntOrNull() == preset,
                                     onClick = { minutesText = preset.toString() },
                                     label = { Text("${preset}m") },
@@ -287,7 +297,7 @@ fun SettingsScreen(
                             viewModel.saveDailyGoals(steps, minutes)
                         },
                         enabled = !isSaving,
-                        shape = RoundedCornerShape(999.dp),
+                        shape = MaterialTheme.shapes.small,
                         modifier = Modifier.align(Alignment.End),
                     ) {
                         Text("Save targets")
@@ -325,16 +335,19 @@ fun SettingsScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         FilterChip(
+                            colors = selectedChipColors(),
                             selected = settings.themeMode == ThemeMode.SYSTEM,
                             onClick = { viewModel.setThemeMode(ThemeMode.SYSTEM) },
                             label = { Text("System") },
                         )
                         FilterChip(
+                            colors = selectedChipColors(),
                             selected = settings.themeMode == ThemeMode.DARK,
                             onClick = { viewModel.setThemeMode(ThemeMode.DARK) },
                             label = { Text("Dark") },
                         )
                         FilterChip(
+                            colors = selectedChipColors(),
                             selected = settings.themeMode == ThemeMode.LIGHT,
                             onClick = { viewModel.setThemeMode(ThemeMode.LIGHT) },
                             label = { Text("Light") },
@@ -393,12 +406,12 @@ fun SettingsScreen(
                             FilledTonalButton(
                                 onClick = { viewModel.syncHealthNow() },
                                 enabled = !isSaving,
-                                shape = RoundedCornerShape(999.dp),
+                                shape = MaterialTheme.shapes.small,
                             ) { Text("Sync now") }
                         } else {
                             Button(
                                 onClick = { healthPermissionLauncher.launch(viewModel.requiredHealthPermissions) },
-                                shape = RoundedCornerShape(999.dp),
+                                shape = MaterialTheme.shapes.small,
                             ) { Text("Allow") }
                         }
                     }
@@ -437,6 +450,7 @@ fun SettingsScreen(
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 SYNC_INTERVAL_HOURS.forEach { hrs ->
                                     FilterChip(
+                                        colors = selectedChipColors(),
                                         selected = settings.backgroundSyncIntervalHours == hrs,
                                         onClick = { viewModel.setBackgroundSyncIntervalHours(hrs) },
                                         label = { Text("${hrs}h") },
@@ -488,7 +502,7 @@ fun SettingsScreen(
                     FilledTonalButton(
                         onClick = { viewModel.saveProfile(username) },
                         enabled = !isSaving,
-                        shape = RoundedCornerShape(999.dp),
+                        shape = MaterialTheme.shapes.small,
                         modifier = Modifier.align(Alignment.End),
                     ) {
                         Text("Save profile")
@@ -523,7 +537,7 @@ fun SettingsScreen(
                     ) {
                         OutlinedButton(
                             onClick = { showSwitchServerDialog = true },
-                            shape = RoundedCornerShape(999.dp),
+                            shape = MaterialTheme.shapes.small,
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                             modifier = Modifier.weight(1f),
                         ) {
@@ -531,7 +545,7 @@ fun SettingsScreen(
                         }
                         OutlinedButton(
                             onClick = onSignOut,
-                            shape = RoundedCornerShape(999.dp),
+                            shape = MaterialTheme.shapes.small,
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.55f)),
                             modifier = Modifier.weight(1f),
                         ) {
@@ -666,29 +680,29 @@ fun SettingsScreen(
                             when (val s = updateState) {
                                 is AppUpdateState.Available -> FilledTonalButton(
                                     onClick = { viewModel.downloadUpdate(s.info) },
-                                    shape = RoundedCornerShape(999.dp),
+                                    shape = MaterialTheme.shapes.small,
                                 ) { Text("Download") }
                                 is AppUpdateState.ReadyToInstall -> Button(
                                     onClick = { viewModel.installReadyApk() },
-                                    shape = RoundedCornerShape(999.dp),
+                                    shape = MaterialTheme.shapes.small,
                                 ) { Text(if (s.needsInstallPermission) "Allow" else "Install") }
                                 is AppUpdateState.Checking,
                                 is AppUpdateState.Downloading,
                                 -> OutlinedButton(
                                     onClick = {},
                                     enabled = false,
-                                    shape = RoundedCornerShape(999.dp),
+                                    shape = MaterialTheme.shapes.small,
                                 ) { Text("Working…") }
                                 is AppUpdateState.Error -> OutlinedButton(
                                     onClick = {
                                         if (s.info != null) viewModel.downloadUpdate(s.info)
                                         else viewModel.checkForUpdatesNow()
                                     },
-                                    shape = RoundedCornerShape(999.dp),
+                                    shape = MaterialTheme.shapes.small,
                                 ) { Text(if (s.info != null) "Retry" else "Check now") }
                                 else -> OutlinedButton(
                                     onClick = { viewModel.checkForUpdatesNow() },
-                                    shape = RoundedCornerShape(999.dp),
+                                    shape = MaterialTheme.shapes.small,
                                 ) { Text("Check now") }
                             }
                         }
@@ -727,7 +741,7 @@ fun SettingsScreen(
                         OutlinedButton(
                             onClick = { viewModel.clearOfflineCache() },
                             enabled = !isSaving,
-                            shape = RoundedCornerShape(999.dp),
+                            shape = MaterialTheme.shapes.small,
                         ) {
                             Text("Clear")
                         }
@@ -745,8 +759,9 @@ private fun SettingsSectionCard(
     content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
 ) {
     Surface(
-        shape = RoundedCornerShape(10.dp),
+        shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surfaceContainer,
+        border = cardBorder(),
         tonalElevation = 0.dp,
         modifier = Modifier.fillMaxWidth(),
     ) {

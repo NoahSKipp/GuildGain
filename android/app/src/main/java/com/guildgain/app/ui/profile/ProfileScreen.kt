@@ -212,7 +212,7 @@ fun ProfileScreen(
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { showMilestones = false }) { Text("Close") } },
+            confirmButton = { TextButton(shape = MaterialTheme.shapes.small, onClick = { showMilestones = false }) { Text("Close") } },
         )
     }
 

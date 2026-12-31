@@ -89,12 +89,12 @@ fun FeedPostScreen(
             title = { Text("Delete this post?") },
             text = { Text("It is removed from your guild's feed. Your logged sessions stay.") },
             confirmButton = {
-                TextButton(onClick = {
+                TextButton(shape = MaterialTheme.shapes.small, onClick = {
                     confirmDelete = false
                     viewModel.delete(mine, onDeleted)
                 }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
             },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
+            dismissButton = { TextButton(shape = MaterialTheme.shapes.small, onClick = { confirmDelete = false }) { Text("Cancel") } },
         )
     }
 
@@ -115,7 +115,7 @@ fun FeedPostScreen(
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = viewModel::hideLikers) { Text("Close") } },
+            confirmButton = { TextButton(shape = MaterialTheme.shapes.small, onClick = viewModel::hideLikers) { Text("Close") } },
         )
     }
 
@@ -124,12 +124,12 @@ fun FeedPostScreen(
             onDismissRequest = { commentToDelete = null },
             title = { Text("Delete this comment?") },
             confirmButton = {
-                TextButton(onClick = {
+                TextButton(shape = MaterialTheme.shapes.small, onClick = {
                     commentToDelete = null
                     viewModel.deleteComment(id)
                 }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
             },
-            dismissButton = { TextButton(onClick = { commentToDelete = null }) { Text("Cancel") } },
+            dismissButton = { TextButton(shape = MaterialTheme.shapes.small, onClick = { commentToDelete = null }) { Text("Cancel") } },
         )
     }
 

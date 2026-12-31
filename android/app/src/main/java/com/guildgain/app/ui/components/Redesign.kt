@@ -1,5 +1,7 @@
 package com.guildgain.app.ui.components
 
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -69,7 +71,7 @@ fun PageHeader(
 
 @Composable
 fun HeaderButton(icon: ImageVector, description: String, onClick: () -> Unit) {
-    Surface(onClick = onClick, shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.size(44.dp)) {
+    Surface(onClick = onClick, shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.surfaceContainer, border = cardBorder(), modifier = Modifier.size(44.dp)) {
         Box(contentAlignment = Alignment.Center) {
             Icon(icon, contentDescription = description, modifier = Modifier.size(20.dp))
         }
@@ -125,7 +127,20 @@ fun UnderlineTabs(
     }
 }
 
-/** The one card style: rounded, no border. */
+/** The hairline that sets every card, pill and tile off the page. */
+@Composable
+fun cardBorder() = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+
+/** A picked chip turns solid, like the challenge chips on Today. */
+@Composable
+fun selectedChipColors() = FilterChipDefaults.filterChipColors(
+    selectedContainerColor = MaterialTheme.colorScheme.onSurface,
+    selectedLabelColor = MaterialTheme.colorScheme.background,
+    selectedLeadingIconColor = MaterialTheme.colorScheme.background,
+    selectedTrailingIconColor = MaterialTheme.colorScheme.background,
+)
+
+/** The one card style: flat, outlined. */
 @Composable
 fun AppCard(
     modifier: Modifier = Modifier,
@@ -136,10 +151,11 @@ fun AppCard(
     val body: @Composable () -> Unit = { Column(Modifier.fillMaxWidth().padding(padding), content = content) }
     val shape = MaterialTheme.shapes.large
     val color = MaterialTheme.colorScheme.surfaceContainer
+    val border = cardBorder()
     if (onClick != null) {
-        Surface(onClick = onClick, modifier = modifier.fillMaxWidth(), shape = shape, color = color, content = body)
+        Surface(onClick = onClick, modifier = modifier.fillMaxWidth(), shape = shape, color = color, border = border, content = body)
     } else {
-        Surface(modifier = modifier.fillMaxWidth(), shape = shape, color = color, content = body)
+        Surface(modifier = modifier.fillMaxWidth(), shape = shape, color = color, border = border, content = body)
     }
 }
 

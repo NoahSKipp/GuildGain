@@ -51,14 +51,14 @@ fun FinishButton(
 ) {
     if (state == FinishState.HIDDEN) return
     val label = if (state == FinishState.FINISHED) "Finished" else "Finish"
-    val shape = RoundedCornerShape(999.dp)
+    val shape = MaterialTheme.shapes.small
     val padding = PaddingValues(horizontal = 14.dp, vertical = 0.dp)
     val enabled = state == FinishState.ENABLED
     if (outlined) {
         OutlinedButton(
             onClick = onClick,
             enabled = enabled,
-            shape = shape,
+            shape = MaterialTheme.shapes.small,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = if (enabled) 1f else 0.4f)),
             contentPadding = padding,
             modifier = modifier.height(32.dp),
@@ -67,7 +67,7 @@ fun FinishButton(
         Button(
             onClick = onClick,
             enabled = enabled,
-            shape = shape,
+            shape = MaterialTheme.shapes.small,
             contentPadding = padding,
             modifier = modifier.height(36.dp),
         ) { Text(label, fontWeight = FontWeight.Bold) }
@@ -115,7 +115,7 @@ fun FinishDayDialog(
     ModalBottomSheet(
         onDismissRequest = {},
         sheetState = sheetState,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        shape = RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp),
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
         dragHandle = null,
         properties = ModalBottomSheetProperties(shouldDismissOnBackPress = false),
@@ -156,16 +156,16 @@ fun FinishDayDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(160.dp)
-                        .clip(RoundedCornerShape(8.dp)),
+                        .clip(MaterialTheme.shapes.small),
                 )
-                TextButton(onClick = { photo = null }, enabled = !ui.sending) { Text("Remove photo") }
+                TextButton(shape = MaterialTheme.shapes.small, onClick = { photo = null }, enabled = !ui.sending) { Text("Remove photo") }
             } else {
                 OutlinedButton(
                     onClick = {
                         picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                     },
                     enabled = !ui.sending,
-                    shape = RoundedCornerShape(8.dp),
+                    shape = MaterialTheme.shapes.small,
                     modifier = Modifier.fillMaxWidth().height(52.dp),
                 ) { Text("Add photo") }
             }
@@ -175,7 +175,7 @@ fun FinishDayDialog(
             Button(
                 onClick = { onPost(text, photo) },
                 enabled = !ui.sending,
-                shape = RoundedCornerShape(999.dp),
+                shape = MaterialTheme.shapes.small,
                 modifier = Modifier.fillMaxWidth().height(52.dp),
             ) {
                 Text(

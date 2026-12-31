@@ -1,5 +1,6 @@
 package com.guildgain.app.ui.competitions
 
+import com.guildgain.app.ui.components.selectedChipColors
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -68,6 +69,7 @@ fun StakesAndPhotosSection(
             ) {
                 PHOTO_POLICIES.forEach { policy ->
                     FilterChip(
+                        colors = selectedChipColors(),
                         selected = photoPolicy == policy,
                         onClick = { onPhotoPolicyChange(policy) },
                         label = { Text(photoPolicyLabel(policy)) },
@@ -98,6 +100,7 @@ fun StakesAndPhotosSection(
             ) {
                 STAKE_TYPES.forEach { type ->
                     FilterChip(
+                        colors = selectedChipColors(),
                         selected = stakeType == type,
                         onClick = { onStakeTypeChange(type) },
                         label = { Text(stakeTypeLabel(type)) },

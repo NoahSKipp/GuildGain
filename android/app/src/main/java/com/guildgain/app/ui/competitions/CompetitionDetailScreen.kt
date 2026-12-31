@@ -196,6 +196,7 @@ fun CompetitionDetailScreen(
                             if (comp.status != "COMPLETED" && comp.status != "CANCELLED") {
                                 if (comp.joined) {
                                     OutlinedButton(
+                                        shape = MaterialTheme.shapes.small,
                                         onClick = { viewModel.leaveCompetition(comp.id) },
                                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                                     ) {
@@ -203,6 +204,7 @@ fun CompetitionDetailScreen(
                                     }
                                 } else {
                                     Button(
+                                        shape = MaterialTheme.shapes.small,
                                         onClick = {
                                             if (comp.stakeType == "XP_ONLY") viewModel.joinCompetition(comp.id) else showStakeJoinDialog = true
                                         },
@@ -214,6 +216,7 @@ fun CompetitionDetailScreen(
                             }
                             if (comp.joined && comp.status == "ACTIVE") {
                                 Button(
+                                    shape = MaterialTheme.shapes.small,
                                     onClick = { showLogSheet = true },
                                     elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp),
                                 ) {
@@ -245,7 +248,7 @@ fun CompetitionDetailScreen(
                                         style = MaterialTheme.typography.labelMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier
-                                            .background(MaterialTheme.colorScheme.surfaceContainerHighest, CircleShape)
+                                            .background(MaterialTheme.colorScheme.surfaceContainerHighest, MaterialTheme.shapes.extraSmall)
                                             .padding(horizontal = 10.dp, vertical = 4.dp),
                                     )
                                 }
@@ -262,7 +265,7 @@ fun CompetitionDetailScreen(
 
                             comp.currentPeriod?.let { cp ->
                                 Surface(
-                                    shape = RoundedCornerShape(10.dp),
+                                    shape = MaterialTheme.shapes.medium,
                                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                                     modifier = Modifier.fillMaxWidth(),
                                 ) {
@@ -355,6 +358,7 @@ fun CompetitionDetailScreen(
                                 if (comp.status != "COMPLETED" && comp.status != "CANCELLED") {
                                     if (comp.joined) {
                                         OutlinedButton(
+                                            shape = MaterialTheme.shapes.small,
                                             onClick = { viewModel.leaveCompetition(comp.id) },
                                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                                         ) {
@@ -362,6 +366,7 @@ fun CompetitionDetailScreen(
                                         }
                                     } else {
                                         Button(
+                                            shape = MaterialTheme.shapes.small,
                                             onClick = {
                                             if (comp.stakeType == "XP_ONLY") viewModel.joinCompetition(comp.id) else showStakeJoinDialog = true
                                         },
@@ -373,6 +378,7 @@ fun CompetitionDetailScreen(
                                 }
                                 if (comp.joined && comp.status == "ACTIVE") {
                                     Button(
+                                        shape = MaterialTheme.shapes.small,
                                         onClick = { showLogSheet = true },
                                         elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp),
                                     ) {
@@ -607,6 +613,7 @@ fun CompetitionDetailScreen(
             },
             confirmButton = {
                 Button(
+                    shape = MaterialTheme.shapes.small,
                     onClick = {
                         showDeleteDialog = false
                         viewModel.deleteCompetition(comp.id, onDeleted = onDeleted)
@@ -617,7 +624,7 @@ fun CompetitionDetailScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showDeleteDialog = false }) {
+                TextButton(shape = MaterialTheme.shapes.small, onClick = { showDeleteDialog = false }) {
                     Text("Cancel")
                 }
             },
@@ -629,7 +636,7 @@ fun CompetitionDetailScreen(
 private fun PrizePill(place: String, xp: Int, color: Color) {
     Row(
         modifier = Modifier
-            .background(MaterialTheme.colorScheme.surfaceContainerHighest, CircleShape)
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest, MaterialTheme.shapes.extraSmall)
             .padding(horizontal = 10.dp, vertical = 5.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,

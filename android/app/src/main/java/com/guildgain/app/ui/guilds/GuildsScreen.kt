@@ -77,7 +77,7 @@ fun GuildsScreen(
         contentWindowInsets = WindowInsets(0),
         topBar = {
             PageHeader("Guilds") {
-                TextButton(onClick = { showJoinDialog = true }) { Text("Join") }
+                TextButton(shape = MaterialTheme.shapes.small, onClick = { showJoinDialog = true }) { Text("Join") }
                 HeaderButton(Icons.Rounded.Add, "Create guild") { showCreateDialog = true }
             }
         },
@@ -119,7 +119,7 @@ fun GuildsScreen(
                                 onClick = { onOpenGuild(g.id) },
                             ) {
                                 // The row opens the guild; only this opens its recap.
-                                OutlinedButton(onClick = { onOpenRecap(g.id) }) { Text("Recap") }
+                                OutlinedButton(shape = MaterialTheme.shapes.small, onClick = { onOpenRecap(g.id) }) { Text("Recap") }
                             }
                         }
                     }
@@ -155,7 +155,7 @@ fun GuildsScreen(
                                     friends.outgoing.any { it.id == u.id } ->
                                         Text("Requested", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     friends.incoming.any { it.id == u.id } ->
-                                        Button(onClick = { viewModel.acceptFriend(u.id) }) { Text("Accept") }
+                                        Button(shape = MaterialTheme.shapes.small, onClick = { viewModel.acceptFriend(u.id) }) { Text("Accept") }
                                     else ->
                                         IconButton(onClick = {
                                             focusManager.clearFocus()
@@ -172,8 +172,8 @@ fun GuildsScreen(
                         item { ListLabel("Requests") }
                         items(friends.incoming, key = { it.id }) { f ->
                             GuildListRow(f.username, f.avatarUrl, null) {
-                                Button(onClick = { viewModel.acceptFriend(f.id) }) { Text("Accept") }
-                                TextButton(onClick = { viewModel.declineFriend(f.id) }) { Text("Decline") }
+                                Button(shape = MaterialTheme.shapes.small, onClick = { viewModel.acceptFriend(f.id) }) { Text("Accept") }
+                                TextButton(shape = MaterialTheme.shapes.small, onClick = { viewModel.declineFriend(f.id) }) { Text("Decline") }
                             }
                         }
                     }
@@ -182,7 +182,7 @@ fun GuildsScreen(
                         item { ListLabel("Sent") }
                         items(friends.outgoing, key = { "out-${it.id}" }) { f ->
                             GuildListRow(f.username, f.avatarUrl, "Waiting") {
-                                TextButton(onClick = { viewModel.cancelFriendRequest(f.id) }) { Text("Cancel") }
+                                TextButton(shape = MaterialTheme.shapes.small, onClick = { viewModel.cancelFriendRequest(f.id) }) { Text("Cancel") }
                             }
                         }
                     }
@@ -279,6 +279,7 @@ private fun CreateGuildDialog(
                     enabled = !isSubmitting,
                 )
                 OutlinedButton(
+                    shape = MaterialTheme.shapes.small,
                     onClick = {
                         picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                     },
@@ -309,6 +310,7 @@ private fun CreateGuildDialog(
         },
         confirmButton = {
             Button(
+                shape = MaterialTheme.shapes.small,
                 onClick = { onCreate(name, description, selectedImage, !isPrivate) },
                 enabled = !isSubmitting && name.trim().length >= 2,
             ) {
@@ -316,7 +318,7 @@ private fun CreateGuildDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !isSubmitting) { Text("Cancel") }
+            TextButton(shape = MaterialTheme.shapes.small, onClick = onDismiss, enabled = !isSubmitting) { Text("Cancel") }
         },
     )
 }
@@ -342,6 +344,7 @@ private fun JoinGuildDialog(
         },
         confirmButton = {
             Button(
+                shape = MaterialTheme.shapes.small,
                 onClick = { onJoin(code) },
                 enabled = !isSubmitting && code.trim().length >= 4,
             ) {
@@ -349,7 +352,7 @@ private fun JoinGuildDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !isSubmitting) { Text("Cancel") }
+            TextButton(shape = MaterialTheme.shapes.small, onClick = onDismiss, enabled = !isSubmitting) { Text("Cancel") }
         },
     )
 }

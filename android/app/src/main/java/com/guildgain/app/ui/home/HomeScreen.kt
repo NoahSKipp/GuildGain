@@ -87,6 +87,7 @@ import com.guildgain.app.core.network.dto.GuildLeaderboardEntryDto
 import com.guildgain.app.core.prefs.UnitSystem
 import com.guildgain.app.core.theme.DarkCanopy
 import com.guildgain.app.core.theme.LightCanopy
+import com.guildgain.app.ui.components.SectionHeader
 import com.guildgain.app.ui.components.CapsuleTone
 import com.guildgain.app.ui.components.DailyVitalTile
 import com.guildgain.app.ui.components.EmptyStateCard
@@ -473,31 +474,6 @@ private fun LevelPill(level: Int, totalXp: Int) {
                 String.format(Locale.US, "%,d XP", totalXp),
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.tertiary,
-            )
-        }
-    }
-}
-
-/** Names a block of the page; the optional action sits opposite. */
-@Composable
-private fun SectionHeader(title: String, action: String? = null, highlight: Boolean = false, onAction: () -> Unit = {}) {
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            title,
-            style = MaterialTheme.typography.titleLarge,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f).padding(end = 12.dp),
-        )
-        action?.let {
-            Text(
-                it,
-                style = MaterialTheme.typography.labelLarge,
-                color = if (highlight) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.clickable(onClick = onAction).padding(vertical = 4.dp),
             )
         }
     }

@@ -1,6 +1,7 @@
 package com.guildgain.app.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -140,4 +141,49 @@ fun AppCard(
     } else {
         Surface(modifier = modifier.fillMaxWidth(), shape = shape, color = color, content = body)
     }
+}
+
+/** Names a block of the page; the optional action sits opposite. */
+@Composable
+fun SectionHeader(title: String, action: String? = null, highlight: Boolean = false, onAction: (() -> Unit)? = null) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            title,
+            style = MaterialTheme.typography.titleLarge,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f).padding(end = 12.dp),
+        )
+        action?.let {
+            Text(
+                it,
+                style = MaterialTheme.typography.labelLarge,
+                color = if (highlight) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = (onAction?.let { Modifier.clickable(onClick = it) } ?: Modifier).padding(vertical = 4.dp),
+            )
+        }
+    }
+}
+
+/** A titled block of a page: the header sits above a soft card. */
+@Composable
+fun TitledSection(
+    title: String,
+    modifier: Modifier = Modifier,
+    trailing: String? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        SectionHeader(title, action = trailing)
+        AppCard(padding = 0.dp, content = content)
+    }
+}
+
+/** Separates rows inside a card. */
+@Composable
+fun SoftDivider() {
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
 }

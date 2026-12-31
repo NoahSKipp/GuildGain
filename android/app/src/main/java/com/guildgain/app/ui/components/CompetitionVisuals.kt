@@ -460,7 +460,7 @@ fun HeadToHeadMatchupCard(
     if (compact) {
         body()
     } else {
-        HairlineSectionCard { body() }
+        AppCard(padding = 0.dp) { body() }
     }
 }
 
@@ -469,11 +469,11 @@ fun MirroredBreakdownCard(
     leftParticipant: CompetitionParticipantDto,
     rightParticipant: CompetitionParticipantDto,
     rows: List<BreakdownRowDto>,
-    title: String = "BREAKDOWN",
+    title: String = "Breakdown",
 ) {
     if (rows.isEmpty()) return
 
-    HairlineSectionCard {
+    TitledSection(title) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -495,12 +495,6 @@ fun MirroredBreakdownCard(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Text(
-                text = title,
-                style = GuildGainNumericStyles.Eyebrow,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 8.dp),
-            )
             Row(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -803,38 +797,6 @@ fun ProportionalRaceTrack(
             }
         }
 
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            markers.forEach { p ->
-                val isLeader = p.rank == 1
-                val isMe = currentUserId != null && p.userId == currentUserId
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Text(
-                        text = "${p.rank}",
-                        style = GuildGainNumericStyles.MetricSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (isLeader) AmberGold else MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.End,
-                        modifier = Modifier.width(16.dp),
-                    )
-                    GuildAvatar(name = p.displayName, avatarUrl = p.avatarUrl, size = 26.dp)
-                    HorizontalComparisonBar(
-                        label = if (isMe) "${p.displayName} (You)" else p.displayName,
-                        valueText = formatMetricValue(p.currentValue, metricType, unitLabel),
-                        fraction = (p.currentValue / maxVal).toFloat(),
-                        color = when {
-                            isLeader -> AmberGold
-                            isMe -> MaterialTheme.colorScheme.primary
-                            else -> oppColor
-                        },
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-            }
-        }
     }
 }
 
@@ -883,21 +845,15 @@ fun CompetitionTrajectoryChart(
     }
     val dailyTarget = series.firstOrNull()?.dailyTarget
 
-    HairlineSectionCard {
+    TitledSection("Trajectory") {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.End,
         ) {
-            Text(
-                text = "TRAJECTORY",
-                style = GuildGainNumericStyles.Eyebrow,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
             Surface(
-                shape = RoundedCornerShape(8.dp),
+                shape = CircleShape,
                 color = MaterialTheme.colorScheme.background,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             ) {
@@ -906,7 +862,7 @@ fun CompetitionTrajectoryChart(
                         val active = mode == key
                         Surface(
                             onClick = { mode = key },
-                            shape = RoundedCornerShape(6.dp),
+                            shape = CircleShape,
                             color = if (active) MaterialTheme.colorScheme.surfaceContainerHigh else Color.Transparent,
                         ) {
                             Text(
@@ -922,12 +878,10 @@ fun CompetitionTrajectoryChart(
             }
         }
 
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
+                .padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             val colors = trackedIds.mapIndexed { idx, uid -> colorForUser(uid, idx) }
@@ -1076,26 +1030,9 @@ fun CompetitionLiveFeedCard(
 ) {
     if (items.isEmpty()) return
 
-    HairlineSectionCard {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text(
-                text = "RECENT ACTIVITY",
-                style = GuildGainNumericStyles.Eyebrow,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(
-                text = "${items.size} logs",
-                style = GuildGainNumericStyles.MetricSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        items.forEach { item ->
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+    TitledSection("Recent activity", trailing = "${items.size} logs") {
+        items.forEachIndexed { index, item ->
+            if (index > 0) SoftDivider()
             Row(
                 modifier = Modifier
                     .fillMaxWidth()

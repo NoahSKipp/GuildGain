@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -36,7 +37,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.guildgain.app.core.network.dto.CompetitionDetailDto
-import com.guildgain.app.ui.components.HairlineSectionCard
+import com.guildgain.app.ui.components.TitledSection
 import com.guildgain.app.ui.components.resolveAvatarUrl
 import java.util.Locale
 
@@ -136,13 +137,18 @@ fun CompetitionStakesPanel(
 
     if (!hasStakes && !hasPhotos && photos.isEmpty()) return
 
-    HairlineSectionCard {
+    val showPhotos = hasPhotos || photos.isNotEmpty()
+    val title = when {
+        hasStakes && showPhotos -> "Stakes and photos"
+        hasStakes -> "Stakes"
+        else -> "Progress photos"
+    }
+    TitledSection(title) {
         Column(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (hasStakes) {
-                Text("Stakes", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
                 if (comp.stakeType == "MONEY") {
                     Text(
                         "Loser pays the winner ${formatStakeAmount(comp.stakeAmount, comp.stakeCurrency)}. Settled outside the app.",
@@ -167,7 +173,7 @@ fun CompetitionStakesPanel(
                 }
 
                 if (comp.stakeType == "CUSTOM" && open && comp.joined && !isCreator) {
-                    OutlinedButton(onClick = { showSuggestDialog = true }, shape = RoundedCornerShape(10.dp)) {
+                    OutlinedButton(onClick = { showSuggestDialog = true }, shape = CircleShape) {
                         Text("Suggest a prize or penalty")
                     }
                 }
@@ -186,11 +192,11 @@ fun CompetitionStakesPanel(
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Button(
                                         onClick = { viewModel.resolveSuggestion(comp.id, s.id, true) },
-                                        shape = RoundedCornerShape(10.dp),
+                                        shape = CircleShape,
                                     ) { Text("Accept") }
                                     OutlinedButton(
                                         onClick = { viewModel.resolveSuggestion(comp.id, s.id, false) },
-                                        shape = RoundedCornerShape(10.dp),
+                                        shape = CircleShape,
                                     ) { Text("Decline") }
                                 }
                             }
@@ -212,10 +218,12 @@ fun CompetitionStakesPanel(
             }
 
             if (hasPhotos) {
-                Text(
-                    "Progress photos",
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                )
+                if (hasStakes) {
+                    Text(
+                        "Progress photos",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    )
+                }
                 Text(
                     text = when (comp.photoPolicy) {
                         "EVERY_LOG" -> "A photo is required with every log."
@@ -247,7 +255,7 @@ fun CompetitionStakesPanel(
                 Button(
                     onClick = { picker.launch("image/*") },
                     enabled = !uploading,
-                    shape = RoundedCornerShape(10.dp),
+                    shape = CircleShape,
                 ) {
                     Text(if (uploading) "Uploading…" else "Add progress photo")
                 }

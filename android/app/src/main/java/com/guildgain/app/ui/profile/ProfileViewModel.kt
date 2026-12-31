@@ -75,6 +75,15 @@ class ProfileViewModel @Inject constructor(
         }
     }
 
+    /** A lift logged from Recent logs, not tied to a challenge. */
+    fun logStrengthVolume(exerciseName: String, sets: Int, reps: Int, weightKg: Double) {
+        viewModelScope.launch {
+            repository.logManualStrengthVolume(null, exerciseName, sets, reps, weightKg)
+                .onSuccess { _message.value = "Logged $exerciseName" }
+                .onFailure { _message.value = it.toUserErrorMessage("Failed to log workout") }
+        }
+    }
+
     fun uploadAvatar(uri: Uri) {
         viewModelScope.launch {
             repository.uploadUserAvatar(uri)

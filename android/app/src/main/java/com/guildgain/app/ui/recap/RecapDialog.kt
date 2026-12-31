@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -322,9 +323,10 @@ private fun PersonCard(
                     style = MaterialTheme.typography.titleSmall,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
+                    // Capped, not weighted: a weight would leave its unused share empty at the end.
+                    modifier = Modifier.widthIn(max = 120.dp),
                 )
-                if (over) Stamp(entry.stamp, stampKey, stampDelay, stamped)
+                if (over && !done) Stamp(entry.stamp, stampKey, stampDelay, stamped)
                 Text(
                     if (over) entry.phrase else "",
                     style = MaterialTheme.typography.labelSmall,

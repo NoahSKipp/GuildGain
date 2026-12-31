@@ -1,5 +1,12 @@
 package com.guildgain.app.ui.navigation
 
+import android.Manifest
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
+import com.guildgain.app.core.notifications.NotificationScheduler
+import com.guildgain.app.core.notifications.PhoneNotifications
 import com.guildgain.app.ui.feed.FeedPostScreen
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
@@ -61,7 +68,10 @@ private sealed class TabRoute(val route: String, val label: String, val icon: Im
 fun GuildGainNavHost(
     pendingInviteCode: String?,
     onInviteConsumed: () -> Unit,
+    pendingPostId: String?,
+    onPostConsumed: () -> Unit,
 ) {
+    val context = LocalContext.current
     val authViewModel: AuthViewModel = hiltViewModel()
     val session by authViewModel.sessionState.collectAsState()
     val onboardingCompleted by authViewModel.onboardingCompleted.collectAsState()
@@ -82,6 +92,7 @@ fun GuildGainNavHost(
     }
 
     if (session is AuthSessionState.Unauthenticated) {
+        LaunchedEffect(Unit) { PhoneNotifications.reset(context) }
         LoginScreen(viewModel = authViewModel)
         return
     }
@@ -96,6 +107,17 @@ fun GuildGainNavHost(
             onComplete = { authViewModel.completeOnboarding() },
         )
         return
+    }
+
+    val askToNotify = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted -> if (granted) NotificationScheduler.checkNow(context) }
+    LaunchedEffect(Unit) {
+        if (PhoneNotifications.allowed(context)) {
+            NotificationScheduler.checkNow(context)
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            askToNotify.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
     }
 
     val navController = rememberNavController()
@@ -114,6 +136,14 @@ fun GuildGainNavHost(
                 navController.navigate("guild/$guildId")
             }
             onInviteConsumed()
+        }
+    }
+
+    // Declared before the Scaffold, so wait until the graph inside it exists.
+    LaunchedEffect(pendingPostId, navBackStackEntry == null) {
+        if (pendingPostId != null && navBackStackEntry != null) {
+            navController.navigate("feed/$pendingPostId") { launchSingleTop = true }
+            onPostConsumed()
         }
     }
 

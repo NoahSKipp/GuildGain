@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
 import com.guildgain.app.core.health.HealthSyncScheduler
+import com.guildgain.app.core.notifications.NotificationScheduler
 import com.guildgain.app.core.prefs.AppSettingsStore
 import dagger.hilt.android.HiltAndroidApp
 import javax.inject.Inject
@@ -32,5 +33,6 @@ class GuildGainApp : Application(), Configuration.Provider {
             enabled = prefs.backgroundSyncEnabled,
             intervalHours = prefs.backgroundSyncIntervalHours,
         )
+        NotificationScheduler.schedule(this)
     }
 }

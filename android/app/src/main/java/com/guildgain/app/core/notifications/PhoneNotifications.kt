@@ -1,0 +1,74 @@
+package com.guildgain.app.core.notifications
+
+import android.Manifest
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import com.guildgain.app.MainActivity
+import com.guildgain.app.R
+import com.guildgain.app.core.network.dto.NotificationDto
+
+/** The notification shade side of the in-app notification list. */
+object PhoneNotifications {
+    const val EXTRA_POST_ID = "com.guildgain.app.POST_ID"
+    private const val CHANNEL = "activity"
+    private const val PREFS = "phone_notifications"
+    private const val SHOWN_UP_TO = "shown_up_to"
+
+    fun allowed(context: Context): Boolean =
+        (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
+            PackageManager.PERMISSION_GRANTED) &&
+            NotificationManagerCompat.from(context).areNotificationsEnabled()
+
+    fun shownUpTo(context: Context): String? = prefs(context).getString(SHOWN_UP_TO, null)
+
+    fun remember(context: Context, shownUpTo: String) {
+        prefs(context).edit().putString(SHOWN_UP_TO, shownUpTo).apply()
+    }
+
+    /** On sign out: the next account must not inherit this one's notifications. */
+    fun reset(context: Context) {
+        prefs(context).edit().clear().apply()
+        NotificationManagerCompat.from(context).cancelAll()
+    }
+
+    fun show(context: Context, notification: NotificationDto) {
+        if (!allowed(context)) return
+        val manager = NotificationManagerCompat.from(context)
+        manager.createNotificationChannel(
+            NotificationChannel(CHANNEL, "Activity", NotificationManager.IMPORTANCE_DEFAULT),
+        )
+        val open = Intent(context, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        notification.postId?.let { open.putExtra(EXTRA_POST_ID, it) }
+        val tap = PendingIntent.getActivity(
+            context,
+            notification.id.hashCode(),
+            open,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val built = NotificationCompat.Builder(context, CHANNEL)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(notification.title)
+            .setContentText(notification.body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(notification.body))
+            .setContentIntent(tap)
+            .setAutoCancel(true)
+            .build()
+        try {
+            manager.notify(notification.id, 0, built)
+        } catch (_: SecurityException) {
+            // Permission was withdrawn between the check and the post.
+        }
+    }
+
+    private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+}

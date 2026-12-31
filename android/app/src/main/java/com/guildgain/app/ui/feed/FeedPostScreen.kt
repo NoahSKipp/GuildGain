@@ -12,6 +12,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -25,6 +28,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -33,6 +39,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.guildgain.app.core.network.dto.FeedPostDetailDto
+import com.guildgain.app.core.network.dto.FeedPostDto
 import com.guildgain.app.core.network.toUserErrorMessage
 import com.guildgain.app.core.prefs.UnitSystem
 import com.guildgain.app.data.repository.GuildGainRepository
@@ -53,6 +60,23 @@ class FeedPostViewModel @Inject constructor(
     private val _detail = MutableStateFlow<Result<FeedPostDetailDto>?>(null)
     val detail: StateFlow<Result<FeedPostDetailDto>?> = _detail.asStateFlow()
 
+    private val _deleteError = MutableStateFlow<String?>(null)
+    val deleteError: StateFlow<String?> = _deleteError.asStateFlow()
+
+    private var deleting = false
+
+    fun delete(post: FeedPostDto, onDeleted: (String) -> Unit) {
+        if (deleting) return
+        deleting = true
+        _deleteError.value = null
+        viewModelScope.launch {
+            repository.deleteGuildPost(post.guild.id, post.id)
+                .onSuccess { onDeleted(post.id) }
+                .onFailure { _deleteError.value = it.toUserErrorMessage("Unable to delete the post") }
+            deleting = false
+        }
+    }
+
     fun load(postId: String) {
         viewModelScope.launch {
             _detail.value = null
@@ -66,11 +90,31 @@ class FeedPostViewModel @Inject constructor(
 fun FeedPostScreen(
     postId: String,
     onBack: () -> Unit,
+    onDeleted: (String) -> Unit,
+    currentUserId: String?,
     unitSystem: UnitSystem = UnitSystem.METRIC,
     viewModel: FeedPostViewModel = hiltViewModel(),
 ) {
     val result by viewModel.detail.collectAsState()
     LaunchedEffect(postId) { viewModel.load(postId) }
+    val deleteError by viewModel.deleteError.collectAsState()
+    var confirmDelete by rememberSaveable { mutableStateOf(false) }
+    val mine = result?.getOrNull()?.post?.takeIf { it.author.id == currentUserId }
+
+    if (confirmDelete && mine != null) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text("Delete this post?") },
+            text = { Text("It is removed from your guild's feed. Your logged sessions stay.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmDelete = false
+                    viewModel.delete(mine, onDeleted)
+                }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
+        )
+    }
 
     Scaffold(
         topBar = {
@@ -79,6 +123,13 @@ fun FeedPostScreen(
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                    }
+                },
+                actions = {
+                    if (mine != null) {
+                        IconButton(onClick = { confirmDelete = true }) {
+                            Icon(Icons.Rounded.Delete, contentDescription = "Delete post")
+                        }
                     }
                 },
             )
@@ -94,6 +145,9 @@ fun FeedPostScreen(
                     contentPadding = PaddingValues(18.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
+                    deleteError?.let { message ->
+                        item { Text(message, color = MaterialTheme.colorScheme.error) }
+                    }
                     item { FeedPostBody(detail.post, unitSystem) }
                     item {
                         Text("Sessions", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)

@@ -7,6 +7,7 @@ import com.guildgain.app.ui.feed.FeedViewModel
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -80,6 +81,43 @@ class FeedViewModelTest {
 
         assertEquals(listOf("d", "c", "b", "a"), viewModel.ids())
         assertNull(viewModel.state.value.nextCursor)
+    }
+
+    @Test
+    fun `older posts asked for during a reload still load`() {
+        coEvery { repository.getFeed(null) } returns page("b", next = "older")
+        coEvery { repository.getFeed("older") } returns page("a")
+        val viewModel = FeedViewModel(repository).apply { refresh() }
+        val reload = CompletableDeferred<Result<FeedResponseDto>>()
+        coEvery { repository.getFeed(null) } coAnswers { reload.await() }
+
+        viewModel.update()
+        viewModel.loadMore()
+        reload.complete(page("b", next = "older"))
+
+        assertEquals(listOf("b", "a"), viewModel.ids())
+    }
+
+    @Test
+    fun `a reload does not drop an older page already on its way`() {
+        coEvery { repository.getFeed(null) } returns page("b", next = "older")
+        coEvery { repository.getFeed("older") } coAnswers { CompletableDeferred<Result<FeedResponseDto>>().await() }
+        val viewModel = FeedViewModel(repository).apply { refresh(); loadMore() }
+        coEvery { repository.getFeed("older") } returns page("a")
+
+        viewModel.update()
+
+        assertEquals(listOf("b", "a"), viewModel.ids())
+    }
+
+    @Test
+    fun `a deleted post leaves the list`() {
+        coEvery { repository.getFeed(null) } returns page("b", "a")
+        val viewModel = FeedViewModel(repository).apply { refresh() }
+
+        viewModel.remove("a")
+
+        assertEquals(listOf("b"), viewModel.ids())
     }
 
     @Test

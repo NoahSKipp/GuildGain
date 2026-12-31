@@ -168,8 +168,12 @@ fun GuildGainNavHost(
             startDestination = TabRoute.Home.route,
             modifier = Modifier.padding(bottom = innerPadding.calculateBottomPadding()),
         ) {
-            composable(TabRoute.Home.route) {
+            composable(TabRoute.Home.route) { entry ->
+                val deletedPostId by entry.savedStateHandle
+                    .getStateFlow<String?>("deletedPostId", null)
+                    .collectAsState()
                 HomeScreen(
+                    deletedPostId = deletedPostId,
                     viewModel = homeViewModel,
                     onCreateCompetition = {
                         competitionsViewModel.selectTemplateForCreate(null)
@@ -183,9 +187,15 @@ fun GuildGainNavHost(
 
             composable("feed/{postId}") { entry ->
                 val appSettings by homeViewModel.appSettings.collectAsState()
+                val user by homeViewModel.user.collectAsState()
                 FeedPostScreen(
                     postId = entry.arguments?.getString("postId").orEmpty(),
                     onBack = { navController.popBackStack() },
+                    onDeleted = { id ->
+                        navController.previousBackStackEntry?.savedStateHandle?.set("deletedPostId", id)
+                        navController.popBackStack()
+                    },
+                    currentUserId = user?.id,
                     unitSystem = appSettings.unitSystem,
                 )
             }

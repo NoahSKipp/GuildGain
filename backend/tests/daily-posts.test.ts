@@ -365,6 +365,24 @@ describe('activity feed', () => {
     expect((await board(mate)).map((p) => p.id)).toContain(postId);
   });
 
+  it('a slow delete still finishes and keeps the post', async () => {
+    const { competitionId, postId } = await postedDay();
+    await prisma.$executeRawUnsafe(
+      `CREATE OR REPLACE FUNCTION slow_post_update() RETURNS trigger AS $$ BEGIN PERFORM pg_sleep(6); RETURN NEW; END $$ LANGUAGE plpgsql`,
+    );
+    await prisma.$executeRawUnsafe(
+      `CREATE TRIGGER slow_post_update BEFORE UPDATE ON "guild_posts" FOR EACH ROW EXECUTE FUNCTION slow_post_update()`,
+    );
+    try {
+      const res = await call(owner, 'DELETE', `/api/v1/competitions/${competitionId}`);
+      expect(res.statusCode).toBe(200);
+      expect(await feedIds(owner)).toContain(postId);
+    } finally {
+      await prisma.$executeRawUnsafe(`DROP TRIGGER IF EXISTS slow_post_update ON "guild_posts"`);
+      await prisma.$executeRawUnsafe(`DROP FUNCTION IF EXISTS slow_post_update()`);
+    }
+  }, 30_000);
+
   it('old posts stay reachable page by page', async () => {
     const first = await postedDay();
     const second = await postedDay();

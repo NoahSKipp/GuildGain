@@ -805,7 +805,7 @@ export const competitionRoutes: FastifyPluginAsync<CompetitionRoutesOptions> = a
       }
       await preserveDailyPosts(tx, competition);
       await tx.competition.delete({ where: { id: competition.id } });
-    });
+    }, { timeout: 120_000 }); // snapshotting a long challenge takes more than the 5s default
 
     return { deleted: true, id: competition.id };
   });

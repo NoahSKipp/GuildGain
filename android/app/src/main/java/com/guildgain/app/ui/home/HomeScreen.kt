@@ -120,6 +120,7 @@ fun HomeScreen(
     onOpenCompetition: (String) -> Unit,
     onOpenGuild: (String) -> Unit,
     onOpenPost: (String) -> Unit,
+    deletedPostId: String? = null,
     finishViewModel: FinishDayViewModel = hiltViewModel(),
     feedViewModel: FeedViewModel = hiltViewModel(),
 ) {
@@ -127,6 +128,7 @@ fun HomeScreen(
     var showFeed by rememberSaveable { mutableStateOf(false) }
     // Runs when Feed is picked and again on the way back from another screen.
     LaunchedEffect(showFeed) { if (showFeed) feedViewModel.update() }
+    LaunchedEffect(deletedPostId) { deletedPostId?.let(feedViewModel::remove) }
     val dayStatus by finishViewModel.status.collectAsState()
     val finishUi by finishViewModel.ui.collectAsState()
     val finishMessage by finishViewModel.message.collectAsState()

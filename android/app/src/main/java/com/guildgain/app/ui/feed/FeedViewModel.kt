@@ -35,11 +35,19 @@ class FeedViewModel @Inject constructor(
     private var job: Job? = null
     private var olderFailed = false
 
+    /** An older page was asked for while the newest one was loading. */
+    private var olderWanted = false
+
     /** Pull to refresh: start again from the newest post. */
     fun refresh() = loadNewest(keepOlder = false, pulled = true)
 
     /** The feed came back into view: pick up new posts and keep the older ones already loaded. */
     fun update() = loadNewest(keepOlder = true, pulled = false)
+
+    /** The member deleted their own post: drop it, even from older pages that are not reloaded. */
+    fun remove(postId: String) {
+        _state.update { it.copy(posts = it.posts.filterNot { post -> post.id == postId }) }
+    }
 
     fun retry() {
         if (olderFailed) loadMore() else update()
@@ -48,7 +56,11 @@ class FeedViewModel @Inject constructor(
     fun loadMore() {
         val current = _state.value
         val cursor = current.nextCursor ?: return
-        if (current.loadingMore || job?.isActive == true) return
+        if (current.loadingMore) return
+        if (job?.isActive == true) {
+            olderWanted = true
+            return
+        }
         _state.value = current.copy(loadingMore = true, error = null)
         job = viewModelScope.launch {
             repository.getFeed(cursor)
@@ -73,6 +85,7 @@ class FeedViewModel @Inject constructor(
 
     private fun loadNewest(keepOlder: Boolean, pulled: Boolean) {
         // A newer request replaces whatever was in flight.
+        if (_state.value.loadingMore) olderWanted = true
         job?.cancel()
         _state.update {
             it.copy(loading = it.posts.isEmpty(), refreshing = pulled, loadingMore = false, error = null)
@@ -94,9 +107,15 @@ class FeedViewModel @Inject constructor(
                         hidden = page.hidden,
                         nextCursor = if (older.isEmpty()) page.nextCursor else shown.nextCursor,
                     )
+                    if (olderWanted) {
+                        olderWanted = false
+                        job = null
+                        loadMore()
+                    }
                 }
                 .onFailure { cause ->
                     olderFailed = false
+                    olderWanted = false
                     _state.update {
                         it.copy(loading = false, refreshing = false, error = cause.toUserErrorMessage("Unable to load the feed"))
                     }

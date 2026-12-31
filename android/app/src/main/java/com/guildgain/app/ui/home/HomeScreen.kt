@@ -46,7 +46,7 @@ import androidx.compose.material.icons.automirrored.rounded.DirectionsRun
 import androidx.compose.material.icons.automirrored.rounded.DirectionsWalk
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.FitnessCenter
-import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -93,7 +93,6 @@ import com.guildgain.app.ui.components.DailyVitalTile
 import com.guildgain.app.ui.components.EmptyStateCard
 import com.guildgain.app.ui.components.GuildAvatar
 import com.guildgain.app.ui.components.AppCard
-import com.guildgain.app.ui.components.HeaderButton
 import com.guildgain.app.ui.components.PageHeader
 import com.guildgain.app.ui.components.UnderlineTabs
 import com.guildgain.app.ui.components.HeadToHeadMatchupCard
@@ -238,13 +237,9 @@ fun HomeScreen(
                                 title = user?.username?.substringBefore(' ')?.let { "Hey, $it" } ?: "Today",
                                 subtitle = todayLabel,
                             ) {
-                                user?.let { LevelPill(it.level, it.totalXp) }
-                                HeaderButton(Icons.Rounded.Sync, "Sync Health Connect") {
-                                    if (viewModel.healthConnectAvailability == HealthConnectAvailability.AVAILABLE && !hasPermissions) {
-                                        permissionLauncher.launch(viewModel.requiredHealthPermissions)
-                                    } else {
-                                        viewModel.refresh(syncHealth = true)
-                                    }
+                                user?.let {
+                                    StreakPill(it.currentStreak)
+                                    LevelPill(it.level, it.totalXp)
                                 }
                             }
                             UnderlineTabs(listOf("Today", "Feed"), if (showFeed) 1 else 0, { showFeed = it == 1 })
@@ -455,6 +450,25 @@ fun HomeScreen(
                 )
             },
         )
+    }
+}
+
+@Composable
+private fun StreakPill(days: Int) {
+    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainer) {
+        Row(
+            modifier = Modifier.heightIn(min = 44.dp).padding(horizontal = 14.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                Icons.Rounded.LocalFireDepartment,
+                contentDescription = "Day streak",
+                tint = MaterialTheme.colorScheme.secondary,
+                modifier = Modifier.size(18.dp),
+            )
+            Text(if (days == 1) "1 day" else "$days days", style = MaterialTheme.typography.labelLarge)
+        }
     }
 }
 

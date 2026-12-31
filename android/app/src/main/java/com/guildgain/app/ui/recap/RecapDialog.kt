@@ -1,13 +1,10 @@
 package com.guildgain.app.ui.recap
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,6 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -36,15 +34,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.guildgain.app.core.network.dto.DayWindowDto
@@ -52,7 +50,6 @@ import com.guildgain.app.core.network.dto.PersonDto
 import com.guildgain.app.core.network.dto.RecapChallengeDto
 import com.guildgain.app.core.network.dto.RecapDto
 import com.guildgain.app.core.network.dto.RecapMemberDto
-import com.guildgain.app.core.network.dto.RecapSessionDto
 import com.guildgain.app.core.prefs.UnitSystem
 import com.guildgain.app.ui.components.AppCard
 import com.guildgain.app.ui.components.GuildAvatar
@@ -155,7 +152,6 @@ private fun RecapPage(
     onRoast: (PersonDto) -> Unit,
     onDeleteRoast: (String) -> Unit,
 ) {
-    var open by remember(recap.guild.id, recap.localDate) { mutableStateOf(emptySet<String>()) }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -177,11 +173,7 @@ private fun RecapPage(
             }
         }
         items(recap.challenges, key = { it.id }) { challenge ->
-            ChallengeCard(
-                challenge, window, myUserId, canRoast, unitSystem, open,
-                onToggle = { key -> open = if (key in open) open - key else open + key },
-                onRoast, onDeleteRoast,
-            )
+            ChallengeCard(challenge, window, myUserId, canRoast, unitSystem, onRoast, onDeleteRoast)
         }
     }
 }
@@ -193,8 +185,6 @@ private fun ChallengeCard(
     myUserId: String?,
     canRoast: Boolean,
     unitSystem: UnitSystem,
-    open: Set<String>,
-    onToggle: (String) -> Unit,
     onRoast: (PersonDto) -> Unit,
     onDeleteRoast: (String) -> Unit,
 ) {
@@ -212,43 +202,35 @@ private fun ChallengeCard(
                 )
             }
         }
+        TimeAxis()
         challenge.members.forEach { member ->
             val isMe = member.user.id == myUserId
-            val key = "${challenge.id}:${member.user.id}"
             HorizontalDivider(
                 color = MaterialTheme.colorScheme.outlineVariant,
                 modifier = Modifier.padding(top = 10.dp),
             )
-            MemberRow(
-                member, window, isMe, canRoast && !isMe, key in open, { onToggle(key) },
-                ::amount, onRoast, onDeleteRoast,
-            )
+            MemberRow(member, window, isMe, canRoast && !isMe, ::amount, onRoast, onDeleteRoast)
         }
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun MemberRow(
     member: RecapMemberDto,
     window: DayWindowDto,
     isMe: Boolean,
     canRoast: Boolean,
-    expanded: Boolean,
-    onToggle: () -> Unit,
     amount: (Double) -> String,
     onRoast: (PersonDto) -> Unit,
     onDeleteRoast: (String) -> Unit,
 ) {
     val done = member.status == "DONE"
-    val timed = member.sessions.filter { it.recordedAt != null }
     val tone = if (done) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error
 
     Column {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .then(if (timed.isEmpty()) Modifier else Modifier.clickable(onClick = onToggle))
                 .padding(top = 10.dp, bottom = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -263,7 +245,7 @@ private fun MemberRow(
                 )
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     if (done) Icon(Icons.Rounded.Check, contentDescription = null, tint = tone, modifier = Modifier.size(14.dp))
-                    Text(statusLine(member, timed), style = MaterialTheme.typography.bodySmall, color = tone)
+                    Text(statusLine(member), style = MaterialTheme.typography.bodySmall, color = tone)
                 }
             }
             Text(amount(member.total), style = MaterialTheme.typography.titleMedium)
@@ -272,35 +254,7 @@ private fun MemberRow(
             TextButton(onClick = { onRoast(member.user) }, modifier = Modifier.padding(start = 36.dp)) { Text("Roast") }
         }
 
-        if (expanded && timed.isNotEmpty()) {
-            Column(
-                modifier = Modifier.padding(start = 48.dp, top = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Timeline(member, window)
-                Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                    listOf("6am", "12pm", "6pm", "10pm").forEach {
-                        Text(
-                            it,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    timed.forEach { session ->
-                        Text(
-                            "${amount(session.value)} · ${clock(session.recordedAt!!)}",
-                            style = MaterialTheme.typography.labelMedium,
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                                .padding(horizontal = 10.dp, vertical = 4.dp),
-                        )
-                    }
-                }
-            }
-        }
+        Timeline(member, window, amount)
 
         member.roasts.forEach { roast ->
             Row(
@@ -323,31 +277,80 @@ private fun MemberRow(
     }
 }
 
-/** A dot for each session with a real time, on a line from 6am to 10pm. */
+/** Where the hours fall on every line below. */
 @Composable
-private fun Timeline(member: RecapMemberDto, window: DayWindowDto) {
-    BoxWithConstraints(modifier = Modifier.fillMaxWidth().height(10.dp)) {
-        val track = maxWidth - 10.dp
-        Box(
-            modifier = Modifier
-                .align(Alignment.Center)
-                .fillMaxWidth()
-                .height(2.dp)
-                .background(MaterialTheme.colorScheme.outlineVariant),
-        )
-        member.sessions.mapNotNull { it.recordedAt }.forEach { at ->
-            Box(
-                modifier = Modifier
-                    .offset(x = track * timelinePosition(at, window))
-                    .size(10.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primary),
+private fun TimeAxis() {
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 10.dp)) {
+        val width = with(LocalDensity.current) { 34.sp.toDp() }
+        listOf("6am" to 0f, "12pm" to 0.375f, "6pm" to 0.75f, "10pm" to 1f).forEach { (label, at) ->
+            Text(
+                label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = when (at) {
+                    0f -> TextAlign.Start
+                    1f -> TextAlign.End
+                    else -> TextAlign.Center
+                },
+                maxLines = 1,
+                modifier = Modifier.offset(x = (maxWidth - width) * at).width(width),
             )
         }
     }
 }
 
-private fun statusLine(member: RecapMemberDto, timed: List<RecapSessionDto>): String {
+/** A mark for each set with a real time, on a line from 6am to 10pm, with the time under it. */
+@Composable
+private fun Timeline(member: RecapMemberDto, window: DayWindowDto, amount: (Double) -> String) {
+    val sets = member.sessions.filter { it.recordedAt != null }.sortedBy { Instant.parse(it.recordedAt) }
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+        val density = LocalDensity.current
+        val labelWidth = with(density) { 50.sp.toDp() }
+        val lineHeight = with(density) { 16.sp.toDp() }
+        // One set is the whole total, already on the right; several say how much each was.
+        val labelHeight = if (sets.size > 1) lineHeight * 2 else lineHeight
+        val track = maxWidth - 10.dp
+        val marks = sets.map { track * timelinePosition(it.recordedAt!!, window) }
+        val lefts = marks.map { (it + 5.dp - labelWidth / 2).coerceIn(0.dp, maxWidth - labelWidth) }
+        val rows = labelRows(lefts.map { it.value }, labelWidth.value)
+        val height = if (sets.isEmpty()) 10.dp else 12.dp + labelHeight * (rows.max() + 1)
+
+        Box(Modifier.fillMaxWidth().height(height)) {
+            Box(
+                Modifier
+                    .offset(y = 4.dp)
+                    .fillMaxWidth()
+                    .height(2.dp)
+                    .background(MaterialTheme.colorScheme.outlineVariant),
+            )
+            sets.forEachIndexed { index, set ->
+                Box(
+                    Modifier
+                        .offset(x = marks[index])
+                        .size(10.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary),
+                )
+                Column(
+                    modifier = Modifier.offset(x = lefts[index], y = 12.dp + labelHeight * rows[index]).width(labelWidth),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(clock(set.recordedAt!!), style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                    if (sets.size > 1) {
+                        Text(
+                            amount(set.value).substringBefore(' '),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun statusLine(member: RecapMemberDto): String {
     val status = when (member.status) {
         "DONE" -> "Done"
         "SHORT" -> "Short"
@@ -361,7 +364,7 @@ private fun statusLine(member: RecapMemberDto, timed: List<RecapSessionDto>): St
             else -> null
         }
     }
-    return recapLine(status, tags, timed.map { it.recordedAt!! }.sorted().map(::clock))
+    return recapLine(status, tags)
 }
 
 /** "7:10am", in the viewer's time. */

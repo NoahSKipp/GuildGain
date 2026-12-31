@@ -4,6 +4,7 @@ import com.guildgain.app.core.network.dto.DayWindowDto
 import com.guildgain.app.core.network.dto.RecapChallengeDto
 import com.guildgain.app.core.network.dto.RecapDto
 import com.guildgain.app.core.network.dto.RecapGuildDto
+import com.guildgain.app.ui.recap.labelRows
 import com.guildgain.app.ui.recap.recapLine
 import com.guildgain.app.ui.recap.recapWindow
 import com.guildgain.app.ui.recap.shouldShowRecap
@@ -70,12 +71,14 @@ class RecapLogicTest {
 
     @Test
     fun `recap line`() {
-        assertEquals(
-            "Done · first in · 3 sets, last 6:20pm",
-            recapLine("Done", listOf("first in"), listOf("7:10am", "12:45pm", "6:20pm")),
-        )
-        assertEquals("Short · 1:05pm", recapLine("Short", emptyList(), listOf("1:05pm")))
-        assertEquals("Nothing logged", recapLine("Nothing logged", emptyList(), emptyList()))
-        assertEquals("Done · first in · 5:50pm", recapLine("Done", listOf("first in", "done in one go"), listOf("5:50pm")))
+        assertEquals("Done · first in", recapLine("Done", listOf("first in", "done in one go")))
+        assertEquals("Short", recapLine("Short", emptyList()))
+    }
+
+    @Test
+    fun `times that would overlap drop to the next line`() {
+        assertEquals(listOf(0, 0, 0), labelRows(listOf(0f, 100f, 200f), 50f))
+        assertEquals(listOf(0, 1, 2, 0), labelRows(listOf(0f, 10f, 20f, 60f), 50f))
+        assertEquals(emptyList<Int>(), labelRows(emptyList(), 50f))
     }
 }

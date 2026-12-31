@@ -36,12 +36,17 @@ fun timelinePosition(recordedAt: String, window: DayWindowDto): Float {
     return ((hours - TIMELINE_START_HOUR) / TIMELINE_HOURS).coerceIn(0f, 1f)
 }
 
-/** One line per person: how it went, at most one tag, then when. */
-fun recapLine(status: String, tags: List<String>, times: List<String>): String {
-    val sets = when (times.size) {
-        0 -> null
-        1 -> times.single()
-        else -> "${times.size} sets, last ${times.last()}"
+/** How it went, with at most one tag. */
+fun recapLine(status: String, tags: List<String>): String =
+    listOfNotNull(status, tags.firstOrNull()).joinToString(" · ")
+
+/** Which line under the timeline each time goes on, so that none overlaps. [lefts] are in time order. */
+fun labelRows(lefts: List<Float>, width: Float): List<Int> {
+    val ends = mutableListOf<Float>()
+    return lefts.map { left ->
+        val free = ends.indexOfFirst { left >= it }
+        val row = if (free >= 0) free else ends.size.also { ends.add(0f) }
+        ends[row] = left + width
+        row
     }
-    return listOfNotNull(status, tags.firstOrNull(), sets).joinToString(" · ")
 }

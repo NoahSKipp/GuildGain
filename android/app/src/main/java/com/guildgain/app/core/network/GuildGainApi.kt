@@ -1,6 +1,9 @@
 package com.guildgain.app.core.network
 
 import com.guildgain.app.core.network.dto.CommentRequestDto
+import com.guildgain.app.core.network.dto.RecapDto
+import com.guildgain.app.core.network.dto.RoastDto
+import com.guildgain.app.core.network.dto.RoastRequestDto
 import com.guildgain.app.core.network.dto.FeedCommentDto
 import com.guildgain.app.core.network.dto.LikeSummaryDto
 import com.guildgain.app.core.network.dto.LikersResponseDto
@@ -269,6 +272,21 @@ interface GuildGainApi {
         @Path("competitionId") competitionId: String,
         @Body request: FinishDayRequestDto,
     ): FeedPostDto
+
+    // Daily guild recap
+    @GET("api/v1/guilds/{guildId}/recap")
+    suspend fun getRecap(
+        @Path("guildId") guildId: String,
+        @Query("localDate") localDate: String,
+        @Query("dayStart") dayStart: String,
+        @Query("dayEnd") dayEnd: String,
+    ): RecapDto
+
+    @POST("api/v1/guilds/{guildId}/recap/roasts")
+    suspend fun roast(@Path("guildId") guildId: String, @Body request: RoastRequestDto): RoastDto
+
+    @DELETE("api/v1/guilds/{guildId}/recap/roasts/{roastId}")
+    suspend fun deleteRoast(@Path("guildId") guildId: String, @Path("roastId") roastId: String)
 
     @GET("api/v1/feed")
     suspend fun getFeed(@Query("before") before: String? = null): FeedResponseDto

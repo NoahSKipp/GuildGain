@@ -57,6 +57,7 @@ data class AppSettingsState(
     val backgroundSyncIntervalHours: Int = 1,
     val autoSyncOnOpen: Boolean = true,
     val autoCheckUpdates: Boolean = true,
+    val dailyRecap: Boolean = true,
 )
 
 @Singleton
@@ -78,6 +79,7 @@ class AppSettingsStore @Inject constructor(
         backgroundSyncIntervalHours = tokenStorage.getBackgroundSyncIntervalHours(),
         autoSyncOnOpen = tokenStorage.isAutoSyncOnOpenEnabled(),
         autoCheckUpdates = tokenStorage.isAutoCheckUpdatesEnabled(),
+        dailyRecap = tokenStorage.isDailyRecapEnabled(),
     )
 
     fun applyServerPreferences(dto: UserPreferencesDto) {
@@ -137,6 +139,16 @@ class AppSettingsStore @Inject constructor(
         tokenStorage.setThemeMode(mode.name)
         _settings.value = _settings.value.copy(themeMode = mode)
     }
+
+    fun setDailyRecap(enabled: Boolean) {
+        tokenStorage.setDailyRecapEnabled(enabled)
+        _settings.value = _settings.value.copy(dailyRecap = enabled)
+    }
+
+    /** The last day this account saw the recap pop-up on this phone. */
+    fun recapLastShown(userId: String): String? = tokenStorage.getRecapShownDate(userId)
+
+    fun markRecapShown(userId: String, date: String) = tokenStorage.setRecapShownDate(userId, date)
 
     fun setUseSystemAccent(enabled: Boolean) {
         tokenStorage.setSystemAccentEnabled(enabled)

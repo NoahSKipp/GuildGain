@@ -271,6 +271,18 @@ class TokenStorage @Inject constructor(
         prefs.edit().putBoolean(KEY_AUTO_CHECK_UPDATES, enabled).apply()
     }
 
+    fun isDailyRecapEnabled(): Boolean = prefs.getBoolean(KEY_DAILY_RECAP, true)
+
+    fun setDailyRecapEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_DAILY_RECAP, enabled).apply()
+    }
+
+    fun getRecapShownDate(userId: String): String? = prefs.getString(KEY_RECAP_SHOWN + userId, null)
+
+    fun setRecapShownDate(userId: String, date: String) {
+        prefs.edit().putString(KEY_RECAP_SHOWN + userId, date).apply()
+    }
+
     fun getDismissedUpdateKey(): String? = prefs.getString(KEY_DISMISSED_UPDATE_KEY, null)
 
     fun setDismissedUpdateKey(key: String?) {
@@ -303,6 +315,8 @@ class TokenStorage @Inject constructor(
         const val KEY_BG_SYNC_INTERVAL_HOURS = "pref_bg_sync_interval_hours"
         const val KEY_AUTO_SYNC_ON_OPEN = "pref_auto_sync_on_open"
         const val KEY_AUTO_CHECK_UPDATES = "pref_auto_check_updates"
+        const val KEY_DAILY_RECAP = "pref_daily_recap"
+        const val KEY_RECAP_SHOWN = "recap_shown_"
         const val KEY_DISMISSED_UPDATE_KEY = "dismissed_update_key"
         const val KEY_ONBOARDING_COMPLETED = "onboarding_completed"
         const val KEY_API_BASE_URL = "server_api_base_url"

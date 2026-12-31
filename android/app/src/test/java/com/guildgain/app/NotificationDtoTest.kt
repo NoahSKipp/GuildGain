@@ -25,4 +25,12 @@ class NotificationDtoTest {
         assertNull(parse(""","data":{}""").postId)
         assertNull(parse(""","data":{"postId":5,"amount":2}""").postId)
     }
+
+    @Test
+    fun `a roast points at its guild`() {
+        val data = ""","data":{"guildId":"g1","localDate":"2026-12-30"}"""
+        val roast = parse(data).copy(type = "ROAST")
+        assertEquals("g1", roast.recapGuildId)
+        assertNull(parse(data).recapGuildId)
+    }
 }

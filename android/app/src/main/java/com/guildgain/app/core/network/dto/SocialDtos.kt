@@ -115,7 +115,13 @@ data class NotificationDto(
 ) {
     /** The feed post a like or comment is about. */
     val postId: String?
-        get() = (data?.get("postId") as? JsonPrimitive)?.takeIf { it.isString }?.content
+        get() = text("postId")
+
+    /** The guild whose recap a roast belongs to. */
+    val recapGuildId: String?
+        get() = if (type == "ROAST") text("guildId") else null
+
+    private fun text(key: String): String? = (data?.get(key) as? JsonPrimitive)?.takeIf { it.isString }?.content
 }
 
 @Serializable

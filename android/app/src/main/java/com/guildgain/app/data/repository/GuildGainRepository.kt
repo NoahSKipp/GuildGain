@@ -1,5 +1,8 @@
 package com.guildgain.app.data.repository
 
+import com.guildgain.app.core.network.dto.RecapDto
+import com.guildgain.app.core.network.dto.RoastDto
+import com.guildgain.app.core.network.dto.RoastRequestDto
 import com.guildgain.app.core.media.shrinkPhoto
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -342,6 +345,21 @@ class GuildGainRepository @Inject constructor(
             FinishDayRequestDto(window.localDate, window.dayStart, window.dayEnd, text, imageUrl),
         )
     }
+
+    // Daily guild recap
+    suspend fun getRecap(guildId: String, window: DayWindowDto): Result<RecapDto> =
+        runCatching { api.getRecap(guildId, window.localDate, window.dayStart, window.dayEnd) }
+
+    suspend fun roast(guildId: String, window: DayWindowDto, targetUserId: String, text: String): Result<RoastDto> =
+        runCatching {
+            api.roast(
+                guildId,
+                RoastRequestDto(window.localDate, window.dayStart, window.dayEnd, targetUserId, text),
+            )
+        }
+
+    suspend fun deleteRoast(guildId: String, roastId: String): Result<Unit> =
+        runCatching { api.deleteRoast(guildId, roastId) }
 
     suspend fun getFeed(before: String? = null): Result<FeedResponseDto> = runCatching { api.getFeed(before) }
 

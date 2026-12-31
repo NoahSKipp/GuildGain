@@ -395,7 +395,7 @@ export const competitionRoutes: FastifyPluginAsync<CompetitionRoutesOptions> = a
             guildId: data.guildId,
             actorUserId: request.user.id,
             eventType: 'COMPETITION_CREATED',
-            summary: `${request.user.displayName} started "${competition.name}".`,
+            summary: `${request.user.username} started "${competition.name}".`,
             metadata: { competitionId: competition.id },
           },
         });
@@ -806,7 +806,7 @@ export const competitionRoutes: FastifyPluginAsync<CompetitionRoutesOptions> = a
             guildId: competition.guildId,
             actorUserId: request.user.id,
             eventType: 'COMPETITION_DELETED',
-            summary: `${request.user.displayName} deleted challenge "${competition.name}".`,
+            summary: `${request.user.username} deleted challenge "${competition.name}".`,
           },
         });
       }

@@ -253,16 +253,15 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
-    fun saveProfile(displayName: String, username: String) {
-        val cleanName = displayName.trim()
+    fun saveProfile(username: String) {
         val cleanUsername = username.trim()
-        if (cleanName.isEmpty() || cleanUsername.length < 3) {
-            _message.value = "Display name is required and username must be 3+ characters."
+        if (cleanUsername.length < 3) {
+            _message.value = "Username must be 3+ characters."
             return
         }
         viewModelScope.launch {
             _isSaving.value = true
-            repository.updateProfile(cleanName, cleanUsername)
+            repository.updateProfile(cleanUsername)
                 .onSuccess {
                     _message.value = "Profile updated"
                     refresh()

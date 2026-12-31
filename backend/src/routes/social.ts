@@ -388,7 +388,7 @@ export const socialRoutes: FastifyPluginAsync<SocialRoutesOptions> = async (fast
       userId: competition.creatorId,
       type: 'STAKE_SUGGESTION',
       title: `New ${body.data.kind === 'PENALTY' ? 'penalty' : 'prize'} idea`,
-      body: `${request.user.displayName} suggested for "${competition.name}": ${body.data.text}`,
+      body: `${request.user.username} suggested for "${competition.name}": ${body.data.text}`,
       data: { competitionId: competition.id, suggestionId: suggestion.id },
     });
 

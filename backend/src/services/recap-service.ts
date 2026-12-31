@@ -212,7 +212,7 @@ function challengesOn(history: History, window: DayWindow): Challenge[] {
       (a, b) =>
         Number(b.status === 'DONE') - Number(a.status === 'DONE') ||
         b.total - a.total ||
-        a.user.displayName.localeCompare(b.user.displayName),
+        a.user.username.localeCompare(b.user.username),
     );
     const { id, name, sportCategory } = competition;
     // A points challenge adds up points, whatever its own metric and unit say.

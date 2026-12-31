@@ -105,13 +105,12 @@ class GuildGainRepository @Inject constructor(
 
     suspend fun registerLocal(
         username: String,
-        displayName: String,
         password: String,
     ): Result<LocalAuthResponseDto> = runCatching {
         api.localRegister(
             LocalRegisterRequestDto(
                 username = username.trim(),
-                displayName = displayName.trim(),
+                displayName = username.trim(),
                 password = password,
             ),
         )
@@ -156,10 +155,10 @@ class GuildGainRepository @Inject constructor(
         me
     }
 
-    suspend fun updateProfile(displayName: String, username: String): Result<UserDto> = runCatching {
+    suspend fun updateProfile(username: String): Result<UserDto> = runCatching {
         val res = api.updateMe(
             UpdateMeRequestDto(
-                displayName = displayName.trim(),
+                displayName = username.trim(),
                 username = username.trim(),
             ),
         )

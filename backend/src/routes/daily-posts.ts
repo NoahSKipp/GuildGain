@@ -138,13 +138,13 @@ export const dailyPostRoutes: FastifyPluginAsync<DailyPostRoutesOptions> = async
     if (told) return;
     const actor = await prisma.user.findUniqueOrThrow({
       where: { id: actorId },
-      select: { displayName: true },
+      select: { username: true },
     });
     await createNotification(prisma, {
       userId: post.authorId,
       type: 'POST_LIKE',
       title: 'New like',
-      body: `${actor.displayName} liked your post`,
+      body: `${actor.username} liked your post`,
       data: { postId: post.id, actorId },
     });
   }
@@ -265,7 +265,7 @@ export const dailyPostRoutes: FastifyPluginAsync<DailyPostRoutesOptions> = async
         userId: post.authorId,
         type: 'POST_COMMENT',
         title: 'New comment',
-        body: shorten(`${comment.author.displayName}: ${comment.text}`),
+        body: shorten(`${comment.author.username}: ${comment.text}`),
         data: { postId: post.id, commentId: comment.id },
       });
     }

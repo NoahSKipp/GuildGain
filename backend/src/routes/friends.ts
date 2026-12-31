@@ -129,7 +129,7 @@ export const friendRoutes: FastifyPluginAsync<FriendRoutesOptions> = async (fast
       userId: target.id,
       type: 'FRIEND_REQUEST',
       title: 'New friend request',
-      body: `${request.user.displayName} (@${request.user.username}) wants to be your friend.`,
+      body: `${request.user.username} wants to be your friend.`,
       data: { requesterId: request.user.id },
     });
 
@@ -160,7 +160,7 @@ export const friendRoutes: FastifyPluginAsync<FriendRoutesOptions> = async (fast
       userId: parsed.data.requesterId,
       type: 'FRIEND_ACCEPTED',
       title: 'Friend request accepted',
-      body: `${request.user.displayName} (@${request.user.username}) accepted your friend request.`,
+      body: `${request.user.username} accepted your friend request.`,
       data: { friendId: request.user.id },
     });
     return { status: 'ACCEPTED', friendId: parsed.data.requesterId };

@@ -83,7 +83,7 @@ export const recapRoutes: FastifyPluginAsync<RecapRoutesOptions> = async (fastif
         await createNotification(tx, {
           userId: targetUserId,
           type: 'ROAST',
-          title: `${created.author.displayName} roasted you`,
+          title: `${created.author.username} roasted you`,
           body: text,
           data: { guildId, localDate, roastId: created.id },
         });

@@ -405,7 +405,7 @@ describe('roasts', () => {
     }
     const [note] = await notes();
     expect(note).toMatchObject({
-      title: 'Owner roasted you',
+      title: 'owner roasted you',
       body: 'Zero reps. Bold strategy.',
       data: { guildId, localDate: day().localDate, roastId: res.json().id },
     });

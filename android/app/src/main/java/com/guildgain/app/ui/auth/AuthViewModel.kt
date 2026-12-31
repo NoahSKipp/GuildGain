@@ -147,7 +147,7 @@ class AuthViewModel @Inject constructor(
         }
     }
 
-    fun registerLocal(username: String, displayName: String, password: String) {
+    fun registerLocal(username: String, password: String) {
         if (username.trim().length < 3 || password.length < 8) {
             _error.value = "Username must be 3+ chars and password 8+ chars."
             return
@@ -155,7 +155,7 @@ class AuthViewModel @Inject constructor(
         _isLoading.value = true
         _error.value = null
         viewModelScope.launch {
-            repository.registerLocal(username, displayName.ifBlank { username }, password)
+            repository.registerLocal(username, password)
                 .onSuccess { res ->
                     authManager.saveLocalSession(res.accessToken, res.refreshToken, res.expiresIn)
                     repository.refreshDashboard()

@@ -67,7 +67,6 @@ fun LoginScreen(
         mutableStateOf(serverConfig.apiBaseUrl.trimEnd('/'))
     }
     var username by remember { mutableStateOf("") }
-    var displayName by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var registerMode by remember { mutableStateOf(false) }
 
@@ -173,7 +172,7 @@ fun LoginScreen(
                         Button(
                             onClick = {
                                 if (registerMode) {
-                                    viewModel.registerLocal(username, displayName, password)
+                                    viewModel.registerLocal(username, password)
                                 } else {
                                     viewModel.loginLocal(username, password)
                                 }
@@ -370,15 +369,6 @@ fun LoginScreen(
                                 textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
                                 modifier = Modifier.fillMaxWidth(),
                             )
-                            if (registerMode) {
-                                OutlinedTextField(
-                                    value = displayName,
-                                    onValueChange = { displayName = it },
-                                    label = { Text("Display name") },
-                                    singleLine = true,
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                            }
                             OutlinedTextField(
                                 value = password,
                                 onValueChange = { password = it },
@@ -392,7 +382,7 @@ fun LoginScreen(
                                 OutlinedButton(
                                     onClick = {
                                         if (registerMode) {
-                                            viewModel.registerLocal(username, displayName, password)
+                                            viewModel.registerLocal(username, password)
                                         } else {
                                             viewModel.loginLocal(username, password)
                                         }

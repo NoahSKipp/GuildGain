@@ -84,7 +84,6 @@ fun SettingsScreen(
 
     var stepsText by remember { mutableStateOf(settings.dailyStepsGoal.toString()) }
     var minutesText by remember { mutableStateOf(settings.dailyActiveMinutesGoal.toString()) }
-    var displayName by remember { mutableStateOf(me?.user?.displayName.orEmpty()) }
     var username by remember { mutableStateOf(me?.user?.username.orEmpty()) }
     var showSwitchServerDialog by remember { mutableStateOf(false) }
 
@@ -92,11 +91,8 @@ fun SettingsScreen(
         stepsText = settings.dailyStepsGoal.toString()
         minutesText = settings.dailyActiveMinutesGoal.toString()
     }
-    LaunchedEffect(me?.user?.displayName, me?.user?.username) {
-        me?.user?.let {
-            displayName = it.displayName
-            username = it.username
-        }
+    LaunchedEffect(me?.user?.username) {
+        me?.user?.let { username = it.username }
     }
 
     val healthPermissionLauncher = rememberLauncherForActivityResult(
@@ -483,13 +479,6 @@ fun SettingsScreen(
                     subtitle = serverConfig.serverName,
                 ) {
                     OutlinedTextField(
-                        value = displayName,
-                        onValueChange = { displayName = it },
-                        label = { Text("Display name") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    OutlinedTextField(
                         value = username,
                         onValueChange = { username = it },
                         label = { Text("Username") },
@@ -497,7 +486,7 @@ fun SettingsScreen(
                         modifier = Modifier.fillMaxWidth(),
                     )
                     FilledTonalButton(
-                        onClick = { viewModel.saveProfile(displayName, username) },
+                        onClick = { viewModel.saveProfile(username) },
                         enabled = !isSaving,
                         shape = RoundedCornerShape(999.dp),
                         modifier = Modifier.align(Alignment.End),

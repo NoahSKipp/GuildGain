@@ -532,8 +532,8 @@ export function computeCompetitionAnalytics(params: {
 
     const diff = round2(Math.abs(leftParticipant.currentValue - rightParticipant.currentValue));
     const leftIsViewer = leftParticipant.userId === viewerUserId;
-    const leftName = leftIsViewer ? 'You' : leftParticipant.displayName;
-    const rightName = rightParticipant.displayName;
+    const leftName = leftIsViewer ? 'You' : leftParticipant.username;
+    const rightName = rightParticipant.username;
 
     const leadSummary =
       diff < 0.01

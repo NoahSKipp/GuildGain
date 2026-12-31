@@ -1,0 +1,285 @@
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { PrismaClient } from '@prisma/client';
+import type { FastifyInstance } from 'fastify';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { seedPresets } from '../prisma/seed.js';
+import { buildApp } from '../src/app.js';
+import { loadEnv } from '../src/config/env.js';
+import { invalidateServerSettingsCache } from '../src/services/server-settings-service.js';
+
+// These tests delete all data: point DATABASE_URL at a throwaway database.
+const DATABASE_URL =
+  process.env.DATABASE_URL ?? 'postgresql://guildgain:guildgain@127.0.0.1:5432/guildgain?schema=public';
+const REDIS_URL = process.env.REDIS_URL ?? 'redis://127.0.0.1:6379';
+const HOUR = 3_600_000;
+
+interface Member {
+  token: string;
+  id: string;
+}
+
+let prisma: PrismaClient;
+let app: FastifyInstance;
+let uploadDir: string;
+let owner: Member;
+let mate: Member;
+let outsider: Member;
+let guildId: string;
+
+const iso = (offsetMs: number) => new Date(Date.now() + offsetMs).toISOString();
+
+/** A 24h local day that contains "now". */
+function today() {
+  return { localDate: iso(0).slice(0, 10), dayStart: iso(-12 * HOUR), dayEnd: iso(12 * HOUR) };
+}
+
+function call(who: Member, method: 'GET' | 'POST' | 'DELETE', url: string, payload?: object) {
+  return app.inject({ method, url, payload, headers: { authorization: `Bearer ${who.token}` } });
+}
+
+async function register(username: string): Promise<Member> {
+  const res = await app.inject({
+    method: 'POST',
+    url: '/api/v1/auth/local/register',
+    payload: { username, displayName: username, password: 'test-password-1' },
+  });
+  expect(res.statusCode).toBe(201);
+  return { token: res.json().accessToken, id: res.json().user.id };
+}
+
+async function createChallenge(extra: Record<string, unknown> = {}): Promise<string> {
+  const res = await call(owner, 'POST', '/api/v1/competitions', {
+    name: 'Morning miles',
+    sportCategory: 'RUNNING',
+    metricType: 'DISTANCE_KM',
+    winCondition: 'MOST_IN_TIMEFRAME',
+    guildId,
+    startTime: iso(-48 * HOUR),
+    endTime: iso(120 * HOUR),
+    invitedUserIds: [mate.id],
+    ...extra,
+  });
+  expect(res.statusCode, res.body).toBeLessThan(300);
+  return res.json().id;
+}
+
+async function log(
+  who: Member,
+  competitionId: string,
+  value: number,
+  extra: Record<string, unknown> = {},
+) {
+  const res = await call(who, 'POST', '/api/v1/activities/manual', {
+    competitionId,
+    metricType: 'DISTANCE_KM',
+    value,
+    ...extra,
+  });
+  expect(res.statusCode, res.body).toBeLessThan(300);
+}
+
+function dayStatus(who: Member, competitionId: string, window = today()) {
+  const query = new URLSearchParams(window).toString();
+  return call(who, 'GET', `/api/v1/competitions/${competitionId}/day?${query}`);
+}
+
+function finish(who: Member, competitionId: string, body: object = {}, window = today()) {
+  return call(who, 'POST', `/api/v1/competitions/${competitionId}/finish-day`, { ...window, ...body });
+}
+
+beforeAll(async () => {
+  uploadDir = await fs.mkdtemp(path.join(os.tmpdir(), 'guildgain-daily-'));
+  prisma = new PrismaClient({ datasources: { db: { url: DATABASE_URL } } });
+
+  await prisma.guildEvent.deleteMany();
+  await prisma.xpLedger.deleteMany();
+  await prisma.activityLog.deleteMany();
+  await prisma.competitionParticipant.deleteMany();
+  await prisma.competition.deleteMany();
+  await prisma.competitionTemplate.deleteMany({ where: { isSystemPreset: false } });
+  await prisma.friendship.deleteMany();
+  await prisma.guildMember.deleteMany();
+  await prisma.guild.deleteMany();
+  await prisma.user.deleteMany();
+  await prisma.serverSettings.deleteMany();
+  invalidateServerSettingsCache();
+  await seedPresets(prisma);
+
+  const env = loadEnv({
+    NODE_ENV: 'test',
+    DATABASE_URL,
+    REDIS_URL,
+    PUBLIC_BASE_URL: 'https://guildgain.test',
+    UPLOAD_DIR: uploadDir,
+    LOG_LEVEL: 'silent',
+  });
+  app = await buildApp({ env, prisma, enableScheduler: false, enableRateLimit: false });
+
+  const setup = await app.inject({
+    method: 'POST',
+    url: '/api/v1/setup/bootstrap',
+    payload: { adminUsername: 'owner', adminDisplayName: 'Owner', adminPassword: 'test-password-1' },
+  });
+  expect(setup.statusCode, setup.body).toBeLessThan(300);
+  const login = await app.inject({
+    method: 'POST',
+    url: '/api/v1/auth/local/login',
+    payload: { username: 'owner', password: 'test-password-1' },
+  });
+  owner = { token: login.json().accessToken, id: login.json().user.id };
+  mate = await register('mate');
+  outsider = await register('outsider');
+
+  const guild = await call(owner, 'POST', '/api/v1/guilds', { name: 'Daily crew' });
+  expect(guild.statusCode, guild.body).toBeLessThan(300);
+  guildId = guild.json().id;
+  const joined = await call(mate, 'POST', '/api/v1/guilds/join', { inviteCode: guild.json().inviteCode });
+  expect(joined.statusCode, joined.body).toBeLessThan(300);
+});
+
+afterAll(async () => {
+  if (app) await app.close();
+  if (prisma) await prisma.$disconnect();
+  if (uploadDir) await fs.rm(uploadDir, { recursive: true, force: true });
+});
+
+describe('finishing a challenge day', () => {
+  it('status before any session', async () => {
+    const id = await createChallenge();
+    const res = await dayStatus(owner, id);
+    expect(res.statusCode, res.body).toBe(200);
+    expect(res.json()).toMatchObject({ sessionCount: 0, totals: [], canFinish: false, finished: false });
+  });
+
+  it('two sessions make one post', async () => {
+    const id = await createChallenge();
+    await log(owner, id, 1.0);
+    await log(owner, id, 0.5);
+    expect((await dayStatus(owner, id)).json().canFinish).toBe(true);
+
+    const res = await finish(owner, id, { text: 'Easy run' });
+    expect(res.statusCode, res.body).toBe(201);
+    expect(res.json()).toMatchObject({
+      text: 'Easy run',
+      sessionCount: 2,
+      totals: [{ metricType: 'DISTANCE_KM', value: 1.5 }],
+      author: { id: owner.id, username: 'owner' },
+      guild: { id: guildId, name: 'Daily crew' },
+      competition: { id, name: 'Morning miles' },
+      localDate: today().localDate,
+    });
+  });
+
+  it('finishing twice keeps one post', async () => {
+    const id = await createChallenge();
+    await log(owner, id, 1);
+    const [a, b] = await Promise.all([finish(owner, id), finish(owner, id)]);
+    expect([a.statusCode, b.statusCode].sort()).toEqual([200, 201]);
+    const again = await finish(owner, id);
+    expect(again.statusCode).toBe(200);
+    expect(new Set([a.json().id, b.json().id, again.json().id]).size).toBe(1);
+    expect(await prisma.guildPost.count({ where: { competitionId: id } })).toBe(1);
+  });
+
+  it('later session joins the post', async () => {
+    const id = await createChallenge();
+    await log(owner, id, 1);
+    await log(owner, id, 1);
+    await finish(owner, id);
+    await log(owner, id, 0.5);
+    const res = await dayStatus(owner, id);
+    expect(res.json()).toMatchObject({ finished: true, canFinish: false, sessionCount: 3 });
+  });
+
+  it('winning session can still be finished', async () => {
+    const id = await createChallenge({ winCondition: 'FIRST_TO_GOAL', targetValue: 1 });
+    await log(owner, id, 1);
+    const competition = await prisma.competition.findUniqueOrThrow({ where: { id } });
+    expect(competition.status).toBe('COMPLETED');
+    const res = await finish(owner, id);
+    expect(res.statusCode, res.body).toBe(201);
+  });
+
+  it('just after midnight keeps the finished day', async () => {
+    const id = await createChallenge();
+    await log(owner, id, 2, { recordedAt: iso(-1 * HOUR) });
+    const yesterday = {
+      localDate: iso(-24 * HOUR).slice(0, 10),
+      dayStart: iso(-24.5 * HOUR),
+      dayEnd: iso(-0.5 * HOUR),
+    };
+    const res = await finish(owner, id, {}, yesterday);
+    expect(res.statusCode, res.body).toBe(201);
+    expect(res.json()).toMatchObject({ localDate: yesterday.localDate, sessionCount: 1 });
+  });
+
+  it('rejects bad requests', async () => {
+    const id = await createChallenge();
+    expect((await finish(owner, id)).statusCode).toBe(409);
+    await log(owner, id, 1);
+    expect((await finish(outsider, id)).statusCode).toBe(403);
+    expect((await dayStatus(outsider, id)).statusCode).toBe(403);
+
+    const long = { ...today(), dayStart: iso(-24 * HOUR), dayEnd: iso(24 * HOUR) };
+    expect((await finish(owner, id, {}, long)).statusCode).toBe(400);
+    const stale = { ...today(), dayStart: iso(-26 * HOUR), dayEnd: iso(-2 * HOUR) };
+    expect((await finish(owner, id, {}, stale)).statusCode).toBe(400);
+    expect((await finish(owner, id, { imageUrl: 'https://example.test/x.png' })).statusCode).toBe(400);
+    const wrongDate = { ...today(), localDate: '2020-01-01' };
+    expect((await finish(owner, id, {}, wrongDate)).statusCode).toBe(400);
+
+    const solo = await createChallenge({ guildId: null, invitedUserIds: [] });
+    await log(owner, solo, 1);
+    expect((await finish(owner, solo)).statusCode).toBe(400);
+    expect((await dayStatus(owner, solo)).json().canFinish).toBe(false);
+  });
+
+  it('counts only matching logs', async () => {
+    const filtered = await createChallenge({
+      metricType: 'REPS',
+      rulesConfig: { exerciseFilter: 'push' },
+    });
+    await log(owner, filtered, 20, { metricType: 'REPS', exerciseName: 'Push-ups' });
+    await log(owner, filtered, 30, { metricType: 'REPS', exerciseName: 'Squats' });
+    // Logged outside any challenge (as a Health Connect sync is), so only the name can match.
+    await prisma.activityLog.create({
+      data: {
+        userId: owner.id,
+        source: 'MANUAL',
+        externalRecordId: 'test:loose-squats',
+        metricType: 'REPS',
+        value: 99,
+        metadata: { exerciseName: 'Squats' },
+        recordedAt: new Date(),
+      },
+    });
+    const res = await dayStatus(owner, filtered);
+    // A named log saved against this challenge counts unless its name misses the filter,
+    // matching what the leaderboard scores.
+    expect(res.json()).toMatchObject({ sessionCount: 1, totals: [{ metricType: 'REPS', value: 20 }] });
+
+    const multi = await createChallenge({
+      winCondition: 'MULTI_METRIC_POINTS',
+      rulesConfig: {
+        metricWeights: [
+          { metricType: 'DISTANCE_KM', pointsPerUnit: 10 },
+          { metricType: 'ACTIVE_MINUTES', pointsPerUnit: 1 },
+        ],
+      },
+    });
+    await log(owner, multi, 2);
+    await log(owner, multi, 15, { metricType: 'ACTIVE_MINUTES' });
+    await log(owner, multi, 500, { metricType: 'STEPS' });
+    const mixed = (await dayStatus(owner, multi)).json();
+    expect(mixed.sessionCount).toBe(2);
+    expect(mixed.totals).toEqual(
+      expect.arrayContaining([
+        { metricType: 'DISTANCE_KM', value: 2 },
+        { metricType: 'ACTIVE_MINUTES', value: 15 },
+      ]),
+    );
+    expect(mixed.totals).toHaveLength(2);
+  });
+});

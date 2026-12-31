@@ -412,7 +412,7 @@ export function previewCompetitionSchedule(params: {
   };
 }
 
-function logMatchesExercise(
+export function logMatchesExercise(
   log: EvaluatableLog,
   exerciseFilter: string | undefined,
   competitionId: string,

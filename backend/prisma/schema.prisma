@@ -392,6 +392,10 @@ model GuildPost {
   progressPhotoId String?  @map("progress_photo_id") @db.Uuid
   isVisible       Boolean  @default(true) @map("is_visible")
   createdAt       DateTime @default(now()) @map("created_at")
+  /// Set only on daily challenge posts: the author's local day and its bounds.
+  localDate       String?   @map("local_date")
+  dayStart        DateTime? @map("day_start")
+  dayEnd          DateTime? @map("day_end")
 
   guild         Guild          @relation(fields: [guildId], references: [id], onDelete: Cascade)
   author        User           @relation(fields: [authorId], references: [id], onDelete: Cascade)
@@ -399,6 +403,7 @@ model GuildPost {
 
   @@index([guildId, createdAt])
   @@index([authorId])
+  @@unique([authorId, competitionId, localDate])
   @@map("guild_posts")
 }
 

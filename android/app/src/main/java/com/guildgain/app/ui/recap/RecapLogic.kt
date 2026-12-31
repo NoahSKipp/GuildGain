@@ -35,3 +35,13 @@ fun timelinePosition(recordedAt: String, window: DayWindowDto): Float {
     val hours = Duration.between(Instant.parse(window.dayStart), Instant.parse(recordedAt)).toMinutes() / 60f
     return ((hours - TIMELINE_START_HOUR) / TIMELINE_HOURS).coerceIn(0f, 1f)
 }
+
+/** One line per person: how it went, at most one tag, then when. */
+fun recapLine(status: String, tags: List<String>, times: List<String>): String {
+    val sets = when (times.size) {
+        0 -> null
+        1 -> times.single()
+        else -> "${times.size} sets, last ${times.last()}"
+    }
+    return listOfNotNull(status, tags.firstOrNull(), sets).joinToString(" · ")
+}

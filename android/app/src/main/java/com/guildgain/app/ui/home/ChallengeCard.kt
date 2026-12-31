@@ -47,9 +47,11 @@ fun ordinal(n: Int): String = "$n" + when {
     else -> "th"
 }
 
-/** "1st · 1.1 km ahead · 2d left". A rank means nothing when nobody else is in. */
-fun challengeSubtitle(rank: Int?, players: Int, gap: String?, timeLeft: String): String =
-    listOfNotNull(rank?.takeIf { players > 1 }?.let(::ordinal), gap, timeLeft).joinToString(" · ")
+/** "3rd · 29d left". A rank means nothing when nobody else is in, and hours don't matter days out. */
+fun challengeSubtitle(rank: Int?, players: Int, timeLeft: String): String {
+    val time = timeLeft.replace(Regex("""^(\d+d) \d+h left$"""), "$1 left")
+    return listOfNotNull(rank?.takeIf { players > 1 }?.let(::ordinal), time).joinToString(" · ")
+}
 
 /** How full the ring is. Without a target it measures against the leader. */
 fun ringFraction(mine: Double, target: Double?, leader: Double): Float {
@@ -102,7 +104,6 @@ fun ChallengeCard(
     val subtitle = challengeSubtitle(
         rank = me?.rank ?: competition.myRank,
         players = players,
-        gap = if (me?.isEliminated == true) "Disqualified" else shortGap(standing.gapLabel),
         timeLeft = period?.label?.replaceFirstChar { it.lowercase() } ?: formatTimeRemaining(competition.endTime),
     )
 
@@ -123,6 +124,13 @@ fun ChallengeCard(
         else -> shown.substringAfter(' ', "")
     }
     val faceOff = left != null && right != null
+    // The middle row says how far along you are; with no target the ring already has the number.
+    val standingLine = when {
+        me?.isEliminated == true -> "Disqualified"
+        faceOff -> null
+        target != null -> "$number $caption".trim()
+        else -> shortGap(standing.gapLabel) ?: caption
+    }
 
     AppCard {
         Row(
@@ -154,7 +162,7 @@ fun ChallengeCard(
             }
             Column(Modifier.weight(1f)) {
                 Text(competition.name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                if (!faceOff) Text("$number $caption".trim(), style = MaterialTheme.typography.bodyMedium)
+                standingLine?.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
                 Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Icon(sportIcon(competition.sportCategory), contentDescription = "Open challenge", tint = MaterialTheme.colorScheme.secondary)

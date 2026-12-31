@@ -17,10 +17,11 @@ class ChallengeCardTest {
     }
 
     @Test
-    fun `subtitle`() {
-        assertEquals("1st · 1.1 km ahead · 2d 3h left", challengeSubtitle(1, 4, "1.1 km ahead", "2d 3h left"))
-        assertEquals("2d left", challengeSubtitle(1, 1, null, "2d left"))
-        assertEquals("Ended", challengeSubtitle(null, 4, null, "Ended"))
+    fun `subtitle is rank and whole days`() {
+        assertEquals("3rd · 29d left", challengeSubtitle(3, 4, "29d 21h left"))
+        assertEquals("5h 10m left", challengeSubtitle(1, 1, "5h 10m left"))
+        assertEquals("Ended", challengeSubtitle(null, 4, "Ended"))
+        assertEquals("1st · day 4", challengeSubtitle(1, 2, "day 4"))
     }
 
     @Test

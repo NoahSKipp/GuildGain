@@ -257,7 +257,7 @@ fun HomeScreen(
                                 activeCompetitions.forEach { comp ->
                                     ChallengeChip(comp.name, featured?.id == comp.id) { viewModel.selectCompetition(comp.id) }
                                 }
-                                ChallengeChip("+ New", false, onCreateCompetition)
+                                ChallengeChip("+ New", false, onClick = onCreateCompetition)
                             }
                         }
                     }
@@ -306,36 +306,25 @@ fun HomeScreen(
                         val needsConnect =
                             viewModel.healthConnectAvailability == HealthConnectAvailability.AVAILABLE && !hasPermissions
                         Column(
-                            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 20.dp),
+                            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 28.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            Row(
-                                Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text("Today", style = MaterialTheme.typography.titleMedium)
-                                Text(
-                                    text = when {
-                                        viewModel.healthConnectAvailability != HealthConnectAvailability.AVAILABLE -> "Manual logs"
-                                        needsConnect -> "Connect Health"
-                                        else -> lastSyncLabel
-                                    },
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = if (needsConnect) {
-                                        MaterialTheme.colorScheme.primary
+                            SectionHeader(
+                                title = "Activity",
+                                action = when {
+                                    viewModel.healthConnectAvailability != HealthConnectAvailability.AVAILABLE -> "Manual logs"
+                                    needsConnect -> "Connect Health"
+                                    else -> lastSyncLabel
+                                },
+                                highlight = needsConnect,
+                                onAction = {
+                                    if (needsConnect) {
+                                        permissionLauncher.launch(viewModel.requiredHealthPermissions)
                                     } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    },
-                                    modifier = Modifier.clickable {
-                                        if (needsConnect) {
-                                            permissionLauncher.launch(viewModel.requiredHealthPermissions)
-                                        } else {
-                                            viewModel.refresh(syncHealth = true)
-                                        }
-                                    }.padding(vertical = 4.dp),
-                                )
-                            }
+                                        viewModel.refresh(syncHealth = true)
+                                    }
+                                },
+                            )
 
                             val stepsGoal = appSettings.dailyStepsGoal
                             val activeGoal = appSettings.dailyActiveMinutesGoal
@@ -394,21 +383,27 @@ fun HomeScreen(
                     }
 
                     item {
-                        Box(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp)) {
+                        Column(
+                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 28.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            SectionHeader("This week")
                             WeekCard(dailyHealth, selectedMetric, appSettings.unitSystem)
                         }
                     }
 
                     primaryGuild?.let { guild ->
                         item {
-                            Box(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp)) {
+                            Column(
+                                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 28.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                SectionHeader(guild.name, action = "Full table", onAction = { onOpenGuild(guild.id) })
                                 GuildStandingCard(
-                                    guild = guild,
                                     scope = guildScope,
                                     entries = guildLeaderboard,
                                     currentUserId = user?.id,
                                     onSelectScope = { viewModel.setGuildLeaderboardScope(it) },
-                                    onOpenGuild = { onOpenGuild(guild.id) },
                                 )
                             }
                         }
@@ -483,12 +478,42 @@ private fun LevelPill(level: Int, totalXp: Int) {
     }
 }
 
+/** Names a block of the page; the optional action sits opposite. */
 @Composable
-private fun ChallengeChip(label: String, selected: Boolean, onClick: () -> Unit) {
+private fun SectionHeader(title: String, action: String? = null, highlight: Boolean = false, onAction: () -> Unit = {}) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            title,
+            style = MaterialTheme.typography.titleLarge,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f).padding(end = 12.dp),
+        )
+        action?.let {
+            Text(
+                it,
+                style = MaterialTheme.typography.labelLarge,
+                color = if (highlight) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.clickable(onClick = onAction).padding(vertical = 4.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ChallengeChip(
+    label: String,
+    selected: Boolean,
+    idleColor: Color = MaterialTheme.colorScheme.surfaceContainer,
+    onClick: () -> Unit,
+) {
     Surface(
         onClick = onClick,
         shape = CircleShape,
-        color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.surfaceContainer,
+        color = if (selected) MaterialTheme.colorScheme.onSurface else idleColor,
     ) {
         Text(
             text = label,
@@ -512,20 +537,15 @@ private fun WeekCard(summary: DailyHealthSummary, metric: HealthCadenceMetric, u
     val max = week.maxOfOrNull { it.valueFor(metric) }?.coerceAtLeast(1.0) ?: 1.0
 
     AppCard {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("$name this week", style = MaterialTheme.typography.titleMedium)
-                Text(
-                    "${summary.activeDaysThisWeek} active days",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Text(
-                formatMetricValue(week.sumOf { it.valueFor(metric) }, metric.metricType, null, unitSystem),
-                style = MaterialTheme.typography.titleLarge,
-            )
-        }
+        Text(
+            formatMetricValue(week.sumOf { it.valueFor(metric) }, metric.metricType, null, unitSystem),
+            style = MaterialTheme.typography.headlineMedium,
+        )
+        Text(
+            "$name · ${activeDaysLabel(summary.activeDaysThisWeek)}",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         Spacer(Modifier.height(16.dp))
         Row(
             modifier = Modifier.fillMaxWidth().height(96.dp),
@@ -567,54 +587,37 @@ private fun WeekCard(summary: DailyHealthSummary, metric: HealthCadenceMetric, u
 
 @Composable
 private fun GuildStandingCard(
-    guild: CachedGuildEntity,
     scope: String,
     entries: List<GuildLeaderboardEntryDto>,
     currentUserId: String?,
     onSelectScope: (String) -> Unit,
-    onOpenGuild: () -> Unit,
 ) {
     val standing = remember(entries, currentUserId, scope) {
         computeGuildStandingSummary(entries, currentUserId, scope)
     }
-    val line = standing.myRank?.let { rank ->
-        val gap = if (standing.gapLabel.startsWith("Leading by +")) {
-            standing.gapLabel.removePrefix("Leading by +") + " ahead"
-        } else {
-            standing.gapLabel
-        }
-        "You're ${ordinal(rank)} of ${standing.totalMembers} · $gap"
-    } ?: standing.gapLabel
+    val gap = if (standing.gapLabel.startsWith("Leading by +")) {
+        standing.gapLabel.removePrefix("Leading by +") + " ahead"
+    } else {
+        standing.gapLabel
+    }
 
     AppCard(padding = 18.dp) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                guild.name,
-                style = MaterialTheme.typography.titleMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f).padding(end = 12.dp),
-            )
-            Text(
-                "Full table",
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.clickable(onClick = onOpenGuild).padding(vertical = 4.dp),
-            )
+        val rank = standing.myRank
+        if (rank != null) {
+            Text("${ordinal(rank)} of ${standing.totalMembers}", style = MaterialTheme.typography.headlineMedium)
         }
+        Text(gap, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Row(
-            modifier = Modifier.padding(top = 10.dp).horizontalScroll(rememberScrollState()),
+            modifier = Modifier.padding(top = 14.dp).horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             listOf("monthly" to "Monthly", "all_time" to "All-time", "streaks" to "Streaks").forEach { (key, label) ->
-                ChallengeChip(label, scope == key) { onSelectScope(key) }
+                ChallengeChip(label, scope == key, MaterialTheme.colorScheme.surfaceContainerHighest) { onSelectScope(key) }
             }
         }
-        Text(
-            line,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = 12.dp, bottom = 4.dp),
+        HorizontalDivider(
+            modifier = Modifier.padding(top = 14.dp, bottom = 6.dp),
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
         )
         entries.take(3).forEach { entry ->
             val isMe = currentUserId != null && entry.userId == currentUserId
@@ -633,7 +636,7 @@ private fun GuildStandingCard(
                 GuildAvatar(name = entry.displayName, avatarUrl = entry.avatarUrl, size = 32.dp)
                 Text(
                     if (isMe) "${entry.displayName} (You)" else entry.displayName,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.titleSmall,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),

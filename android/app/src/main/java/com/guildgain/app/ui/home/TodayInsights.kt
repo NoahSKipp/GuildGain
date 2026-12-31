@@ -145,6 +145,8 @@ fun deltaVsWeek(days: List<Double>): Int? {
     return if (average > 0.0) (((days.last() - average) / average) * 100.0).roundToInt() else null
 }
 
+fun activeDaysLabel(days: Int): String = if (days == 1) "1 active day" else "$days active days"
+
 fun computeDailyHealthSummary(
     activities: List<CachedActivityEntity>,
     now: Instant = Instant.now(),

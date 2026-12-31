@@ -8,6 +8,7 @@ import com.guildgain.app.core.network.dto.CurrentPeriodDto
 import com.guildgain.app.core.network.dto.GuildLeaderboardEntryDto
 import com.guildgain.app.core.network.dto.PayoutBreakdownDto
 import com.guildgain.app.ui.home.computeCompetitionStandingInsight
+import com.guildgain.app.ui.home.activeDaysLabel
 import com.guildgain.app.ui.home.computeDailyHealthSummary
 import com.guildgain.app.ui.home.deltaVsWeek
 import com.guildgain.app.ui.home.computeGuildStandingSummary
@@ -421,5 +422,12 @@ class TodayInsightsTest {
         assertEquals(-100, deltaVsWeek(listOf(7.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)))
         assertEquals(null, deltaVsWeek(List(7) { 0.0 }))
         assertEquals(null, deltaVsWeek(emptyList()))
+    }
+
+    @Test
+    fun `active days wording`() {
+        assertEquals("1 active day", activeDaysLabel(1))
+        assertEquals("0 active days", activeDaysLabel(0))
+        assertEquals("4 active days", activeDaysLabel(4))
     }
 }

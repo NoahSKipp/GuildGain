@@ -1,10 +1,6 @@
 package com.guildgain.app.ui.components
 
 import androidx.compose.foundation.border
-import com.guildgain.app.core.theme.StatusErrorLight
-import com.guildgain.app.core.theme.StatusErrorDark
-import androidx.compose.material.icons.rounded.ArrowDownward
-import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -560,10 +556,8 @@ fun DailyVitalTile(
     caption: String,
     tone: CapsuleTone,
     modifier: Modifier = Modifier,
-    progress: Float? = null,
     selected: Boolean = false,
     onClick: (() -> Unit)? = null,
-    delta: Int? = null,
 ) {
     val ink = capsulePalette(tone).ink
     Column(
@@ -579,15 +573,8 @@ fun DailyVitalTile(
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(10.dp),
     ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Icon(imageVector = icon, contentDescription = null, tint = ink, modifier = Modifier.size(20.dp))
-            Spacer(Modifier.weight(1f))
-            // Holds the pill's height so tiles with and without one line up.
-            Box(Modifier.height(22.dp), contentAlignment = Alignment.Center) {
-                delta?.let { DeltaPill(it) }
-            }
-        }
-        Spacer(Modifier.height(4.dp))
+        Icon(imageVector = icon, contentDescription = null, tint = ink, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.height(6.dp))
         Text(value, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(
             caption,
@@ -595,52 +582,6 @@ fun DailyVitalTile(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-        )
-        Spacer(Modifier.height(6.dp))
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(3.dp)
-                .clip(CircleShape)
-                .background(if (progress != null) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f) else Color.Transparent),
-        ) {
-            if (progress != null && progress > 0f) {
-                Box(Modifier.fillMaxWidth(progress.coerceIn(0.05f, 1f)).height(3.dp).clip(CircleShape).background(ink))
-            }
-        }
-    }
-}
-
-/** Today against the 7-day average: green above, red below. */
-@Composable
-private fun DeltaPill(percent: Int) {
-    val dark = isAppDarkTheme()
-    val color = when {
-        percent > 0 -> if (dark) Color(0xFF4ADE80) else Color(0xFF15803D)
-        percent < 0 -> if (dark) StatusErrorDark else StatusErrorLight
-        else -> MaterialTheme.colorScheme.onSurfaceVariant
-    }
-    Row(
-        modifier = Modifier
-            .clip(MaterialTheme.shapes.extraSmall)
-            .background(color.copy(alpha = 0.14f))
-            .padding(horizontal = 7.dp, vertical = 3.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(3.dp),
-    ) {
-        if (percent != 0) {
-            Icon(
-                if (percent > 0) Icons.Rounded.ArrowUpward else Icons.Rounded.ArrowDownward,
-                contentDescription = null,
-                tint = color,
-                modifier = Modifier.size(12.dp),
-            )
-        }
-        Text(
-            if (percent > 0) "+$percent%" else "$percent%",
-            style = MaterialTheme.typography.labelSmall,
-            color = color,
-            maxLines = 1,
         )
     }
 }

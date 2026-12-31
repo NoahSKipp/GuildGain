@@ -139,12 +139,6 @@ private fun accumulateMetric(prev: DailyMetricBucket, metricType: String, value:
     }
 }
 
-/** Percent above or below the daily average of the last seven days, today (last) included. */
-fun deltaVsWeek(days: List<Double>): Int? {
-    val average = days.sum() / 7.0
-    return if (average > 0.0) (((days.last() - average) / average) * 100.0).roundToInt() else null
-}
-
 fun activeDaysLabel(days: Int): String = if (days == 1) "1 active day" else "$days active days"
 
 fun computeDailyHealthSummary(

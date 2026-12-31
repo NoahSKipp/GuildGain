@@ -23,6 +23,7 @@ import {
   sanitizePermissions,
 } from '../services/guild-permissions.js';
 import { saveAvatarUpload } from '../services/upload-service.js';
+import { liveStreak } from '../services/streak-service.js';
 
 export interface GuildRoutesOptions {
   prisma: PrismaClient;
@@ -413,6 +414,7 @@ export const guildRoutes: FastifyPluginAsync<GuildRoutesOptions> = async (fastif
                 totalXp: true,
                 level: true,
                 currentStreak: true,
+                lastActivityDate: true,
               },
             },
           },
@@ -479,7 +481,7 @@ export const guildRoutes: FastifyPluginAsync<GuildRoutesOptions> = async (fastif
           avatarUrl: m.user.avatarUrl,
           totalXp: m.user.totalXp,
           level: m.user.level,
-          currentStreak: m.user.currentStreak,
+          currentStreak: liveStreak(m.user),
         };
       }),
     };
@@ -1077,6 +1079,7 @@ export const guildRoutes: FastifyPluginAsync<GuildRoutesOptions> = async (fastif
             totalXp: true,
             level: true,
             currentStreak: true,
+            lastActivityDate: true,
             longestStreak: true,
           },
         },
@@ -1111,7 +1114,7 @@ export const guildRoutes: FastifyPluginAsync<GuildRoutesOptions> = async (fastif
             ? m.user.totalXp
             : scope === 'monthly'
               ? (monthlyXpByUser.get(m.userId) ?? 0)
-              : m.user.currentStreak;
+              : liveStreak(m.user);
         return {
           userId: m.userId,
           username: m.user.username,
@@ -1122,7 +1125,7 @@ export const guildRoutes: FastifyPluginAsync<GuildRoutesOptions> = async (fastif
           tierColor: eff.tierColor,
           level: m.user.level,
           totalXp: m.user.totalXp,
-          currentStreak: m.user.currentStreak,
+          currentStreak: liveStreak(m.user),
           score,
         };
       })

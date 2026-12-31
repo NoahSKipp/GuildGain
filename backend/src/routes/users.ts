@@ -11,6 +11,7 @@ import {
   userPreferencesPatchSchema,
 } from '../services/user-preferences.js';
 import { getLevelProgress } from '../services/xp-engine.js';
+import { liveStreak } from '../services/streak-service.js';
 
 export interface UserRoutesOptions {
   prisma: PrismaClient;
@@ -66,7 +67,7 @@ export const userRoutes: FastifyPluginAsync<UserRoutesOptions> = async (fastify,
         isAdmin: freshUser.isAdmin,
         totalXp: freshUser.totalXp,
         level: freshUser.level,
-        currentStreak: freshUser.currentStreak,
+        currentStreak: liveStreak(freshUser),
         longestStreak: freshUser.longestStreak,
         lastActivityDate: freshUser.lastActivityDate?.toISOString() ?? null,
         preferences: normalizeUserPreferences(freshUser.preferences),
@@ -157,7 +158,7 @@ export const userRoutes: FastifyPluginAsync<UserRoutesOptions> = async (fastify,
         isAdmin: updated.isAdmin,
         totalXp: updated.totalXp,
         level: updated.level,
-        currentStreak: updated.currentStreak,
+        currentStreak: liveStreak(updated),
         longestStreak: updated.longestStreak,
         preferences: normalizeUserPreferences(updated.preferences),
       },

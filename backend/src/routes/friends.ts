@@ -3,6 +3,7 @@ import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
 import { blankOrNullToUndefined } from '../lib/zod-helpers.js';
 import { createNotification } from '../services/stakes.js';
+import { liveStreak } from '../services/streak-service.js';
 
 export interface FriendRoutesOptions {
   prisma: PrismaClient;
@@ -31,13 +32,19 @@ export const friendRoutes: FastifyPluginAsync<FriendRoutesOptions> = async (fast
       },
       include: {
         requester: {
-          select: { id: true, username: true, displayName: true, avatarUrl: true, totalXp: true, level: true, currentStreak: true },
+          select: { id: true, username: true, displayName: true, avatarUrl: true, totalXp: true, level: true, currentStreak: true, lastActivityDate: true },
         },
         addressee: {
-          select: { id: true, username: true, displayName: true, avatarUrl: true, totalXp: true, level: true, currentStreak: true },
+          select: { id: true, username: true, displayName: true, avatarUrl: true, totalXp: true, level: true, currentStreak: true, lastActivityDate: true },
         },
       },
       orderBy: { updatedAt: 'desc' },
+    });
+
+    // The activity date only decides the streak; other people don't get to see it.
+    const publicUser = ({ lastActivityDate, ...user }: (typeof rows)[number]['requester']) => ({
+      ...user,
+      currentStreak: liveStreak({ currentStreak: user.currentStreak, lastActivityDate }),
     });
 
     const accepted = [];
@@ -47,12 +54,12 @@ export const friendRoutes: FastifyPluginAsync<FriendRoutesOptions> = async (fast
     for (const row of rows) {
       if (row.status === 'ACCEPTED') {
         const friend = row.requesterId === userId ? row.addressee : row.requester;
-        accepted.push({ ...friend, since: row.updatedAt.toISOString() });
+        accepted.push({ ...publicUser(friend), since: row.updatedAt.toISOString() });
       } else if (row.status === 'PENDING') {
         if (row.addresseeId === userId) {
-          incoming.push({ ...row.requester, requestedAt: row.createdAt.toISOString() });
+          incoming.push({ ...publicUser(row.requester), requestedAt: row.createdAt.toISOString() });
         } else {
-          outgoing.push({ ...row.addressee, requestedAt: row.createdAt.toISOString() });
+          outgoing.push({ ...publicUser(row.addressee), requestedAt: row.createdAt.toISOString() });
         }
       }
     }

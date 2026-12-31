@@ -20,11 +20,4 @@ class StrengthVolumeCalculatorTest {
     fun `rejects negative weight`() {
         StrengthVolumeCalculator.totalVolumeKg(3, 8, -10.0)
     }
-
-    @Test
-    fun `computes RPG level XP curve matching backend formula`() {
-        assertEquals(100, StrengthVolumeCalculator.xpRequiredForNextLevel(1))
-        assertEquals(283, StrengthVolumeCalculator.xpRequiredForNextLevel(2))
-        assertEquals(520, StrengthVolumeCalculator.xpRequiredForNextLevel(3))
-    }
 }

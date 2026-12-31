@@ -4,6 +4,7 @@ import com.guildgain.app.core.network.dto.RecapDto
 import com.guildgain.app.core.network.dto.RoastDto
 import com.guildgain.app.core.network.dto.RoastRequestDto
 import com.guildgain.app.core.media.shrinkPhoto
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import android.content.Context
@@ -90,6 +91,15 @@ fun shareRanks(entries: List<GuildLeaderboardEntryDto>): List<GuildLeaderboardEn
 /** A place means nothing with no score. */
 fun rankLabel(entry: GuildLeaderboardEntryDto): String = if (entry.score > 0) "${entry.rank}" else "-"
 
+/** Like runCatching, but a cancelled request stops its caller instead of being reported as a failure. */
+private inline fun <T> attempt(block: () -> T): Result<T> = try {
+    Result.success(block())
+} catch (e: CancellationException) {
+    throw e
+} catch (e: Throwable) {
+    Result.failure(e)
+}
+
 @Singleton
 class GuildGainRepository @Inject constructor(
     @ApplicationContext private val context: Context,
@@ -104,16 +114,16 @@ class GuildGainRepository @Inject constructor(
     val cachedCompetitions: Flow<List<CachedCompetitionEntity>> = dao.observeCompetitions()
     val cachedActivities: Flow<List<CachedActivityEntity>> = dao.observeActivities()
 
-    suspend fun fetchServerConfig(): Result<ServerConfigResponseDto> = runCatching { api.getServerConfig() }
+    suspend fun fetchServerConfig(): Result<ServerConfigResponseDto> = attempt { api.getServerConfig() }
 
-    suspend fun loginLocal(username: String, password: String): Result<LocalAuthResponseDto> = runCatching {
+    suspend fun loginLocal(username: String, password: String): Result<LocalAuthResponseDto> = attempt {
         api.localLogin(LocalLoginRequestDto(username = username.trim(), password = password))
     }
 
     suspend fun registerLocal(
         username: String,
         password: String,
-    ): Result<LocalAuthResponseDto> = runCatching {
+    ): Result<LocalAuthResponseDto> = attempt {
         api.localRegister(
             LocalRegisterRequestDto(
                 username = username.trim(),
@@ -123,15 +133,24 @@ class GuildGainRepository @Inject constructor(
         )
     }
 
-    fun getLastHealthSync(): Instant? = tokenStorage.getLastHealthSync()
+    fun lastSyncLabel(): String {
+        val last = tokenStorage.getLastHealthSync() ?: return "Not synced yet"
+        val minutesAgo = ((Instant.now().epochSecond - last.epochSecond) / 60).coerceAtLeast(0)
+        return when {
+            minutesAgo < 1 -> "Synced just now"
+            minutesAgo < 60 -> "Synced ${minutesAgo}m ago"
+            else -> "Synced ${minutesAgo / 60}h ago"
+        }
+    }
+
     fun checkHealthConnectAvailability(): HealthConnectAvailability = healthConnectManager.checkAvailability()
     fun requiredHealthPermissions(): Set<String> = healthConnectManager.requiredPermissions
     suspend fun hasAllHealthPermissions(): Boolean = healthConnectManager.hasAllPermissions()
 
-    suspend fun refreshDashboard(): Result<MeResponseDto> = runCatching {
+    suspend fun refreshDashboard(): Result<MeResponseDto> = attempt {
         val me = api.getMe()
         me.user.preferences?.let { appSettingsStore.applyServerPreferences(it) }
-        dao.upsertUser(
+        dao.replaceUser(
             CachedUserEntity(
                 id = me.user.id,
                 username = me.user.username,
@@ -149,20 +168,23 @@ class GuildGainRepository @Inject constructor(
                 guildsCount = me.stats.guildsCount,
             ),
         )
-        coroutineScope {
-            launch { refreshCompetitions() }
-            launch { refreshActivities() }
-        }
+        refreshProgress()
         me
     }
 
-    suspend fun getMe(): Result<MeResponseDto> = runCatching {
+    /** What a new log or sync changes. */
+    private suspend fun refreshProgress() = coroutineScope {
+        launch { refreshCompetitions() }
+        launch { refreshActivities() }
+    }
+
+    suspend fun getMe(): Result<MeResponseDto> = attempt {
         val me = api.getMe()
         me.user.preferences?.let { appSettingsStore.applyServerPreferences(it) }
         me
     }
 
-    suspend fun updateProfile(username: String): Result<UserDto> = runCatching {
+    suspend fun updateProfile(username: String): Result<UserDto> = attempt {
         val res = api.updateMe(
             UpdateMeRequestDto(
                 displayName = username.trim(),
@@ -176,15 +198,15 @@ class GuildGainRepository @Inject constructor(
 
     suspend fun updateUserPreferences(
         request: UpdateUserPreferencesRequestDto,
-    ): Result<UserPreferencesDto> = runCatching {
+    ): Result<UserPreferencesDto> = attempt {
         val res = api.updatePreferences(request)
         appSettingsStore.applyServerPreferences(res.preferences)
         res.preferences
     }
 
-    suspend fun getXpHistory(): Result<List<XpLedgerEntryDto>> = runCatching { api.getXpHistory().entries }
+    suspend fun getXpHistory(): Result<List<XpLedgerEntryDto>> = attempt { api.getXpHistory().entries }
 
-    suspend fun uploadUserAvatar(uri: Uri): Result<String> = runCatching {
+    suspend fun uploadUserAvatar(uri: Uri): Result<String> = attempt {
         val part = uriToMultipart(uri) ?: error("Unable to read selected image")
         api.uploadMyAvatar(part).avatarUrl
     }
@@ -195,7 +217,7 @@ class GuildGainRepository @Inject constructor(
         return str("title") ?: str("exerciseName") ?: str("exerciseTypeName")
     }
 
-    suspend fun refreshActivities(): Result<Unit> = runCatching {
+    suspend fun refreshActivities(): Result<Unit> = attempt {
         val list = api.getMyActivities(limit = 150).activities
         dao.replaceActivities(
             list.map {
@@ -211,18 +233,18 @@ class GuildGainRepository @Inject constructor(
         )
     }
 
-    suspend fun syncHealthConnect(): Result<ActivitySyncResponseDto> = runCatching {
+    /** Pass [refreshAfter] = false when a full refresh follows anyway. */
+    suspend fun syncHealthConnect(refreshAfter: Boolean = true): Result<ActivitySyncResponseDto> = attempt {
         val since = tokenStorage.getLastHealthSync() ?: Instant.now().minus(14, ChronoUnit.DAYS)
         val records = healthConnectManager.readRecordsSince(since)
         if (records.isEmpty()) {
             val now = Instant.now()
             tokenStorage.setLastHealthSync(now)
-            return@runCatching ActivitySyncResponseDto(0, 0, emptyList(), now.toString())
+            return@attempt ActivitySyncResponseDto(0, 0, emptyList(), now.toString())
         }
         val response = api.syncActivities(ActivitySyncRequestDto(records))
         tokenStorage.setLastHealthSync(Instant.parse(response.syncedAt))
-        refreshCompetitions()
-        refreshActivities()
+        if (refreshAfter) refreshProgress()
         response
     }
 
@@ -246,14 +268,13 @@ class GuildGainRepository @Inject constructor(
         ),
     )
 
-    suspend fun logManualActivity(req: ManualActivityRequestDto): Result<Unit> = runCatching {
+    suspend fun logManualActivity(req: ManualActivityRequestDto): Result<Unit> = attempt {
         api.logManualActivity(req.copy(recordedAt = req.recordedAt ?: Instant.now().toString()))
-        refreshCompetitions()
-        refreshActivities()
+        refreshProgress()
     }
 
-    // Competitions & Templates
-    suspend fun refreshCompetitions(status: String? = null): Result<List<CompetitionSummaryDto>> = runCatching {
+    // Competitions & Templates. Screens reload their lists after a change, so these do not.
+    suspend fun refreshCompetitions(status: String? = null): Result<List<CompetitionSummaryDto>> = attempt {
         val list = api.getCompetitions(status = status).competitions
         val cached = list.map {
             CachedCompetitionEntity(
@@ -282,19 +303,18 @@ class GuildGainRepository @Inject constructor(
         list
     }
 
-    suspend fun getTemplates(): Result<List<CompetitionTemplateDto>> = runCatching { api.getTemplates().templates }
-    suspend fun getCompetitionDetail(id: String): Result<CompetitionDetailDto> = runCatching { api.getCompetitionDetail(id) }
-    suspend fun createCompetition(req: CreateCompetitionRequestDto): Result<CompetitionSummaryDto> = runCatching {
-        api.createCompetition(req).also { refreshCompetitions() }
+    suspend fun getTemplates(): Result<List<CompetitionTemplateDto>> = attempt { api.getTemplates().templates }
+    suspend fun getCompetitionDetail(id: String): Result<CompetitionDetailDto> = attempt { api.getCompetitionDetail(id) }
+    suspend fun createCompetition(req: CreateCompetitionRequestDto): Result<CompetitionSummaryDto> = attempt {
+        api.createCompetition(req)
     }
-    suspend fun previewXp(req: PreviewXpRequestDto): Result<PreviewXpResponseDto> = runCatching { api.previewXp(req) }
-    suspend fun joinCompetition(id: String, acceptStake: Boolean = false): Result<Unit> = runCatching {
+    suspend fun previewXp(req: PreviewXpRequestDto): Result<PreviewXpResponseDto> = attempt { api.previewXp(req) }
+    suspend fun joinCompetition(id: String, acceptStake: Boolean = false): Result<Unit> = attempt {
         api.joinCompetition(id, JoinCompetitionRequestDto(acceptStake = acceptStake))
-        refreshCompetitions()
     }
 
     // Photos, board, suggestions, notifications
-    suspend fun uploadPhoto(uri: Uri): Result<String> = runCatching {
+    suspend fun uploadPhoto(uri: Uri): Result<String> = attempt {
         val part = uriToMultipart(uri) ?: error("Unable to read selected image")
         api.uploadPhoto(part).url
     }
@@ -304,7 +324,7 @@ class GuildGainRepository @Inject constructor(
         imageUrl: String,
         caption: String?,
         shareToGuild: Boolean? = null,
-    ): Result<CreateProgressPhotoResponseDto> = runCatching {
+    ): Result<CreateProgressPhotoResponseDto> = attempt {
         api.createProgressPhoto(
             competitionId,
             CreateProgressPhotoRequestDto(imageUrl = imageUrl, caption = caption, shareToGuild = shareToGuild),
@@ -312,35 +332,35 @@ class GuildGainRepository @Inject constructor(
     }
 
     suspend fun getCompetitionSessions(competitionId: String): Result<List<com.guildgain.app.core.network.dto.ActivityLogDto>> =
-        runCatching { api.getMyActivities(limit = 200, competitionId = competitionId).activities }
+        attempt { api.getMyActivities(limit = 200, competitionId = competitionId).activities }
 
     suspend fun deleteActivity(activityId: String): Result<Unit> =
-        runCatching { api.deleteActivity(activityId) }
+        attempt { api.deleteActivity(activityId) }
 
     suspend fun getProgressPhotos(competitionId: String): Result<List<ProgressPhotoDto>> =
-        runCatching { api.getProgressPhotos(competitionId).photos }
+        attempt { api.getProgressPhotos(competitionId).photos }
 
     suspend fun getSuggestions(competitionId: String): Result<List<StakeSuggestionDto>> =
-        runCatching { api.getSuggestions(competitionId).suggestions }
+        attempt { api.getSuggestions(competitionId).suggestions }
 
-    suspend fun createSuggestion(competitionId: String, kind: String, text: String): Result<Unit> = runCatching {
+    suspend fun createSuggestion(competitionId: String, kind: String, text: String): Result<Unit> = attempt {
         api.createSuggestion(competitionId, CreateStakeSuggestionRequestDto(kind = kind, text = text))
         Unit
     }
 
     suspend fun resolveSuggestion(competitionId: String, suggestionId: String, accept: Boolean): Result<Unit> =
-        runCatching { api.resolveSuggestion(competitionId, suggestionId, ResolveSuggestionRequestDto(accept)) }
+        attempt { api.resolveSuggestion(competitionId, suggestionId, ResolveSuggestionRequestDto(accept)) }
 
     // Daily challenge posts and the activity feed
     suspend fun getDayStatus(competitionId: String, window: DayWindowDto): Result<DayStatusDto> =
-        runCatching { api.getDayStatus(competitionId, window.localDate, window.dayStart, window.dayEnd) }
+        attempt { api.getDayStatus(competitionId, window.localDate, window.dayStart, window.dayEnd) }
 
     suspend fun finishDay(
         competitionId: String,
         window: DayWindowDto,
         text: String?,
         imageUrl: String?,
-    ): Result<FeedPostDto> = runCatching {
+    ): Result<FeedPostDto> = attempt {
         api.finishDay(
             competitionId,
             FinishDayRequestDto(window.localDate, window.dayStart, window.dayEnd, text, imageUrl),
@@ -348,15 +368,15 @@ class GuildGainRepository @Inject constructor(
     }
 
     // Daily guild recap
-    suspend fun getMyUserId(): Result<String> = runCatching { api.getMe().user.id }
+    suspend fun getMyUserId(): Result<String> = attempt { api.getMe().user.id }
 
-    suspend fun getGuildIds(): Result<List<String>> = runCatching { api.getGuilds().guilds.map { it.id } }
+    suspend fun getGuildIds(): Result<List<String>> = attempt { api.getGuilds().guilds.map { it.id } }
 
     suspend fun getRecap(guildId: String, window: DayWindowDto): Result<RecapDto> =
-        runCatching { api.getRecap(guildId, window.localDate, window.dayStart, window.dayEnd) }
+        attempt { api.getRecap(guildId, window.localDate, window.dayStart, window.dayEnd) }
 
     suspend fun roast(guildId: String, window: DayWindowDto, targetUserId: String, text: String): Result<RoastDto> =
-        runCatching {
+        attempt {
             api.roast(
                 guildId,
                 RoastRequestDto(window.localDate, window.dayStart, window.dayEnd, targetUserId, text),
@@ -364,50 +384,44 @@ class GuildGainRepository @Inject constructor(
         }
 
     suspend fun deleteRoast(guildId: String, roastId: String): Result<Unit> =
-        runCatching { api.deleteRoast(guildId, roastId) }
+        attempt { api.deleteRoast(guildId, roastId) }
 
-    suspend fun getFeed(before: String? = null): Result<FeedResponseDto> = runCatching { api.getFeed(before) }
+    suspend fun getFeed(before: String? = null): Result<FeedResponseDto> = attempt { api.getFeed(before) }
 
-    suspend fun getFeedPost(postId: String): Result<FeedPostDetailDto> = runCatching { api.getFeedPost(postId) }
+    suspend fun getFeedPost(postId: String): Result<FeedPostDetailDto> = attempt { api.getFeedPost(postId) }
 
     suspend fun setLike(postId: String, liked: Boolean): Result<LikeSummaryDto> =
-        runCatching { if (liked) api.likeFeedPost(postId) else api.unlikeFeedPost(postId) }
+        attempt { if (liked) api.likeFeedPost(postId) else api.unlikeFeedPost(postId) }
 
-    suspend fun getLikers(postId: String): Result<LikersResponseDto> = runCatching { api.getFeedLikes(postId) }
+    suspend fun getLikers(postId: String): Result<LikersResponseDto> = attempt { api.getFeedLikes(postId) }
 
     suspend fun addComment(postId: String, text: String): Result<FeedCommentDto> =
-        runCatching { api.addFeedComment(postId, CommentRequestDto(text)) }
+        attempt { api.addFeedComment(postId, CommentRequestDto(text)) }
 
     suspend fun deleteComment(postId: String, commentId: String): Result<Unit> =
-        runCatching { api.deleteFeedComment(postId, commentId) }
+        attempt { api.deleteFeedComment(postId, commentId) }
 
     suspend fun getGuildPosts(guildId: String): Result<GuildPostsResponseDto> =
-        runCatching { api.getGuildPosts(guildId) }
+        attempt { api.getGuildPosts(guildId) }
 
-    suspend fun createGuildPost(guildId: String, text: String?, imageUrl: String?): Result<Unit> = runCatching {
+    suspend fun createGuildPost(guildId: String, text: String?, imageUrl: String?): Result<Unit> = attempt {
         api.createGuildPost(guildId, CreateGuildPostRequestDto(text = text, imageUrl = imageUrl))
         Unit
     }
 
     suspend fun setGuildPostVisible(guildId: String, postId: String, visible: Boolean): Result<Unit> =
-        runCatching { api.patchGuildPost(guildId, postId, PatchGuildPostRequestDto(visible)) }
+        attempt { api.patchGuildPost(guildId, postId, PatchGuildPostRequestDto(visible)) }
 
     suspend fun deleteGuildPost(guildId: String, postId: String): Result<Unit> =
-        runCatching { api.deleteGuildPost(guildId, postId) }
+        attempt { api.deleteGuildPost(guildId, postId) }
 
-    suspend fun getNotifications(): Result<NotificationsResponseDto> = runCatching { api.getNotifications() }
-    suspend fun markNotificationsRead(): Result<Unit> = runCatching { api.markNotificationsRead() }
-    suspend fun leaveCompetition(id: String): Result<Unit> = runCatching {
-        api.leaveCompetition(id)
-        refreshCompetitions()
-    }
-    suspend fun deleteCompetition(id: String): Result<Unit> = runCatching {
-        api.deleteCompetition(id)
-        refreshCompetitions()
-    }
+    suspend fun getNotifications(): Result<NotificationsResponseDto> = attempt { api.getNotifications() }
+    suspend fun markNotificationsRead(): Result<Unit> = attempt { api.markNotificationsRead() }
+    suspend fun leaveCompetition(id: String): Result<Unit> = attempt { api.leaveCompetition(id) }
+    suspend fun deleteCompetition(id: String): Result<Unit> = attempt { api.deleteCompetition(id) }
 
     // Guilds & Friends
-    suspend fun refreshGuilds(): Result<List<GuildSummaryDto>> = runCatching {
+    suspend fun refreshGuilds(): Result<List<GuildSummaryDto>> = attempt {
         val list = api.getGuilds().guilds
         dao.replaceGuilds(
             list.map {
@@ -432,51 +446,43 @@ class GuildGainRepository @Inject constructor(
         description: String?,
         avatarUri: Uri?,
         isPublic: Boolean = true,
-    ): Result<GuildSummaryDto> = runCatching {
+    ): Result<GuildSummaryDto> = attempt {
         val cleanName = name.trim()
         val cleanDescription = description?.trim()?.ifBlank { null }
         val created = api.createGuild(CreateGuildRequestDto(cleanName, cleanDescription, isPublic))
         if (avatarUri != null) {
             uriToMultipart(avatarUri)?.let { api.uploadGuildAvatar(created.id, it) }
         }
-        refreshGuilds()
         created
     }
 
     suspend fun discoverGuilds(query: String?): Result<List<com.guildgain.app.core.network.dto.DiscoverGuildDto>> =
-        runCatching { api.discoverGuilds(query?.trim()?.ifBlank { null }).guilds }
+        attempt { api.discoverGuilds(query?.trim()?.ifBlank { null }).guilds }
 
-    suspend fun joinPublicGuild(guildId: String): Result<String> = runCatching {
-        val res = api.joinPublicGuild(guildId)
-        refreshGuilds()
-        res.guildId
-    }
+    suspend fun joinPublicGuild(guildId: String): Result<String> = attempt { api.joinPublicGuild(guildId).guildId }
 
-    suspend fun setGuildPublic(guildId: String, isPublic: Boolean): Result<Unit> = runCatching {
+    suspend fun setGuildPublic(guildId: String, isPublic: Boolean): Result<Unit> = attempt {
         api.updateGuild(guildId, UpdateGuildRequestDto(isPublic = isPublic))
         refreshGuilds()
         Unit
     }
 
-    suspend fun joinGuild(inviteCode: String): Result<String> = runCatching {
-        val res = api.joinGuild(JoinGuildRequestDto(inviteCode.trim()))
-        refreshGuilds()
-        res.guildId
+    suspend fun joinGuild(inviteCode: String): Result<String> = attempt {
+        api.joinGuild(JoinGuildRequestDto(inviteCode.trim())).guildId
     }
 
-    suspend fun getGuildDetail(guildId: String): Result<GuildDetailDto> = runCatching { api.getGuildDetail(guildId) }
+    suspend fun getGuildDetail(guildId: String): Result<GuildDetailDto> = attempt { api.getGuildDetail(guildId) }
     suspend fun getGuildLeaderboard(guildId: String, scope: String): Result<List<GuildLeaderboardEntryDto>> =
-        runCatching { shareRanks(api.getGuildLeaderboard(guildId, scope).entries) }
-    suspend fun getGuildFeed(guildId: String): Result<List<GuildEventDto>> = runCatching { api.getGuildFeed(guildId).events }
-    suspend fun rotateInviteCode(guildId: String): Result<String> = runCatching { api.rotateInviteCode(guildId).inviteCode }
+        attempt { shareRanks(api.getGuildLeaderboard(guildId, scope).entries) }
+    suspend fun getGuildFeed(guildId: String): Result<List<GuildEventDto>> = attempt { api.getGuildFeed(guildId).events }
+    suspend fun rotateInviteCode(guildId: String): Result<String> = attempt { api.rotateInviteCode(guildId).inviteCode }
     suspend fun updateMemberRole(guildId: String, userId: String, role: String): Result<Unit> =
-        runCatching { api.updateMemberRole(guildId, userId, UpdateMemberRoleRequestDto(role = role)) }
+        attempt { api.updateMemberRole(guildId, userId, UpdateMemberRoleRequestDto(role = role)) }
     suspend fun assignMemberTier(guildId: String, userId: String, tierId: String): Result<Unit> =
-        runCatching { api.updateMemberRole(guildId, userId, UpdateMemberRoleRequestDto(tierId = tierId)) }
-    suspend fun deleteGuild(guildId: String): Result<Unit> = runCatching {
+        attempt { api.updateMemberRole(guildId, userId, UpdateMemberRoleRequestDto(tierId = tierId)) }
+    suspend fun deleteGuild(guildId: String): Result<Unit> = attempt {
         api.deleteGuild(guildId)
-        refreshGuilds()
-        refreshCompetitions()
+        refreshCompetitions() // its challenges go with it
     }
     suspend fun createGuildTier(
         guildId: String,
@@ -486,7 +492,7 @@ class GuildGainRepository @Inject constructor(
         position: Int,
         isDefault: Boolean,
         permissions: List<String>,
-    ): Result<GuildRoleTierDto> = runCatching {
+    ): Result<GuildRoleTierDto> = attempt {
         api.createGuildTier(
             guildId,
             CreateGuildTierRequestDto(
@@ -508,7 +514,7 @@ class GuildGainRepository @Inject constructor(
         position: Int?,
         isDefault: Boolean?,
         permissions: List<String>?,
-    ): Result<GuildRoleTierDto> = runCatching {
+    ): Result<GuildRoleTierDto> = attempt {
         api.updateGuildTier(
             guildId,
             tierId,
@@ -523,17 +529,17 @@ class GuildGainRepository @Inject constructor(
         )
     }
     suspend fun deleteGuildTier(guildId: String, tierId: String): Result<Unit> =
-        runCatching { api.deleteGuildTier(guildId, tierId) }
+        attempt { api.deleteGuildTier(guildId, tierId) }
     suspend fun removeGuildMember(guildId: String, userId: String): Result<Unit> =
-        runCatching { api.removeGuildMember(guildId, userId) }
+        attempt { api.removeGuildMember(guildId, userId) }
 
-    suspend fun getFriends(): Result<FriendsListResponseDto> = runCatching { api.getFriends() }
-    suspend fun searchUsers(query: String): Result<List<UserDto>> = runCatching { api.searchUsers(query).users }
+    suspend fun getFriends(): Result<FriendsListResponseDto> = attempt { api.getFriends() }
+    suspend fun searchUsers(query: String): Result<List<UserDto>> = attempt { api.searchUsers(query).users }
     suspend fun sendFriendRequest(username: String): Result<Unit> =
-        runCatching { api.sendFriendRequest(FriendRequestDto(username = username)) }
-    suspend fun acceptFriend(requesterId: String): Result<Unit> = runCatching { api.acceptFriendRequest(requesterId) }
-    suspend fun cancelFriendRequest(userId: String): Result<Unit> = runCatching { api.removeFriend(userId) }
-    suspend fun declineFriend(requesterId: String): Result<Unit> = runCatching { api.declineFriendRequest(requesterId) }
+        attempt { api.sendFriendRequest(FriendRequestDto(username = username)) }
+    suspend fun acceptFriend(requesterId: String): Result<Unit> = attempt { api.acceptFriendRequest(requesterId) }
+    suspend fun cancelFriendRequest(userId: String): Result<Unit> = attempt { api.removeFriend(userId) }
+    suspend fun declineFriend(requesterId: String): Result<Unit> = attempt { api.declineFriendRequest(requesterId) }
 
     suspend fun clearLocalCache() {
         dao.clearUser()

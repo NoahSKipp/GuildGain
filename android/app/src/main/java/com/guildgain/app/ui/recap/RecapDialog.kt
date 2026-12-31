@@ -1,5 +1,6 @@
 package com.guildgain.app.ui.recap
 
+import androidx.compose.runtime.derivedStateOf
 import com.guildgain.app.ui.components.cardBorder
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -16,7 +17,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.HorizontalDivider
@@ -126,6 +126,7 @@ fun RecapDialog(viewModel: RecapViewModel, onStartToday: () -> Unit) {
                 }
                 val loaded = state.recaps.isNotEmpty()
                 LaunchedEffect(loaded) { if (loaded) play() }
+                val position = remember { { day.value } }
                 val pager = rememberPagerState { state.recaps.size }
                 LaunchedEffect(pager.currentPage) { viewModel.showPage(pager.currentPage) }
                 val recap = state.recaps.getOrNull(pager.currentPage)
@@ -171,7 +172,7 @@ fun RecapDialog(viewModel: RecapViewModel, onStartToday: () -> Unit) {
                         myUserId = state.myUserId,
                         canRoast = state.isYesterday,
                         unitSystem = state.unitSystem,
-                        position = day.value,
+                        position = position,
                         stamped = stamped,
                         onRoast = viewModel::startRoast,
                         onDeleteRoast = viewModel::deleteRoast,
@@ -207,7 +208,7 @@ private fun RecapPage(
     myUserId: String?,
     canRoast: Boolean,
     unitSystem: UnitSystem,
-    position: Float,
+    position: () -> Float,
     stamped: MutableSet<String>,
     onRoast: (PersonDto) -> Unit,
     onDeleteRoast: (String) -> Unit,
@@ -297,7 +298,7 @@ private fun PersonCard(
     myUserId: String?,
     canRoast: Boolean,
     unitSystem: UnitSystem,
-    position: Float,
+    position: () -> Float,
     stampKey: String,
     stampDelay: Int,
     stamped: MutableSet<String>,
@@ -306,12 +307,12 @@ private fun PersonCard(
 ) {
     val member = entry.member
     val isMe = member.user.id == myUserId
-    val over = position >= 1f
+    // Read through derived state, so a card redraws while the day plays but only recomposes on a change.
+    val over by remember(position) { derivedStateOf { position() >= 1f } }
     val done = entry.stamp == RecapStamp.WELL_DONE
     val noShow = entry.stamp == RecapStamp.NO_SHOW
     val shame = noShow && over
     val error = MaterialTheme.colorScheme.error
-    val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val tone = when (entry.stamp) {
         RecapStamp.WELL_DONE -> color
         RecapStamp.NOT_DONE -> stampColor(RecapStamp.NOT_DONE)
@@ -353,7 +354,9 @@ private fun PersonCard(
                     modifier = Modifier.weight(1f),
                 )
                 if (canRoast && !isMe && !done) RoastButton { onRoast(member.user) }
-                val total = amount(if (over) member.total else totalAt(member, window, position))
+                val total by remember(member, window, unitSystem, position) {
+                    derivedStateOf { amount(if (over) member.total else totalAt(member, window, position())) }
+                }
                 // A missed card drops the unit to make room; the heading already says it.
                 Text(if (done) total else total.substringBefore(' '), style = MaterialTheme.typography.titleSmall)
             }
@@ -463,6 +466,9 @@ private fun RoastLine(roast: RoastDto, isMine: Boolean, onDeleteRoast: (String) 
     }
 }
 
+/** One set on the graph: where along the day it falls, and its time as written. */
+private data class TimedSet(val at: Float, val clock: String, val value: Double)
+
 /** What they had done as the day went on, from 6am to 10pm, against the goal. */
 @Composable
 private fun DayGraph(
@@ -470,10 +476,10 @@ private fun DayGraph(
     window: DayWindowDto,
     goal: Double?,
     color: Color,
-    position: Float,
+    position: () -> Float,
     amount: (Double) -> String,
 ) {
-    val measurer = rememberTextMeasurer()
+    val measurer = rememberTextMeasurer(cacheSize = 32)
     val valueStyle = MaterialTheme.typography.labelSmall.copy(color = MaterialTheme.colorScheme.onSurface)
     val timeStyle = MaterialTheme.typography.labelSmall.copy(color = MaterialTheme.colorScheme.onSurfaceVariant)
     val axis = MaterialTheme.colorScheme.outlineVariant
@@ -481,7 +487,17 @@ private fun DayGraph(
     val ground = MaterialTheme.colorScheme.surfaceContainer
     val timeHeight = with(LocalDensity.current) { 16.sp.toDp() }
 
+    // Worked out once: the graph redraws on every frame while the day plays.
+    val untimed = remember(member) { member.sessions.filter { it.recordedAt == null }.sumOf { it.value } }
+    val timed = remember(member, window) {
+        member.sessions
+            .mapNotNull { set -> set.recordedAt?.let { it to set.value } }
+            .sortedBy { Instant.parse(it.first) }
+            .map { (time, value) -> TimedSet(timelinePosition(time, window), clock(time), value) }
+    }
+
     Canvas(Modifier.fillMaxWidth().height(54.dp + timeHeight)) {
+        val now = position()
         val goalY = 7.dp.toPx()
         val base = 52.dp.toPx()
         val inset = 5.dp.toPx()
@@ -499,25 +515,21 @@ private fun DayGraph(
         }
         drawLine(axis, Offset(inset, base), Offset(inset + width, base), 1.dp.toPx())
 
-        val untimed = member.sessions.filter { it.recordedAt == null }.sumOf { it.value }
-        val sets = member.sessions
-            .mapNotNull { set -> set.recordedAt?.let { it to set.value } }
-            .sortedBy { Instant.parse(it.first) }
-            .filter { timelinePosition(it.first, window) <= position }
+        val sets = timed.filter { it.at <= now }
 
         var total = untimed
         val line = Path().apply { moveTo(x(0f), y(total)) }
-        val points = sets.map { (time, value) ->
-            val at = x(timelinePosition(time, window))
+        val points = sets.map { (position, clock, value) ->
+            val at = x(position)
             line.lineTo(at, y(total))
             total += value
             line.lineTo(at, y(total))
-            Triple(time, value, Offset(at, y(total)))
+            Triple(clock, value, Offset(at, y(total)))
         }
-        line.lineTo(x(position), y(total))
+        line.lineTo(x(now), y(total))
         val area = Path().apply {
             addPath(line)
-            lineTo(x(position), base)
+            lineTo(x(now), base)
             lineTo(x(0f), base)
             close()
         }
@@ -526,7 +538,7 @@ private fun DayGraph(
 
         // Labels that would run into the one before are left out, so no card grows.
         val values = points.map { measurer.measure("+" + amount(it.second).substringBefore(' '), valueStyle) }
-        val times = points.map { measurer.measure(clock(it.first), timeStyle) }
+        val times = points.map { measurer.measure(it.first, timeStyle) }
         val valueLefts = points.mapIndexed { i, (_, _, at) ->
             val right = at.x + 6.dp.toPx()
             if (right + values[i].size.width > size.width) at.x - 6.dp.toPx() - values[i].size.width else right

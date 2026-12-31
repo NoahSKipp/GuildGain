@@ -24,7 +24,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import java.time.Instant
 import javax.inject.Inject
 
 @HiltViewModel
@@ -289,16 +288,6 @@ class SettingsViewModel @Inject constructor(
     }
 
     private fun updateLastSyncLabel() {
-        val last = repository.getLastHealthSync()
-        _lastSyncLabel.value = if (last == null) {
-            "Not synced yet"
-        } else {
-            val minutesAgo = ((Instant.now().epochSecond - last.epochSecond) / 60).coerceAtLeast(0)
-            when {
-                minutesAgo < 1 -> "Synced just now"
-                minutesAgo < 60 -> "Synced ${minutesAgo}m ago"
-                else -> "Synced ${minutesAgo / 60}h ago"
-            }
-        }
+        _lastSyncLabel.value = repository.lastSyncLabel()
     }
 }

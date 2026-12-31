@@ -120,7 +120,9 @@ class RecapViewModel @Inject constructor(
             }
             // If the reload fails, the recap from before is still worth showing.
             val fresh = if (saved) {
-                current.recaps.map { repository.getRecap(it.guild.id, window).getOrDefault(it) }
+                coroutineScope {
+                    current.recaps.map { async { repository.getRecap(it.guild.id, window).getOrDefault(it) } }.awaitAll()
+                }
             } else {
                 current.recaps
             }

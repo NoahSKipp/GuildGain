@@ -1,7 +1,6 @@
 package com.guildgain.app.ui.feed
 
 import com.guildgain.app.ui.components.AppCard
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -144,18 +143,21 @@ internal fun FeedPostBody(post: FeedPostDto, unitSystem: UnitSystem, modifier: M
     }
 }
 
+private val DAY = DateTimeFormatter.ofPattern("MMM d", Locale.US)
+private val DAY_WITH_YEAR = DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.US)
+private val CLOCK = DateTimeFormatter.ofPattern("h:mm a", Locale.US)
+
 private fun formatPostDay(localDate: String): String {
     val day = runCatching { LocalDate.parse(localDate) }.getOrNull() ?: return localDate
     return when (day) {
         LocalDate.now() -> "Today"
         LocalDate.now().minusDays(1) -> "Yesterday"
         else -> {
-            val pattern = if (day.year == LocalDate.now().year) "MMM d" else "MMM d, yyyy"
-            day.format(DateTimeFormatter.ofPattern(pattern, Locale.US))
+            day.format(if (day.year == LocalDate.now().year) DAY else DAY_WITH_YEAR)
         }
     }
 }
 
 internal fun formatClock(iso: String): String = runCatching {
-    Instant.parse(iso).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("h:mm a", Locale.US))
+    Instant.parse(iso).atZone(ZoneId.systemDefault()).format(CLOCK)
 }.getOrDefault("")

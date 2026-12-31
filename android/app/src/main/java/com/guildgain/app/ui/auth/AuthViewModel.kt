@@ -73,11 +73,6 @@ class AuthViewModel @Inject constructor(
         _onboardingCompleted.value = true
     }
 
-    fun resetOnboardingIfNeeded() {
-        tokenStorage.setOnboardingCompleted(false)
-        _onboardingCompleted.value = false
-    }
-
     fun changeServer() {
         tokenStorage.markServerDisconnected()
         _serverConfig.value = tokenStorage.getServerConfig()

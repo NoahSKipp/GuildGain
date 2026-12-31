@@ -14,18 +14,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -56,7 +51,6 @@ import com.guildgain.app.core.auth.AuthSessionState
 import com.guildgain.app.core.prefs.ThemeMode
 import com.guildgain.app.core.prefs.UnitSystem
 import com.guildgain.app.core.prefs.WeekStartDay
-import com.guildgain.app.core.theme.EmeraldPrimary
 import com.guildgain.app.core.theme.GuildGainNumericStyles
 import com.guildgain.app.core.update.AppUpdateState
 import com.guildgain.app.ui.components.TransientSnackbarEffect
@@ -399,7 +393,7 @@ fun SettingsScreen(
                             Text(
                                 text = if (hasPermissions) "Connected" else "Permissions needed",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = if (hasPermissions) EmeraldPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = if (hasPermissions) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                         if (hasPermissions) {
@@ -671,7 +665,7 @@ fun SettingsScreen(
                                         is AppUpdateState.Available,
                                         is AppUpdateState.ReadyToInstall,
                                         is AppUpdateState.UpToDate,
-                                        -> EmeraldPrimary
+                                        -> MaterialTheme.colorScheme.primary
                                         is AppUpdateState.Error -> MaterialTheme.colorScheme.error
                                         else -> MaterialTheme.colorScheme.onSurfaceVariant
                                     },

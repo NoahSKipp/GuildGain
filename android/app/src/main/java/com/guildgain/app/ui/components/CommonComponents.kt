@@ -33,7 +33,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -50,6 +49,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontFamily
@@ -61,7 +61,6 @@ import coil.compose.AsyncImage
 import com.guildgain.app.core.auth.RuntimeServerConfig
 import com.guildgain.app.core.health.StrengthVolumeCalculator
 import com.guildgain.app.core.prefs.UnitSystem
-import com.guildgain.app.core.theme.AmberGold
 import com.guildgain.app.core.theme.GuildGainNumericStyles
 import java.util.Locale
 
@@ -100,10 +99,6 @@ fun sportIcon(sportCategory: String): ImageVector = when (sportCategory) {
     else -> Icons.Rounded.Star
 }
 
-@Composable
-fun sportAccent(@Suppress("UNUSED_PARAMETER") sportCategory: String): Color =
-    MaterialTheme.colorScheme.primary
-
 fun formatMetricValue(
     value: Double,
     metricType: String,
@@ -131,19 +126,6 @@ fun formatMetricValue(
         "CUSTOM_POINTS" -> String.format(Locale.US, if (value % 1.0 == 0.0) "%,.0f pts" else "%,.1f pts", value)
         else -> String.format(Locale.US, "%.1f", value)
     }
-}
-
-fun formatMetricShort(metricType: String): String = when (metricType) {
-    "DISTANCE_KM" -> "km"
-    "STEPS" -> "steps"
-    "VOLUME_KG" -> "kg"
-    "ACTIVE_MINUTES" -> "min"
-    "CALORIES_KCAL" -> "kcal"
-    "WORKOUT_COUNT" -> "sessions"
-    "REPS" -> "reps"
-    "DURATION_SECONDS" -> "s"
-    "CUSTOM_POINTS" -> "pts"
-    else -> ""
 }
 
 fun formatWinCondition(condition: String): String = when (condition) {
@@ -190,7 +172,7 @@ fun SkeletonBox(
     )
     Box(
         modifier = modifier
-            .alpha(alpha)
+            .graphicsLayer { this.alpha = alpha }
             .clip(RoundedCornerShape(cornerRadius))
             .background(MaterialTheme.colorScheme.surfaceContainerHigh),
     )
@@ -583,6 +565,3 @@ fun ManualStrengthLogSheet(
         }
     }
 }
-
-@Suppress("unused")
-private val unusedAmberCheck = AmberGold

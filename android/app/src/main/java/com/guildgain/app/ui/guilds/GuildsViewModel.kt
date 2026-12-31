@@ -13,11 +13,15 @@ import com.guildgain.app.core.network.dto.UserDto
 import com.guildgain.app.core.network.toUserErrorMessage
 import com.guildgain.app.data.repository.GuildGainRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+
+private const val TYPING_PAUSE_MS = 250L
 
 @HiltViewModel
 class GuildsViewModel @Inject constructor(
@@ -53,10 +57,8 @@ class GuildsViewModel @Inject constructor(
     }
 
     fun refreshAll() {
-        viewModelScope.launch {
-            repository.refreshGuilds().onSuccess { _guilds.value = it }
-            repository.getFriends().onSuccess { _friends.value = it }
-        }
+        viewModelScope.launch { repository.refreshGuilds().onSuccess { _guilds.value = it } }
+        viewModelScope.launch { repository.getFriends().onSuccess { _friends.value = it } }
     }
 
     fun createGuild(
@@ -101,12 +103,17 @@ class GuildsViewModel @Inject constructor(
         }
     }
 
+    private var searchJob: Job? = null
+
+    /** Called on every letter typed: waits for a pause, and only the last search counts. */
     fun searchUsers(query: String) {
+        searchJob?.cancel()
         if (query.trim().length < 2) {
             _searchResults.value = emptyList()
             return
         }
-        viewModelScope.launch {
+        searchJob = viewModelScope.launch {
+            delay(TYPING_PAUSE_MS)
             repository.searchUsers(query.trim()).onSuccess { _searchResults.value = it }
         }
     }
@@ -115,8 +122,11 @@ class GuildsViewModel @Inject constructor(
     private val _discover = MutableStateFlow<List<com.guildgain.app.core.network.dto.DiscoverGuildDto>>(emptyList())
     val discover: StateFlow<List<com.guildgain.app.core.network.dto.DiscoverGuildDto>> = _discover.asStateFlow()
 
+    private var discoverJob: Job? = null
+
     fun loadDiscover(query: String? = null) {
-        viewModelScope.launch {
+        discoverJob?.cancel()
+        discoverJob = viewModelScope.launch {
             repository.discoverGuilds(query)
                 .onSuccess { _discover.value = it }
                 .onFailure { _message.value = it.toUserErrorMessage("Unable to load public guilds") }
@@ -203,6 +213,7 @@ class GuildsViewModel @Inject constructor(
     fun loadPosts(guildId: String) {
         viewModelScope.launch {
             repository.getGuildPosts(guildId).onSuccess {
+                if (guildId != openGuildId) return@onSuccess
                 _posts.value = it.posts
                 _boardHidden.value = it.boardHidden
             }.onFailure { _message.value = it.toUserErrorMessage("Unable to load the board") }
@@ -249,17 +260,40 @@ class GuildsViewModel @Inject constructor(
         }
     }
 
-    fun loadGuildDetail(guildId: String, scope: String = "all_time") {
-        viewModelScope.launch {
-            repository.getGuildDetail(guildId).onSuccess { _guildDetail.value = it }
-            repository.getGuildLeaderboard(guildId, scope).onSuccess { _leaderboard.value = it }
-            repository.getGuildFeed(guildId).onSuccess { _feed.value = it }
+    private var openGuildId: String? = null
+    private var leaderboardScope = "all_time"
+
+    /** Shows a guild's page. The previous guild's lists go first, so they never show under this name. */
+    fun openGuild(guildId: String, scope: String) {
+        if (openGuildId != guildId) {
+            openGuildId = guildId
+            _leaderboard.value = emptyList()
+            _feed.value = emptyList()
+            _posts.value = emptyList()
+            _boardHidden.value = false
         }
+        leaderboardScope = scope
+        loadGuildDetail(guildId)
+    }
+
+    /** Reloads the open guild, keeping the leaderboard the member picked. */
+    private fun loadGuildDetail(guildId: String) {
+        if (guildId != openGuildId) return
+        viewModelScope.launch {
+            repository.getGuildDetail(guildId).onSuccess { if (guildId == openGuildId) _guildDetail.value = it }
+        }
+        viewModelScope.launch {
+            repository.getGuildFeed(guildId).onSuccess { if (guildId == openGuildId) _feed.value = it }
+        }
+        loadLeaderboard(guildId, leaderboardScope)
     }
 
     fun loadLeaderboard(guildId: String, scope: String) {
+        leaderboardScope = scope
         viewModelScope.launch {
-            repository.getGuildLeaderboard(guildId, scope).onSuccess { _leaderboard.value = it }
+            repository.getGuildLeaderboard(guildId, scope).onSuccess {
+                if (guildId == openGuildId && scope == leaderboardScope) _leaderboard.value = it
+            }
         }
     }
 

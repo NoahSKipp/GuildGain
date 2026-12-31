@@ -2,7 +2,6 @@ package com.guildgain.app.ui.home
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.guildgain.app.core.database.CachedActivityEntity
 import com.guildgain.app.core.database.CachedCompetitionEntity
 import com.guildgain.app.core.database.CachedGuildEntity
 import com.guildgain.app.core.database.CachedUserEntity
@@ -14,6 +13,8 @@ import com.guildgain.app.core.prefs.AppSettingsState
 import com.guildgain.app.core.prefs.AppSettingsStore
 import com.guildgain.app.data.repository.GuildGainRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -22,8 +23,10 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import java.time.Instant
 import javax.inject.Inject
@@ -43,19 +46,12 @@ class HomeViewModel @Inject constructor(
         .map { list -> list.filter { it.status == "ACTIVE" } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val allCachedActivities: StateFlow<List<CachedActivityEntity>> = repository.cachedActivities
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
-
-    val recentActivities: StateFlow<List<CachedActivityEntity>> = repository.cachedActivities
-        .map { list -> list.filter { it.metricType != "WORKOUT_COUNT" }.sortedByDescending { it.recordedAt }.take(8) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
-
     val dailyHealthSummary: StateFlow<DailyHealthSummary> = combine(
         repository.cachedActivities,
         appSettingsStore.settings.map { it.weekStartsOn }.distinctUntilChanged(),
     ) { activities, weekStartsOn ->
         computeDailyHealthSummary(activities, weekStartsOn = weekStartsOn)
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), DailyHealthSummary())
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), DailyHealthSummary())
 
     val primaryGuild: StateFlow<CachedGuildEntity?> = repository.cachedGuilds
         .map { list -> list.firstOrNull() }
@@ -93,20 +89,21 @@ class HomeViewModel @Inject constructor(
     val healthConnectAvailability: HealthConnectAvailability
         get() = repository.checkHealthConnectAvailability()
 
+    private var detailJob: Job? = null
+    private var leaderboardJob: Job? = null
+
     init {
         refresh(syncHealth = appSettingsStore.settings.value.autoSyncOnOpen)
     }
 
     /** After a log made elsewhere, today's quota on the card is only current once reloaded. */
     fun refreshDetail(id: String) {
-        viewModelScope.launch { loadCompetitionDetail(id) }
+        requestDetail(id)
     }
 
+    /** The screen loads the detail once the choice shows. */
     fun selectCompetition(id: String) {
         _selectedCompetitionId.value = id
-        viewModelScope.launch {
-            loadCompetitionDetail(id)
-        }
     }
 
     fun setGuildLeaderboardScope(scope: String) {
@@ -115,7 +112,7 @@ class HomeViewModel @Inject constructor(
         viewModelScope.launch {
             val guildId = primaryGuild.value?.id ?: repository.cachedGuilds.firstOrNull()?.firstOrNull()?.id
             if (guildId != null) {
-                loadGuildLeaderboard(guildId, scope)
+                requestLeaderboard(guildId)
             }
         }
     }
@@ -133,7 +130,7 @@ class HomeViewModel @Inject constructor(
             _hasHealthPermissions.value = repository.hasAllHealthPermissions()
 
             if (syncHealth && _hasHealthPermissions.value) {
-                repository.syncHealthConnect()
+                repository.syncHealthConnect(refreshAfter = false)
                     .onSuccess { res ->
                         _syncMessage.value = if (res.inserted > 0) {
                             "Synced ${res.inserted} new records"
@@ -156,19 +153,20 @@ class HomeViewModel @Inject constructor(
             val featuredId = _selectedCompetitionId.value?.takeIf { id -> activeList.any { it.id == id } }
                 ?: activeList.firstOrNull()?.id
             val guildId = repository.cachedGuilds.firstOrNull()?.firstOrNull()?.id
-            coroutineScope {
-                if (featuredId != null) {
-                    _selectedCompetitionId.value = featuredId
-                    launch { loadCompetitionDetail(featuredId) }
-                } else {
-                    _featuredDetail.value = null
-                }
-                if (guildId != null) {
-                    launch { loadGuildLeaderboard(guildId, _guildLeaderboardScope.value) }
-                } else {
-                    _guildLeaderboard.value = emptyList()
-                }
+            if (featuredId != null) {
+                _selectedCompetitionId.value = featuredId
+                requestDetail(featuredId)
+            } else {
+                detailJob?.cancel()
+                _featuredDetail.value = null
             }
+            if (guildId != null) {
+                requestLeaderboard(guildId)
+            } else {
+                leaderboardJob?.cancel()
+                _guildLeaderboard.value = emptyList()
+            }
+            joinAll(*listOfNotNull(detailJob, leaderboardJob).toTypedArray())
 
             updateLastSyncLabel()
             _isRefreshing.value = false
@@ -181,7 +179,7 @@ class HomeViewModel @Inject constructor(
             repository.logManualStrengthVolume(competitionId, exerciseName, sets, reps, weightKg)
                 .onSuccess {
                     _syncMessage.value = "Logged $exerciseName"
-                    (competitionId ?: _selectedCompetitionId.value)?.let { loadCompetitionDetail(it) }
+                    (competitionId ?: _selectedCompetitionId.value)?.let(::requestDetail)
                 }
                 .onFailure { _syncMessage.value = it.toUserErrorMessage("Failed to log workout") }
         }
@@ -199,7 +197,7 @@ class HomeViewModel @Inject constructor(
             repository.logManualActivity(req)
                 .onSuccess {
                     _syncMessage.value = "Progress logged"
-                    loadCompetitionDetail(competitionId)
+                    requestDetail(competitionId)
                 }
                 .onFailure { _syncMessage.value = it.toUserErrorMessage("Failed to log progress") }
         }
@@ -209,27 +207,23 @@ class HomeViewModel @Inject constructor(
         _syncMessage.value = null
     }
 
-    private suspend fun loadCompetitionDetail(competitionId: String) {
-        repository.getCompetitionDetail(competitionId)
-            .onSuccess { detail -> _featuredDetail.value = detail }
+    /** A newer request replaces the one in flight, so a slow old answer can never win. */
+    private fun requestDetail(competitionId: String) {
+        detailJob?.cancel()
+        detailJob = viewModelScope.launch {
+            repository.getCompetitionDetail(competitionId).onSuccess { _featuredDetail.value = it }
+        }
     }
 
-    private suspend fun loadGuildLeaderboard(guildId: String, scope: String) {
-        repository.getGuildLeaderboard(guildId, scope)
-            .onSuccess { entries -> _guildLeaderboard.value = entries }
+    private fun requestLeaderboard(guildId: String) {
+        leaderboardJob?.cancel()
+        leaderboardJob = viewModelScope.launch {
+            repository.getGuildLeaderboard(guildId, _guildLeaderboardScope.value)
+                .onSuccess { _guildLeaderboard.value = it }
+        }
     }
 
     private fun updateLastSyncLabel() {
-        val last = repository.getLastHealthSync()
-        _lastSyncLabel.value = if (last == null) {
-            "Not synced yet"
-        } else {
-            val minutesAgo = ((Instant.now().epochSecond - last.epochSecond) / 60).coerceAtLeast(0)
-            when {
-                minutesAgo < 1 -> "Synced just now"
-                minutesAgo < 60 -> "Synced ${minutesAgo}m ago"
-                else -> "Synced ${minutesAgo / 60}h ago"
-            }
-        }
+        _lastSyncLabel.value = repository.lastSyncLabel()
     }
 }

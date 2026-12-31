@@ -46,21 +46,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
-import androidx.lifecycle.ViewModel
-import androidx.lifecycle.viewModelScope
-import com.guildgain.app.core.network.dto.FeedPostDetailDto
-import com.guildgain.app.core.network.dto.FeedPostDto
 import com.guildgain.app.core.network.toUserErrorMessage
 import com.guildgain.app.core.prefs.UnitSystem
-import com.guildgain.app.data.repository.GuildGainRepository
 import com.guildgain.app.ui.components.EmptyStateCard
 import com.guildgain.app.ui.components.formatMetricValue
-import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.launch
-import javax.inject.Inject
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

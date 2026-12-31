@@ -27,7 +27,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
@@ -77,7 +76,7 @@ import com.guildgain.app.ui.components.AppTopBar
 import com.guildgain.app.core.network.dto.GuildMemberDto
 import com.guildgain.app.core.network.dto.GuildPermissionMetaDto
 import com.guildgain.app.core.network.dto.GuildRoleTierDto
-import com.guildgain.app.core.theme.AmberXp
+import com.guildgain.app.core.theme.AmberGold
 import com.guildgain.app.ui.components.GuildAvatar
 import com.guildgain.app.ui.components.TransientSnackbarEffect
 import com.guildgain.app.ui.components.XpPill
@@ -132,7 +131,7 @@ fun GuildDetailScreen(
     var tierPickerMember by remember { mutableStateOf<GuildMemberDto?>(null) }
 
     LaunchedEffect(guildId) {
-        viewModel.loadGuildDetail(guildId, scope)
+        viewModel.openGuild(guildId, scope)
     }
 
     TransientSnackbarEffect(
@@ -316,7 +315,7 @@ fun GuildDetailScreen(
                                         text = if (entry.score > 0) "#${entry.rank}" else "-",
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.Bold,
-                                        color = if (entry.rank == 1 && entry.score > 0) AmberXp else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        color = if (entry.rank == 1 && entry.score > 0) AmberGold else MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                     GuildAvatar(name = entry.username, avatarUrl = entry.avatarUrl, size = 40.dp)
                                     Column(modifier = Modifier.weight(1f)) {
@@ -327,7 +326,7 @@ fun GuildDetailScreen(
                                             color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                     }
                                     if (scope == "streaks") {
-                                        Text("${entry.score}d", style = MaterialTheme.typography.titleMedium, color = AmberXp)
+                                        Text("${entry.score}d", style = MaterialTheme.typography.titleMedium, color = AmberGold)
                                     } else {
                                         XpPill(entry.score)
                                     }

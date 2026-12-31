@@ -1,23 +1,16 @@
 package com.guildgain.app.ui.home
 
 import com.guildgain.app.ui.components.cardBorder
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.runtime.saveable.rememberSaveable
 import com.guildgain.app.ui.feed.FeedViewModel
 import com.guildgain.app.ui.feed.feedItems
 import androidx.hilt.navigation.compose.hiltViewModel
-import com.guildgain.app.ui.feed.FinishButton
 import com.guildgain.app.ui.feed.FinishDayDialog
 import com.guildgain.app.ui.feed.FinishDayViewModel
 import com.guildgain.app.ui.feed.FinishState
 import com.guildgain.app.ui.feed.finishState
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -45,17 +38,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.DirectionsRun
 import androidx.compose.material.icons.automirrored.rounded.DirectionsWalk
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.FitnessCenter
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.Timer
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -72,16 +61,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.health.connect.client.PermissionController
 import com.guildgain.app.core.database.CachedCompetitionEntity
-import com.guildgain.app.core.database.CachedGuildEntity
 import com.guildgain.app.core.health.HealthConnectAvailability
 import com.guildgain.app.core.network.dto.CompetitionDetailDto
 import com.guildgain.app.core.network.dto.GuildLeaderboardEntryDto
@@ -95,21 +79,12 @@ import com.guildgain.app.ui.components.GuildAvatar
 import com.guildgain.app.ui.components.AppCard
 import com.guildgain.app.ui.components.PageHeader
 import com.guildgain.app.ui.components.UnderlineTabs
-import com.guildgain.app.ui.components.HeadToHeadMatchupCard
 import com.guildgain.app.ui.components.HomeSkeleton
 import com.guildgain.app.ui.components.ManualStrengthLogSheet
-import com.guildgain.app.ui.components.ProportionalRaceTrack
-import com.guildgain.app.ui.components.PunchCardCell
-import com.guildgain.app.ui.components.PunchCardDotGrid
-import com.guildgain.app.ui.components.PunchDotState
 import com.guildgain.app.ui.components.SharedQuickMetricLogSheet
-import com.guildgain.app.ui.components.SportCategoryChip
 import com.guildgain.app.ui.components.formatDistanceValue
 import com.guildgain.app.ui.components.formatMetricValue
 import com.guildgain.app.ui.components.formatWeightValue
-import com.guildgain.app.ui.components.formatWinCondition
-import java.time.Duration
-import java.time.Instant
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -294,8 +269,11 @@ fun HomeScreen(
                     }
 
                     item {
-                        val needsConnect =
-                            viewModel.healthConnectAvailability == HealthConnectAvailability.AVAILABLE && !hasPermissions
+                        // Asks the system, so once per refresh rather than on every recomposition.
+                        val healthAvailable = remember(isRefreshing) {
+                            viewModel.healthConnectAvailability == HealthConnectAvailability.AVAILABLE
+                        }
+                        val needsConnect = healthAvailable && !hasPermissions
                         Column(
                             modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -303,7 +281,7 @@ fun HomeScreen(
                             SectionHeader(
                                 title = "Activity",
                                 action = when {
-                                    viewModel.healthConnectAvailability != HealthConnectAvailability.AVAILABLE -> "Manual logs"
+                                    !healthAvailable -> "Manual logs"
                                     needsConnect -> "Connect Health"
                                     else -> lastSyncLabel
                                 },

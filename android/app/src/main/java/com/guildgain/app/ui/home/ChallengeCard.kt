@@ -2,7 +2,6 @@ package com.guildgain.app.ui.home
 
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,7 +13,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -50,9 +48,11 @@ fun ordinal(n: Int): String = "$n" + when {
     else -> "th"
 }
 
+private val DAYS_AND_HOURS = Regex("""^(\d+d) \d+h left$""")
+
 /** "3rd", "29d left". A rank means nothing when nobody else is in, and hours don't matter days out. */
 fun challengeTags(rank: Int?, players: Int, timeLeft: String): List<String> {
-    val time = timeLeft.replace(Regex("""^(\d+d) \d+h left$"""), "$1 left")
+    val time = timeLeft.replace(DAYS_AND_HOURS, "$1 left")
     return listOfNotNull(rank?.takeIf { players > 1 }?.let(::ordinal), time)
 }
 

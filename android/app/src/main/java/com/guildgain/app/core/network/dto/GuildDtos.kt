@@ -22,12 +22,6 @@ data class GuildRoleTierDto(
 )
 
 @Serializable
-data class GuildTiersResponseDto(
-    val tiers: List<GuildRoleTierDto> = emptyList(),
-    val availablePermissions: List<GuildPermissionMetaDto> = emptyList(),
-)
-
-@Serializable
 data class CreateGuildTierRequestDto(
     val name: String,
     val description: String? = null,

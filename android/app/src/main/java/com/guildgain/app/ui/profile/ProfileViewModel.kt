@@ -69,10 +69,8 @@ class ProfileViewModel @Inject constructor(
     }
 
     fun refresh() {
-        viewModelScope.launch {
-            repository.getMe().onSuccess { _me.value = it }
-            repository.getXpHistory().onSuccess { _xpHistory.value = it }
-        }
+        viewModelScope.launch { repository.getMe().onSuccess { _me.value = it } }
+        viewModelScope.launch { repository.getXpHistory().onSuccess { _xpHistory.value = it } }
     }
 
     /** A lift logged from Recent logs, not tied to a challenge. */

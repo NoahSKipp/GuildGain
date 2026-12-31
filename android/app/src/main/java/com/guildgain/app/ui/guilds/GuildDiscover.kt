@@ -29,7 +29,6 @@ fun GuildDiscoverTab(
     val guilds by viewModel.discover.collectAsState()
     var query by remember { mutableStateOf("") }
 
-    LaunchedEffect(Unit) { viewModel.loadDiscover() }
     LaunchedEffect(query) {
         if (query.isNotBlank()) {
             kotlinx.coroutines.delay(300)

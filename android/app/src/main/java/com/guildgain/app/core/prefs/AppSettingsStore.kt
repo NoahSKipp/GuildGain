@@ -93,19 +93,22 @@ class AppSettingsStore @Inject constructor(
             "monthly"
         }
 
-        tokenStorage.setWeekStartsOn(week.name)
-        tokenStorage.setUnitSystem(unit.name)
-        tokenStorage.setDailyStepsGoal(steps)
-        tokenStorage.setDailyActiveMinutesGoal(activeMin)
-        tokenStorage.setDefaultLeaderboardScope(scope)
-
-        _settings.value = _settings.value.copy(
+        val updated = _settings.value.copy(
             weekStartsOn = week,
             unitSystem = unit,
             dailyStepsGoal = steps,
             dailyActiveMinutesGoal = activeMin,
             defaultLeaderboardScope = scope,
         )
+        // Every profile load lands here, and each write below is encrypted on the main thread.
+        if (updated == _settings.value) return
+
+        tokenStorage.setWeekStartsOn(week.name)
+        tokenStorage.setUnitSystem(unit.name)
+        tokenStorage.setDailyStepsGoal(steps)
+        tokenStorage.setDailyActiveMinutesGoal(activeMin)
+        tokenStorage.setDefaultLeaderboardScope(scope)
+        _settings.value = updated
     }
 
     fun setWeekStartsOn(day: WeekStartDay) {

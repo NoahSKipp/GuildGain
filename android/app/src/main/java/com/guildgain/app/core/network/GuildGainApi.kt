@@ -26,7 +26,6 @@ import com.guildgain.app.core.network.dto.GuildFeedResponseDto
 import com.guildgain.app.core.network.dto.GuildLeaderboardResponseDto
 import com.guildgain.app.core.network.dto.GuildRoleTierDto
 import com.guildgain.app.core.network.dto.GuildSummaryDto
-import com.guildgain.app.core.network.dto.GuildTiersResponseDto
 import com.guildgain.app.core.network.dto.GuildsResponseDto
 import com.guildgain.app.core.network.dto.JoinCompetitionResponseDto
 import com.guildgain.app.core.network.dto.JoinGuildRequestDto
@@ -164,9 +163,6 @@ interface GuildGainApi {
     @POST("api/v1/guilds/{guildId}/invite-code/rotate")
     suspend fun rotateInviteCode(@Path("guildId") guildId: String): RotateInviteResponseDto
 
-    @GET("api/v1/guilds/{guildId}/tiers")
-    suspend fun getGuildTiers(@Path("guildId") guildId: String): GuildTiersResponseDto
-
     @POST("api/v1/guilds/{guildId}/tiers")
     suspend fun createGuildTier(
         @Path("guildId") guildId: String,
@@ -218,9 +214,6 @@ interface GuildGainApi {
         @Query("sportCategory") sportCategory: String? = null,
     ): TemplatesResponseDto
 
-    @DELETE("api/v1/templates/{templateId}")
-    suspend fun deleteTemplate(@Path("templateId") templateId: String)
-
     @GET("api/v1/competitions")
     suspend fun getCompetitions(
         @Query("status") status: String? = null,
@@ -247,9 +240,6 @@ interface GuildGainApi {
 
     @POST("api/v1/competitions/{competitionId}/leave")
     suspend fun leaveCompetition(@Path("competitionId") competitionId: String)
-
-    @POST("api/v1/competitions/{competitionId}/cancel")
-    suspend fun cancelCompetition(@Path("competitionId") competitionId: String)
 
     // Activities
     @POST("api/v1/activities/sync")

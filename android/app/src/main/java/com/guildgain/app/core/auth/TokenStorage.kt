@@ -69,7 +69,9 @@ class TokenStorage @Inject constructor(
     }
 
     init {
-        RuntimeServerConfig.apiBaseUrl = getApiBaseUrl()
+        RuntimeServerConfig.apiBaseUrl = normalizeServerBaseUrl(
+            prefs.getString(KEY_API_BASE_URL, null)?.takeIf { it.isNotBlank() } ?: BuildConfig.API_BASE_URL,
+        )
     }
 
     fun getServerConfig(): ServerConfig = ServerConfig(
@@ -117,10 +119,8 @@ class TokenStorage @Inject constructor(
         prefs.edit().putBoolean(KEY_SERVER_CONNECTED, false).apply()
     }
 
-    fun getApiBaseUrl(): String =
-        normalizeServerBaseUrl(
-            prefs.getString(KEY_API_BASE_URL, null)?.takeIf { it.isNotBlank() } ?: BuildConfig.API_BASE_URL,
-        )
+    /** Every request asks for this, so it comes from memory instead of being decrypted each time. */
+    fun getApiBaseUrl(): String = RuntimeServerConfig.apiBaseUrl
 
     fun getAuthentikIssuerUrl(): String =
         prefs.getString(KEY_AUTHENTIK_ISSUER_URL, null)?.takeIf { it.isNotBlank() }
@@ -158,7 +158,6 @@ class TokenStorage @Inject constructor(
     }
 
     fun getLocalAccessToken(): String? = prefs.getString(KEY_LOCAL_ACCESS_TOKEN, null)
-    fun getLocalRefreshToken(): String? = prefs.getString(KEY_LOCAL_REFRESH_TOKEN, null)
     fun getLocalExpiresAtMillis(): Long = prefs.getLong(KEY_LOCAL_EXPIRES_AT, 0L)
 
     fun clearLocalTokens() {
@@ -176,15 +175,6 @@ class TokenStorage @Inject constructor(
 
     fun setLastHealthSync(instant: Instant) {
         prefs.edit().putString(KEY_LAST_HEALTH_SYNC, instant.toString()).apply()
-    }
-
-    fun isDarkThemePreferred(): Boolean? {
-        if (!prefs.contains(KEY_DARK_THEME)) return null
-        return prefs.getBoolean(KEY_DARK_THEME, true)
-    }
-
-    fun setDarkThemePreferred(dark: Boolean) {
-        prefs.edit().putBoolean(KEY_DARK_THEME, dark).apply()
     }
 
     fun getThemeMode(): String {

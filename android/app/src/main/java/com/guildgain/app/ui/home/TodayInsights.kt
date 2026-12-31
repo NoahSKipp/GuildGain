@@ -27,13 +27,6 @@ enum class HealthCadenceMetric(val label: String, val metricType: String) {
     DISTANCE_KM("km", "DISTANCE_KM"),
     ACTIVE_MINUTES("min", "ACTIVE_MINUTES"),
     VOLUME_KG("kg", "VOLUME_KG"),
-    ;
-
-    fun labelFor(unitSystem: UnitSystem): String = when (this) {
-        DISTANCE_KM -> if (unitSystem == UnitSystem.IMPERIAL) "mi" else "km"
-        VOLUME_KG -> if (unitSystem == UnitSystem.IMPERIAL) "lb" else "kg"
-        else -> label
-    }
 }
 
 data class DailyMetricBucket(

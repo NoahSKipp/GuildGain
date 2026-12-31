@@ -21,15 +21,6 @@ val ManropeFamily = FontFamily(
 )
 
 object GuildGainNumericStyles {
-    val HeroMetric = TextStyle(
-        fontFamily = ManropeFamily,
-        fontSize = 34.sp,
-        lineHeight = 38.sp,
-        fontWeight = FontWeight.SemiBold,
-        letterSpacing = (-0.5).sp,
-        fontFeatureSettings = "tnum",
-    )
-
     val MetricLarge = TextStyle(
         fontFamily = ManropeFamily,
         fontSize = 25.sp,

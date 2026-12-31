@@ -18,6 +18,13 @@ interface GuildGainDao {
     @Query("DELETE FROM cached_user")
     suspend fun clearUser()
 
+    /** One row only, or an earlier account on this phone could be the one shown. */
+    @Transaction
+    suspend fun replaceUser(user: CachedUserEntity) {
+        clearUser()
+        upsertUser(user)
+    }
+
     @Query("SELECT * FROM cached_guilds ORDER BY name ASC")
     fun observeGuilds(): Flow<List<CachedGuildEntity>>
 
@@ -50,7 +57,7 @@ interface GuildGainDao {
         upsertCompetitions(competitions)
     }
 
-    @Query("SELECT * FROM cached_activities ORDER BY recordedAt DESC LIMIT 50")
+    @Query("SELECT * FROM cached_activities ORDER BY recordedAt DESC")
     fun observeActivities(): Flow<List<CachedActivityEntity>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)

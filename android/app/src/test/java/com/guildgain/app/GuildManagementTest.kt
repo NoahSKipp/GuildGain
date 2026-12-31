@@ -170,4 +170,40 @@ class GuildManagementTest {
         assertEquals(false, vm.isSubmitting.value)
         assertTrue(vm.message.value?.contains("already exists") == true)
     }
+
+    @Test
+    fun `a change to the guild keeps the leaderboard that was picked`() = runTest {
+        val repo = mockk<GuildGainRepository>(relaxed = true)
+        coEvery { repo.refreshGuilds() } returns Result.success(emptyList())
+        coEvery { repo.getFriends() } returns Result.success(FriendsListResponseDto())
+        coEvery { repo.getGuildDetail("g-1") } returns Result.failure(Exception("skip"))
+        coEvery { repo.getGuildLeaderboard("g-1", any()) } returns Result.success(emptyList())
+        coEvery { repo.getGuildFeed("g-1") } returns Result.success(emptyList())
+        coEvery { repo.deleteGuildTier("g-1", "t-1") } returns Result.success(Unit)
+
+        val vm = GuildsViewModel(repo)
+        vm.openGuild("g-1", "all_time")
+        vm.loadLeaderboard("g-1", "streaks")
+        advanceUntilIdle()
+        vm.deleteGuildTier("g-1", "t-1")
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { repo.getGuildLeaderboard("g-1", "all_time") }
+        coVerify(exactly = 2) { repo.getGuildLeaderboard("g-1", "streaks") }
+    }
+
+    @Test
+    fun `typing a name searches once, for the whole of it`() = runTest {
+        val repo = mockk<GuildGainRepository>(relaxed = true)
+        coEvery { repo.refreshGuilds() } returns Result.success(emptyList())
+        coEvery { repo.getFriends() } returns Result.success(FriendsListResponseDto())
+        coEvery { repo.searchUsers(any()) } returns Result.success(emptyList())
+
+        val vm = GuildsViewModel(repo)
+        listOf("ma", "mar", "mart").forEach(vm::searchUsers)
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { repo.searchUsers(any()) }
+        coVerify(exactly = 1) { repo.searchUsers("mart") }
+    }
 }

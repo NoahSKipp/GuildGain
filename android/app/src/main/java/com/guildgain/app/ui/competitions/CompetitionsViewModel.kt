@@ -14,11 +14,15 @@ import com.guildgain.app.core.network.dto.PreviewXpResponseDto
 import com.guildgain.app.core.network.toUserErrorMessage
 import com.guildgain.app.data.repository.GuildGainRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+
+private const val TYPING_PAUSE_MS = 250L
 
 @HiltViewModel
 class CompetitionsViewModel @Inject constructor(
@@ -43,9 +47,6 @@ class CompetitionsViewModel @Inject constructor(
     private val _message = MutableStateFlow<String?>(null)
     val message: StateFlow<String?> = _message.asStateFlow()
 
-    private val _isLoading = MutableStateFlow(false)
-    val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
-
     private val _isSubmitting = MutableStateFlow(false)
     val isSubmitting: StateFlow<Boolean> = _isSubmitting.asStateFlow()
 
@@ -60,13 +61,14 @@ class CompetitionsViewModel @Inject constructor(
     }
 
     fun refreshAll() {
-        viewModelScope.launch {
-            _isLoading.value = true
-            repository.refreshCompetitions().onSuccess { _competitions.value = it }
-            repository.getTemplates().onSuccess { _templates.value = it }
-            repository.refreshGuilds().onSuccess { _guilds.value = it }
-            _isLoading.value = false
-        }
+        refreshLists()
+        viewModelScope.launch { repository.getTemplates().onSuccess { _templates.value = it } }
+    }
+
+    /** What joining, leaving or logging changes; templates stay as they are. */
+    private fun refreshLists() {
+        viewModelScope.launch { repository.refreshCompetitions().onSuccess { _competitions.value = it } }
+        viewModelScope.launch { repository.refreshGuilds().onSuccess { _guilds.value = it } }
     }
 
     fun selectTemplateForCreate(template: CompetitionTemplateDto?) {
@@ -77,10 +79,20 @@ class CompetitionsViewModel @Inject constructor(
     private val _sessions = MutableStateFlow<List<com.guildgain.app.core.network.dto.ActivityLogDto>>(emptyList())
     val sessions: StateFlow<List<com.guildgain.app.core.network.dto.ActivityLogDto>> = _sessions.asStateFlow()
 
-    fun loadSessions(competitionId: String) {
-        viewModelScope.launch {
-            repository.getCompetitionSessions(competitionId).onSuccess { _sessions.value = it }
+    private var openId: String? = null
+
+    /** Shows a challenge's page. The previous one's lists go first, so they never show under this name. */
+    fun open(competitionId: String) {
+        if (openId != competitionId) {
+            openId = competitionId
+            _sessions.value = emptyList()
+            _progressPhotos.value = emptyList()
+            _suggestions.value = emptyList()
+            // A photo belongs to the challenge it was taken for.
+            _pendingPhotoId.value = null
         }
+        loadDetail(competitionId)
+        loadSocial(competitionId)
     }
 
     fun deleteSession(competitionId: String, activityId: String) {
@@ -88,22 +100,25 @@ class CompetitionsViewModel @Inject constructor(
             repository.deleteActivity(activityId)
                 .onSuccess {
                     _message.value = "Session removed"
-                    loadSessions(competitionId)
                     loadDetail(competitionId)
-                    refreshAll()
+                    refreshLists()
                 }
                 .onFailure { _message.value = it.toUserErrorMessage("Unable to remove session") }
         }
     }
 
-    fun loadDetail(competitionId: String) {
-        loadSessions(competitionId)
+    private fun loadDetail(competitionId: String) {
+        if (competitionId != openId) return
         viewModelScope.launch {
-            _isLoading.value = true
+            repository.getCompetitionSessions(competitionId)
+                .onSuccess { if (competitionId == openId) _sessions.value = it }
+        }
+        viewModelScope.launch {
             repository.getCompetitionDetail(competitionId)
-                .onSuccess { _detail.value = it }
-                .onFailure { _message.value = it.toUserErrorMessage("Failed to load competition") }
-            _isLoading.value = false
+                .onSuccess { if (competitionId == openId) _detail.value = it }
+                .onFailure {
+                    if (competitionId == openId) _message.value = it.toUserErrorMessage("Failed to load competition")
+                }
         }
     }
 
@@ -113,7 +128,7 @@ class CompetitionsViewModel @Inject constructor(
                 .onSuccess {
                     _message.value = "Joined competition!"
                     loadDetail(competitionId)
-                    refreshAll()
+                    refreshLists()
                 }
                 .onFailure { _message.value = it.toUserErrorMessage("Unable to join") }
         }
@@ -125,7 +140,7 @@ class CompetitionsViewModel @Inject constructor(
                 .onSuccess {
                     _message.value = "Left competition"
                     loadDetail(competitionId)
-                    refreshAll()
+                    refreshLists()
                 }
                 .onFailure { _message.value = it.toUserErrorMessage("Unable to leave") }
         }
@@ -139,7 +154,7 @@ class CompetitionsViewModel @Inject constructor(
                         _detail.value = null
                     }
                     _message.value = "Challenge deleted"
-                    refreshAll()
+                    refreshLists()
                     onDeleted()
                 }
                 .onFailure { _message.value = it.toUserErrorMessage("Unable to delete challenge") }
@@ -160,7 +175,7 @@ class CompetitionsViewModel @Inject constructor(
                     _pendingPhotoId.value = null
                     _message.value = "Volume logged!"
                     loadDetail(competitionId)
-                    refreshAll()
+                    refreshLists()
                 }
                 .onFailure { _message.value = it.toUserErrorMessage("Failed to log volume") }
         }
@@ -192,14 +207,19 @@ class CompetitionsViewModel @Inject constructor(
                     _pendingPhotoId.value = null
                     _message.value = "Progress logged!"
                     loadDetail(competitionId)
-                    refreshAll()
+                    refreshLists()
                 }
                 .onFailure { _message.value = it.toUserErrorMessage("Failed to log progress") }
         }
     }
 
+    private var previewJob: Job? = null
+
+    /** Called on every change to the form: waits for a pause, and only the last one counts. */
     fun previewXp(req: PreviewXpRequestDto) {
-        viewModelScope.launch {
+        previewJob?.cancel()
+        previewJob = viewModelScope.launch {
+            delay(TYPING_PAUSE_MS)
             repository.previewXp(req).onSuccess { _xpPreview.value = it }
         }
     }
@@ -214,7 +234,7 @@ class CompetitionsViewModel @Inject constructor(
                     .onSuccess { created ->
                         _selectedTemplateForCreate.value = null
                         _message.value = "Started ${created.name}!"
-                        refreshAll()
+                        refreshLists()
                         onCreated(created.id)
                     }
                     .onFailure { err ->
@@ -241,10 +261,15 @@ class CompetitionsViewModel @Inject constructor(
     private val _isUploadingPhoto = MutableStateFlow(false)
     val isUploadingPhoto: StateFlow<Boolean> = _isUploadingPhoto.asStateFlow()
 
-    fun loadSocial(competitionId: String) {
+    private fun loadSocial(competitionId: String) {
+        if (competitionId != openId) return
         viewModelScope.launch {
-            repository.getProgressPhotos(competitionId).onSuccess { _progressPhotos.value = it }
-            repository.getSuggestions(competitionId).onSuccess { _suggestions.value = it }
+            repository.getProgressPhotos(competitionId)
+                .onSuccess { if (competitionId == openId) _progressPhotos.value = it }
+        }
+        viewModelScope.launch {
+            repository.getSuggestions(competitionId)
+                .onSuccess { if (competitionId == openId) _suggestions.value = it }
         }
     }
 
@@ -256,7 +281,7 @@ class CompetitionsViewModel @Inject constructor(
                 .onSuccess { url ->
                     repository.createProgressPhoto(competitionId, url, caption)
                         .onSuccess {
-                            _pendingPhotoId.value = it.id
+                            if (competitionId == openId) _pendingPhotoId.value = it.id
                             _message.value = "Progress photo added"
                             loadDetail(competitionId)
                             loadSocial(competitionId)

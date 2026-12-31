@@ -17,6 +17,7 @@ import {
 } from '../lib/zod-helpers.js';
 import {
   getCurrentPeriodForUser,
+  loadRuleLogs,
   previewCompetitionXp,
   refreshActiveCompetitionRulesIfNeeded,
   type CompetitionSchedulerHooks,
@@ -142,9 +143,11 @@ export const competitionRoutes: FastifyPluginAsync<CompetitionRoutesOptions> = a
       orderBy: [{ startTime: 'desc' }],
     });
 
+    const logs = await loadRuleLogs(opts.prisma, competitions, request.user.id);
+
     const summaries = await Promise.all(
       competitions.map(async (c) => {
-        await refreshActiveCompetitionRulesIfNeeded(opts.prisma, c);
+        await refreshActiveCompetitionRulesIfNeeded(opts.prisma, c, logs);
         const myEntry = c.participants.find((p) => p.userId === request.user.id);
         const sortedLive = [...c.participants].sort((a, b) =>
           compareParticipantsForCondition(a, b, c.winCondition),
@@ -157,6 +160,8 @@ export const competitionRoutes: FastifyPluginAsync<CompetitionRoutesOptions> = a
           opts.prisma,
           c,
           myEntry ? request.user.id : null,
+          undefined,
+          logs,
         );
 
         return {

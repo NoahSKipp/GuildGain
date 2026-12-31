@@ -5,8 +5,14 @@ import {
   type GuildPost,
   type MetricType,
   type PrismaClient,
+  type SportCategory,
 } from '@prisma/client';
-import { logMatchesExercise, parseRulesConfig } from './rules-engine.js';
+import {
+  generatePeriodSchedule,
+  logMatchesExercise,
+  parseRulesConfig,
+  type MetricWeightConfig,
+} from './rules-engine.js';
 
 export interface Total {
   metricType: MetricType;
@@ -18,11 +24,20 @@ export interface DaySession {
   metricType: MetricType;
   value: number;
   recordedAt: string;
+  /** Set for multi-metric challenges: what this session scored. */
+  points?: number;
+}
+
+/** What the day's total is up against, if the challenge was set up with a target. */
+export interface Goal {
+  value: number;
+  period: 'DAY' | 'WEEK' | 'PERIOD' | 'CHALLENGE';
 }
 
 /** What a post needs from its challenge. Stored on the post if the challenge is deleted. */
 interface Day {
-  competition: { id: string; name: string; unitLabel: string | null };
+  competition: { id: string; name: string; unitLabel: string | null; sportCategory?: SportCategory };
+  goal?: Goal | null;
   sessions: DaySession[];
 }
 
@@ -79,10 +94,47 @@ function countedSessions(logs: ActivityLog[], competition: Competition): DaySess
     metricType: log.metricType,
     value: log.value,
     recordedAt: log.recordedAt.toISOString(),
+    ...(weights.length > 0 ? { points: pointsFor(log, weights, competition.id) } : {}),
   }));
 }
 
-export function sumByMetric(logs: DaySession[]): Total[] {
+function pointsFor(log: ActivityLog, weights: MetricWeightConfig[], competitionId: string): number {
+  return weights
+    .filter(
+      (w) =>
+        w.metricType === log.metricType && logMatchesExercise(log, w.exerciseFilter, competitionId),
+    )
+    .reduce((sum, w) => sum + log.value * w.pointsPerUnit, 0);
+}
+
+/** The quota of the period the day falls in, or else the target of the whole challenge. */
+function dayGoal(competition: Competition, localDate: string): Goal | null {
+  const rules = parseRulesConfig(competition.rulesConfig);
+  if (!rules || rules.cadence === 'NONE') {
+    const target = competition.targetValue;
+    return target && target > 0 ? { value: target, period: 'CHALLENGE' } : null;
+  }
+  const current = generatePeriodSchedule(
+    competition.startTime,
+    competition.endTime,
+    rules,
+    competition.targetValue,
+  ).find((p) => p.startDateKey <= localDate && localDate <= p.endDateKey);
+  if (!current || current.target <= 0) return null;
+  const period = rules.cadence === 'DAILY' ? 'DAY' : rules.cadence === 'WEEKLY' ? 'WEEK' : 'PERIOD';
+  return { value: current.target, period };
+}
+
+function describeDay(post: GuildPost, competition: Competition, sessions: DaySession[]): Day {
+  const { id, name, unitLabel, sportCategory } = competition;
+  return {
+    competition: { id, name, unitLabel, sportCategory },
+    goal: dayGoal(competition, post.localDate!),
+    sessions,
+  };
+}
+
+export function sumByMetric(logs: Total[]): Total[] {
   const sums = new Map<MetricType, number>();
   for (const log of logs) sums.set(log.metricType, (sums.get(log.metricType) ?? 0) + log.value);
   return [...sums].map(([metricType, value]) => ({
@@ -92,10 +144,14 @@ export function sumByMetric(logs: DaySession[]): Total[] {
 }
 
 async function liveDay(prisma: Db, post: GuildPost, competition: Competition): Promise<Day> {
-  return {
-    competition: { id: competition.id, name: competition.name, unitLabel: competition.unitLabel },
-    sessions: await getDaySessions(prisma, post.authorId, competition, post.dayStart!, post.dayEnd!),
-  };
+  const sessions = await getDaySessions(
+    prisma,
+    post.authorId,
+    competition,
+    post.dayStart!,
+    post.dayEnd!,
+  );
+  return describeDay(post, competition, sessions);
 }
 
 export const personSelect = {
@@ -203,10 +259,7 @@ async function loadDays(prisma: PrismaClient, posts: GuildPost[]): Promise<(Day 
         log.recordedAt < post.dayEnd! &&
         (log.competitionId === null || log.competitionId === competition.id),
     );
-    return {
-      competition: { id: competition.id, name: competition.name, unitLabel: competition.unitLabel },
-      sessions: countedSessions(ofThatDay, competition),
-    };
+    return describeDay(post, competition, countedSessions(ofThatDay, competition));
   });
 }
 
@@ -236,6 +289,10 @@ export async function loadDailyPosts(prisma: PrismaClient, posts: GuildPost[], v
   return posts.map((post, index) => {
     const day = days[index];
     if (!day || day.sessions.length === 0) return null;
+    // A multi-metric day is scored in points, the only way its sessions compare.
+    const amounts = day.sessions.map(({ metricType, value, points }) =>
+      points === undefined ? { metricType, value } : { metricType: 'CUSTOM_POINTS' as const, value: points },
+    );
     const view = {
       id: post.id,
       author: authors.get(post.authorId)!,
@@ -246,9 +303,10 @@ export async function loadDailyPosts(prisma: PrismaClient, posts: GuildPost[], v
       text: post.text,
       imageUrl: post.imageUrl,
       sessionCount: day.sessions.length,
-      totals: sumByMetric(day.sessions),
+      totals: sumByMetric(amounts),
+      goal: day.goal ?? null,
       // Oldest first, for the per-session bars on the feed.
-      sessionAmounts: day.sessions.map(({ metricType, value }) => ({ metricType, value })),
+      sessionAmounts: amounts,
       ...likes.get(post.id)!,
       commentCount: commentCount.get(post.id) ?? 0,
     };

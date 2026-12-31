@@ -535,3 +535,92 @@ describe('likes and comments', () => {
     expect(await prisma.postComment.count({ where: { postId } })).toBe(0);
   });
 });
+
+describe('the feed understands what a challenge was set up with', () => {
+  const daily = (baseTarget: number) => ({
+    winCondition: 'DAILY_QUOTA_STREAK',
+    rulesConfig: { cadence: 'DAILY', progression: { type: 'FIXED', baseTarget } },
+  });
+  const posted = async (extra: Record<string, unknown>, value: number, logged: object = {}) => {
+    const id = await createChallenge(extra);
+    await log(owner, id, value, logged);
+    const res = await finish(owner, id);
+    expect(res.statusCode, res.body).toBe(201);
+    const feed = (await call(owner, 'GET', '/api/v1/feed?limit=1')).json();
+    return feed.posts[0];
+  };
+
+  it('sends the sport and the quota of that day', async () => {
+    const post = await posted({ ...daily(5), sportCategory: 'SWIMMING' }, 2);
+    expect(post.competition.sportCategory).toBe('SWIMMING');
+    expect(post.goal).toEqual({ value: 5, period: 'DAY' });
+  });
+
+  it('a weekly quota and a whole-challenge target are named as such', async () => {
+    const weekly = await posted(
+      { rulesConfig: { cadence: 'WEEKLY', progression: { type: 'FIXED', baseTarget: 20 } } },
+      2,
+    );
+    expect(weekly.goal).toEqual({ value: 20, period: 'WEEK' });
+    const race = await posted({ winCondition: 'FIRST_TO_GOAL', targetValue: 50 }, 2);
+    expect(race.goal).toEqual({ value: 50, period: 'CHALLENGE' });
+    const open = await posted({}, 2);
+    expect(open.goal).toBeNull();
+  });
+
+  it('a multi-metric challenge is totalled in points', async () => {
+    const post = await posted(
+      {
+        winCondition: 'MULTI_METRIC_POINTS',
+        metricType: 'CUSTOM_POINTS',
+        // Calories: no other test here logs them, so only this session can score.
+        rulesConfig: { metricWeights: [{ metricType: 'CALORIES_KCAL', pointsPerUnit: 10 }] },
+      },
+      3,
+      { metricType: 'CALORIES_KCAL' },
+    );
+    expect(post.totals).toEqual([{ metricType: 'CUSTOM_POINTS', value: 30 }]);
+    expect(post.sessionAmounts).toEqual([{ metricType: 'CUSTOM_POINTS', value: 30 }]);
+  });
+});
+
+describe('repeat work is not paid for twice', () => {
+  const settle = () => new Promise((done) => setTimeout(done, 200));
+  const cost = async (run: () => Promise<{ statusCode: number }>) => {
+    await settle();
+    const before = queries;
+    expect((await run()).statusCode).toBe(200);
+    await settle();
+    return queries - before;
+  };
+
+  it('listing more challenges with quotas costs no more queries', async () => {
+    const list = () => call(owner, 'GET', '/api/v1/competitions');
+    const add = () =>
+      createChallenge({
+        winCondition: 'DAILY_QUOTA_STREAK',
+        rulesConfig: { cadence: 'DAILY', progression: { type: 'FIXED', baseTarget: 1 } },
+      });
+    await add();
+    await list(); // the first read stores any progress that changed
+    const few = await cost(list);
+    for (let i = 0; i < 4; i++) await add();
+    await list();
+    expect(await cost(list)).toBeLessThanOrEqual(few);
+  });
+
+  it('syncing already known records costs no more for many than for few', async () => {
+    const records = Array.from({ length: 30 }, (_, i) => ({
+      externalRecordId: `hc:known:${i}`,
+      metricType: 'STEPS',
+      value: 100,
+      recordedAt: iso(-HOUR),
+    }));
+    const sync = (count: number) => () =>
+      call(owner, 'POST', '/api/v1/activities/sync', { records: records.slice(0, count) });
+    expect((await sync(30)()).statusCode).toBe(200);
+    const few = await cost(sync(2));
+    // One spare: a cached setting can expire between the two.
+    expect(await cost(sync(30))).toBeLessThanOrEqual(few + 1);
+  });
+});

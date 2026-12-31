@@ -42,6 +42,56 @@ function usesRulesEvaluation(winCondition: WinCondition, rawRules: unknown): boo
   );
 }
 
+/**
+ * Every log needed to evaluate several challenges at once, in one query. It is a superset for any
+ * one of them; the evaluator narrows it to the challenge's own window.
+ */
+export async function loadRuleLogs(
+  prisma: PrismaClient,
+  competitions: Array<{
+    id: string;
+    status: string;
+    winCondition: WinCondition;
+    startTime: Date;
+    endTime: Date;
+    rulesConfig: unknown;
+    participants: Array<{ userId: string }>;
+  }>,
+  viewerId: string,
+): Promise<Array<EvaluatableLog & { userId: string }>> {
+  const userIds = new Set<string>();
+  const evaluated = competitions.filter((c) => {
+    const rules = parseRulesConfig(c.rulesConfig);
+    const periodic = rules != null && rules.cadence !== 'NONE';
+    const live =
+      c.status === 'ACTIVE' &&
+      (periodic || getDisqualificationThreshold(c.winCondition, rules) != null);
+    if (live) c.participants.forEach((p) => userIds.add(p.userId));
+    if (periodic && c.participants.some((p) => p.userId === viewerId)) userIds.add(viewerId);
+    return live || periodic;
+  });
+  if (userIds.size === 0) return [];
+
+  return prisma.activityLog.findMany({
+    where: {
+      userId: { in: [...userIds] },
+      recordedAt: {
+        gte: new Date(Math.min(...evaluated.map((c) => c.startTime.getTime()))),
+        lte: new Date(Math.max(...evaluated.map((c) => c.endTime.getTime()))),
+      },
+      OR: [{ competitionId: null }, { competitionId: { in: evaluated.map((c) => c.id) } }],
+    },
+    select: {
+      userId: true,
+      metricType: true,
+      value: true,
+      recordedAt: true,
+      metadata: true,
+      competitionId: true,
+    },
+  });
+}
+
 export async function refreshActiveCompetitionRulesIfNeeded(
   prisma: PrismaClient,
   competition: {
@@ -172,12 +222,16 @@ export async function getCurrentPeriodForUser(
   },
   userId: string | null,
   now = new Date(),
+  prefetchedLogs?: Array<EvaluatableLog & { userId: string }>,
 ): Promise<CurrentPeriodInfo | null> {
   const rules = parseRulesConfig(competition.rulesConfig);
   if (!rules || rules.cadence === 'NONE') return null;
 
-  const logs = userId
-    ? await prisma.activityLog.findMany({
+  const logs = !userId
+    ? []
+    : prefetchedLogs
+      ? prefetchedLogs.filter((log) => log.userId === userId)
+      : await prisma.activityLog.findMany({
         where: {
           userId,
           recordedAt: { gte: competition.startTime, lte: competition.endTime },
@@ -190,8 +244,7 @@ export async function getCurrentPeriodForUser(
           metadata: true,
           competitionId: true,
         },
-      })
-    : [];
+      });
 
   const evalResult = evaluateParticipantLogs({
     logs,

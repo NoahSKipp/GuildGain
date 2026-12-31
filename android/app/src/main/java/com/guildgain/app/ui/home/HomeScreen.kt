@@ -1,5 +1,11 @@
 package com.guildgain.app.ui.home
 
+import androidx.hilt.navigation.compose.hiltViewModel
+import com.guildgain.app.ui.feed.FinishButton
+import com.guildgain.app.ui.feed.FinishDayDialog
+import com.guildgain.app.ui.feed.FinishDayViewModel
+import com.guildgain.app.ui.feed.FinishState
+import com.guildgain.app.ui.feed.finishState
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -107,7 +113,11 @@ fun HomeScreen(
     onCreateCompetition: () -> Unit,
     onOpenCompetition: (String) -> Unit,
     onOpenGuild: (String) -> Unit,
+    finishViewModel: FinishDayViewModel = hiltViewModel(),
 ) {
+    val dayStatus by finishViewModel.status.collectAsState()
+    val finishUi by finishViewModel.ui.collectAsState()
+    val finishMessage by finishViewModel.message.collectAsState()
     val user by viewModel.user.collectAsState()
     val appSettings by viewModel.appSettings.collectAsState()
     val activeCompetitions by viewModel.activeCompetitions.collectAsState()
@@ -150,6 +160,11 @@ fun HomeScreen(
         snackbarHostState = snackbarHostState,
         onConsumed = viewModel::clearSyncMessage,
     )
+    com.guildgain.app.ui.components.TransientSnackbarEffect(
+        message = finishMessage,
+        snackbarHostState = snackbarHostState,
+        onConsumed = finishViewModel::clearMessage,
+    )
 
     // Zero insets on inner Scaffold so our Arena header wash bleeds seamlessly behind the status bar
     Scaffold(
@@ -175,6 +190,11 @@ fun HomeScreen(
                     emptyList()
                 }
                 val matchingDetail = featuredDetail?.takeIf { featured != null && it.id == featured.id }
+
+                // Reload on a challenge switch, after a log, and after a session is removed elsewhere.
+                LaunchedEffect(featured?.id, featured?.myCurrentValue, matchingDetail) {
+                    featured?.let { finishViewModel.load(it.id) }
+                }
 
                 val openSmartLog: (CachedCompetitionEntity?, CompetitionDetailDto?) -> Unit = { comp, detail ->
                     if (comp == null || comp.metricType == "VOLUME_KG") {
@@ -371,6 +391,12 @@ fun HomeScreen(
                                     unitSystem = appSettings.unitSystem,
                                     onOpen = { onOpenCompetition(featured.id) },
                                     onLogMetric = { openSmartLog(featured, matchingDetail) },
+                                    finishState = if (featured.joined) {
+                                        finishState(hasGuild = featured.guildId != null, status = dayStatus)
+                                    } else {
+                                        FinishState.HIDDEN
+                                    },
+                                    onFinish = { finishViewModel.open(featured.id) },
                                     dailyQuestAccent = dailyQuestAccent,
                                     chartAccent = chartAccent,
                                 )
@@ -671,6 +697,17 @@ fun HomeScreen(
         }
     }
 
+    finishUi?.let { ui ->
+        val comp = activeCompetitions.find { it.id == ui.competitionId }
+        FinishDayDialog(
+            challengeName = comp?.name ?: "Challenge",
+            unitLabel = comp?.unitLabel,
+            ui = ui,
+            onPost = finishViewModel::post,
+            unitSystem = appSettings.unitSystem,
+        )
+    }
+
     if (showStrengthSheet) {
         val activeStrengthId = activeCompetitions
             .find { it.id == selectedCompId && it.metricType == "VOLUME_KG" }?.id
@@ -712,6 +749,8 @@ private fun ClubhouseChallengeStage(
     unitSystem: UnitSystem,
     onOpen: () -> Unit,
     onLogMetric: () -> Unit,
+    finishState: FinishState,
+    onFinish: () -> Unit,
     dailyQuestAccent: Color,
     chartAccent: Color,
 ) {
@@ -836,7 +875,13 @@ private fun ClubhouseChallengeStage(
                         horizontalAlignment = Alignment.End,
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        XpPill(competition.calculatedXpPool)
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            FinishButton(state = finishState, onClick = onFinish, outlined = true)
+                            XpPill(competition.calculatedXpPool)
+                        }
                         Text(
                             text = formatTimeRemaining(competition.endTime),
                             style = GuildGainNumericStyles.MetricSmall,

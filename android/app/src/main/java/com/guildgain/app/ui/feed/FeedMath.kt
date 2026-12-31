@@ -24,7 +24,7 @@ fun dayCaption(
     unitSystem: UnitSystem = UnitSystem.METRIC,
 ): String {
     val sessions = formatSessionCount(sessionCount)
-    val fraction = goalFraction(totals, goal) ?: return "Day complete · $sessions"
+    val fraction = goalFraction(totals, goal) ?: return sessions
     val target = formatTotals(
         listOf(TotalDto(totals.first().metricType, goal!!.value)),
         unitLabel,

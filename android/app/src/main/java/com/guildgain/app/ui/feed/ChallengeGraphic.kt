@@ -40,7 +40,7 @@ private val LABEL_HEIGHT = 18.dp
 /** Above this many sessions there is no room for a number on each bar. */
 private const val MAX_LABELLED_BARS = 8
 
-/** The day's challenge: swipe between a bar per session and the total in a ring. */
+/** The day's challenge: swipe between a bar per session and the total in a ring or disc. */
 @Composable
 internal fun ChallengeGraphic(post: FeedPostDto, unitSystem: UnitSystem, modifier: Modifier = Modifier) {
     val metric = post.totals.firstOrNull()?.metricType
@@ -162,8 +162,8 @@ private fun SessionBars(
 
 @Composable
 private fun MedalRing(post: FeedPostDto, kind: ChallengeKind, total: String, caption: String) {
-    // With no target the day is all there is to do, so the ring is closed.
-    val filled = (goalFraction(post.totals, post.goal) ?: 1f).coerceIn(0f, 1f)
+    // With no target there is nothing to fill, and a closed ring would read as finished.
+    val filled = goalFraction(post.totals, post.goal)?.coerceIn(0f, 1f)
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         ChallengeName(post, kind)
         Box(
@@ -172,6 +172,10 @@ private fun MedalRing(post: FeedPostDto, kind: ChallengeKind, total: String, cap
                 .weight(1f)
                 .aspectRatio(1f, matchHeightConstraintsFirst = true)
                 .drawBehind {
+                    if (filled == null) {
+                        drawCircle(kind.color.copy(alpha = 0.16f))
+                        return@drawBehind
+                    }
                     val stroke = Stroke(9.dp.toPx(), cap = StrokeCap.Round)
                     val inset = stroke.width / 2
                     val arc = Size(size.width - stroke.width, size.height - stroke.width)

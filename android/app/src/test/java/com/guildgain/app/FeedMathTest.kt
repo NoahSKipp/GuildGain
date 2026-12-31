@@ -40,9 +40,9 @@ class FeedMathTest {
     }
 
     @Test
-    fun `no target means the day is simply complete`() {
+    fun `no target never reads as finished`() {
         assertNull(goalFraction(listOf(reps(30.0)), null))
-        assertEquals("Day complete · 3 sessions", dayCaption(listOf(reps(30.0)), null, null, 3))
+        assertEquals("3 sessions", dayCaption(listOf(reps(30.0)), null, null, 3))
     }
 
     @Test

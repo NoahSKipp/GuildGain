@@ -1,4 +1,4 @@
-import type { ActivityLog, Competition, PrismaClient, User } from '@prisma/client';
+import type { ActivityLog, Competition, GuildRoast, PrismaClient, User } from '@prisma/client';
 import { countedSessions, dayGoal, personSelect, type Goal } from './daily-post-service.js';
 import {
   evaluateParticipantLogs,
@@ -24,7 +24,15 @@ interface Member {
   /** A null time marks a daily total, which has no real time of day. */
   sessions: Array<{ value: number; recordedAt: string | null }>;
   tags: Tag[];
-  roasts: unknown[];
+  roasts: Roast[];
+}
+
+export interface Roast {
+  id: string;
+  author: Person;
+  text: string;
+  createdAt: string;
+  canDelete: boolean;
 }
 
 interface Challenge {
@@ -228,6 +236,54 @@ function streakOn(history: History, window: DayWindow): { days: number; broken: 
   return { days, broken };
 }
 
+type StoredRoast = GuildRoast & { author: Person };
+
+export function describeRoast(roast: StoredRoast, viewerId: string): Roast {
+  return {
+    id: roast.id,
+    author: roast.author,
+    text: roast.text,
+    createdAt: roast.createdAt.toISOString(),
+    canDelete: roast.authorId === viewerId || roast.targetId === viewerId,
+  };
+}
+
+/** Puts each person's roasts on the days they missed; a day they turn out to have done hides them. */
+async function addRoasts(
+  prisma: PrismaClient,
+  challenges: Challenge[],
+  guildId: string,
+  localDate: string,
+  viewerId: string,
+): Promise<void> {
+  const roasts = await prisma.guildRoast.findMany({
+    where: { guildId, localDate },
+    include: { author: { select: personSelect } },
+    orderBy: { createdAt: 'asc' },
+  });
+  for (const { members } of challenges) {
+    for (const member of members) {
+      if (member.status === 'DONE') continue;
+      member.roasts = roasts
+        .filter((r) => r.targetId === member.user.id)
+        .map((r) => describeRoast(r, viewerId));
+    }
+  }
+}
+
+/** Whether this person was listed for something that day and did not get it done. */
+export async function missedDay(
+  prisma: PrismaClient,
+  guildId: string,
+  window: DayWindow,
+  userId: string,
+): Promise<boolean> {
+  const history = await loadHistory(prisma, guildId, window.dayStart, window.dayEnd);
+  return challengesOn(history, window).some((c) =>
+    c.members.some((m) => m.user.id === userId && m.status !== 'DONE'),
+  );
+}
+
 export async function buildRecap(
   prisma: PrismaClient,
   guildId: string,
@@ -244,6 +300,7 @@ export async function buildRecap(
     ? { competitions: [], logsByUser: new Map<string, ActivityLog[]>() }
     : await loadHistory(prisma, guildId, from, window.dayEnd);
   const challenges = challengesOn(history, window);
+  await addRoasts(prisma, challenges, guildId, window.localDate, viewerId);
   return {
     localDate: window.localDate,
     guild,

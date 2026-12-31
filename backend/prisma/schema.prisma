@@ -132,6 +132,8 @@ model User {
 
   ownedGuilds         Guild[]                  @relation("GuildOwner")
   guildMemberships    GuildMember[]
+  roastsWritten       GuildRoast[]          @relation("RoastAuthor")
+  roastsReceived      GuildRoast[]          @relation("RoastTarget")
   sentFriendships     Friendship[]             @relation("FriendshipRequester")
   receivedFriendships Friendship[]             @relation("FriendshipAddressee")
   createdTemplates    CompetitionTemplate[]    @relation("TemplateCreator")
@@ -168,6 +170,7 @@ model Guild {
   templates    CompetitionTemplate[]
   competitions Competition[]
   events       GuildEvent[]
+  roasts       GuildRoast[]
   posts        GuildPost[]
 
   @@map("guilds")
@@ -471,4 +474,22 @@ model Notification {
 
   @@index([userId, readAt, createdAt])
   @@map("notifications")
+}
+
+/// One line a guild member wrote about another who missed a day.
+model GuildRoast {
+  id        String   @id @default(uuid()) @db.Uuid
+  guildId   String   @map("guild_id") @db.Uuid
+  localDate String   @map("local_date")
+  authorId  String   @map("author_id") @db.Uuid
+  targetId  String   @map("target_id") @db.Uuid
+  text      String
+  createdAt DateTime @default(now()) @map("created_at")
+
+  guild  Guild @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  author User  @relation("RoastAuthor", fields: [authorId], references: [id], onDelete: Cascade)
+  target User  @relation("RoastTarget", fields: [targetId], references: [id], onDelete: Cascade)
+
+  @@unique([guildId, localDate, authorId, targetId])
+  @@map("guild_roasts")
 }

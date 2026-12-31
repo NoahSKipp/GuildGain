@@ -178,6 +178,7 @@ beforeEach(async () => {
   await prisma.activityLog.deleteMany();
   await prisma.competition.deleteMany();
   await prisma.notification.deleteMany();
+  await prisma.guildRoast.deleteMany();
 });
 
 afterAll(async () => {
@@ -331,5 +332,76 @@ describe('the full-guild streak', () => {
     expect((await recap()).streak).toEqual({ days: 30, broken: false });
     await new Promise((r) => setTimeout(r, 100));
     expect(logReads - before).toBe(1);
+  });
+});
+
+describe('roasts', () => {
+  const roast = (who: Member, target: Member, text = 'Zero reps. Bold strategy.', window = day()) =>
+    call(who, 'POST', `/api/v1/guilds/${guildId}/recap/roasts`, { ...window, targetUserId: target.id, text });
+  const remove = (who: Member, id: string) =>
+    call(who, 'DELETE', `/api/v1/guilds/${guildId}/recap/roasts/${id}`);
+  const notes = () => prisma.notification.findMany({ where: { userId: mate.id, type: 'ROAST' } });
+  const missed = () => challenge(quota(5));
+
+  it('shows to the whole guild and notifies', async () => {
+    await missed();
+    const res = await roast(owner, mate);
+    expect(res.statusCode, res.body).toBe(201);
+    expect(res.json()).toMatchObject({ author: { id: owner.id }, text: 'Zero reps. Bold strategy.', canDelete: true });
+
+    for (const viewer of [owner, mate]) {
+      expect(row(await recap(viewer), mate).roasts).toMatchObject([
+        { id: res.json().id, text: 'Zero reps. Bold strategy.', canDelete: true },
+      ]);
+    }
+    const [note] = await notes();
+    expect(note).toMatchObject({
+      title: 'Owner roasted you',
+      body: 'Zero reps. Bold strategy.',
+      data: { guildId, localDate: day().localDate, roastId: res.json().id },
+    });
+  });
+
+  it('replacing keeps one and stays quiet', async () => {
+    await missed();
+    await roast(owner, mate, 'First');
+    const again = await roast(owner, mate, 'Second');
+    expect(again.statusCode, again.body).toBe(200);
+    expect(row(await recap(), mate).roasts.map((r: any) => r.text)).toEqual(['Second']);
+    expect((await notes()).map((n) => n.body)).toEqual(['Second']);
+  });
+
+  it('refuses', async () => {
+    const id = await missed();
+    await log(owner, id, 5);
+    expect((await roast(owner, owner)).statusCode).toBe(400);
+    expect((await roast(mate, owner)).statusCode).toBe(409);
+    expect((await roast(outsider, mate)).statusCode).toBe(403);
+    expect((await roast(owner, outsider)).statusCode).toBe(409);
+    expect((await roast(owner, mate, 'x'.repeat(141))).statusCode).toBe(400);
+    expect((await roast(owner, mate, '   ')).statusCode).toBe(400);
+    expect((await roast(owner, mate, 'Too late', day(2))).statusCode).toBe(409);
+    expect((await roast(owner, mate, 'Too early', day(-1))).statusCode).toBe(400);
+    expect(await notes()).toEqual([]);
+  });
+
+  it('late data hides it', async () => {
+    const id = await missed();
+    await roast(owner, mate);
+    await log(mate, id, 5);
+    expect(row(await recap(), mate)).toMatchObject({ status: 'DONE', roasts: [] });
+  });
+
+  it('delete', async () => {
+    await missed();
+    const third = await register('third');
+    await prisma.guildMember.create({ data: { guildId, userId: third.id } });
+    const first = (await roast(owner, mate)).json();
+    expect((await remove(third, first.id)).statusCode).toBe(403);
+    expect(row(await recap(third), mate).roasts[0].canDelete).toBe(false);
+    expect((await remove(mate, first.id)).statusCode).toBe(204);
+    expect(row(await recap(), mate).roasts).toEqual([]);
+    expect(await notes()).toEqual([]);
+    expect((await remove(mate, first.id)).statusCode).toBe(404);
   });
 });

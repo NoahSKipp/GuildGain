@@ -269,6 +269,7 @@ fun GuildGainNavHost(
             composable(TabRoute.Competitions.route) {
                 CompetitionsScreen(
                     viewModel = competitionsViewModel,
+                    unitSystem = homeViewModel.appSettings.collectAsState().value.unitSystem,
                     onOpenCompetition = { id -> navController.navigate("competition/$id") },
                     onCreateCompetition = { navController.navigate("competition-create") },
                 )

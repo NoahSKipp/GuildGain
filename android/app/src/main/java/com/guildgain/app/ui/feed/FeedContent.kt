@@ -1,5 +1,6 @@
 package com.guildgain.app.ui.feed
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,16 +11,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -29,7 +29,6 @@ import com.guildgain.app.core.network.dto.FeedPostDto
 import com.guildgain.app.core.prefs.UnitSystem
 import com.guildgain.app.ui.components.EmptyStateCard
 import com.guildgain.app.ui.components.GuildAvatar
-import com.guildgain.app.ui.components.HairlineSectionCard
 import com.guildgain.app.ui.components.resolveAvatarUrl
 import java.time.Instant
 import java.time.LocalDate
@@ -57,9 +56,7 @@ fun LazyListScope.feedItems(
         }
         else -> {
             items(state.posts, key = { it.id }) { post ->
-                Box(side) {
-                    FeedCard(post, unitSystem, { onOpenPost(post.id) }, { onToggleLike(post.id) })
-                }
+                FeedEntry(post, unitSystem, { onOpenPost(post.id) }, { onToggleLike(post.id) })
             }
             if (state.error != null) {
                 item { EmptyStateCard("Couldn't load posts", state.error, side, "Retry", onRetry) }
@@ -81,35 +78,35 @@ private fun Spinner() {
     }
 }
 
+/** One post, edge to edge, with a thick band under it to set it apart from the next. */
 @Composable
-private fun FeedCard(
+private fun FeedEntry(
     post: FeedPostDto,
     unitSystem: UnitSystem,
     onClick: () -> Unit,
     onToggleLike: () -> Unit,
 ) {
-    Surface(onClick = onClick, shape = RoundedCornerShape(10.dp)) {
-        HairlineSectionCard {
-            Column {
-                FeedPostBody(post, unitSystem, Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp))
-                // The full list of likers and the comments live on the post itself.
-                LikesAndComments(
-                    post,
-                    onToggleLike = onToggleLike,
-                    onShowLikers = onClick,
-                    onComments = onClick,
-                    modifier = Modifier.padding(horizontal = 16.dp).padding(top = 4.dp),
-                )
-            }
-        }
+    Column(Modifier.fillMaxWidth().clickable(onClickLabel = "Open post", onClick = onClick)) {
+        FeedPostBody(post, unitSystem, Modifier.padding(top = 14.dp))
+        // The full list of likers and the comments live on the post itself.
+        LikesAndComments(
+            post,
+            onToggleLike = onToggleLike,
+            onShowLikers = onClick,
+            onComments = onClick,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+        )
+        HorizontalDivider(thickness = 10.dp, color = Color.Black.copy(alpha = 0.35f))
     }
 }
 
-/** Member, guild, day, challenge, total, session count, then the note and photo if given. */
+/** Member, then their note and photo if given, then the challenge graphic. */
 @Composable
 internal fun FeedPostBody(post: FeedPostDto, unitSystem: UnitSystem, modifier: Modifier = Modifier) {
+    val inset = Modifier.padding(horizontal = 16.dp)
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(
+            inset,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -131,35 +128,16 @@ internal fun FeedPostBody(post: FeedPostDto, unitSystem: UnitSystem, modifier: M
                 )
             }
         }
-        Column {
-            Text(
-                post.competition.name,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(
-                formatTotals(post.totals, post.competition.unitLabel, unitSystem),
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.ExtraBold,
-            )
-            Text(
-                formatSessionCount(post.sessionCount),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        post.text?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+        post.text?.let { Text(it, inset, style = MaterialTheme.typography.bodyLarge) }
         post.imageUrl?.let {
             AsyncImage(
                 model = resolveAvatarUrl(it),
                 contentDescription = "Post photo",
                 contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 320.dp)
-                    .clip(RoundedCornerShape(10.dp)),
+                modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
             )
         }
+        ChallengeGraphic(post, unitSystem)
     }
 }
 

@@ -64,6 +64,8 @@ data class FeedPostDto(
     /** Up to two people to name: the viewer first, then the latest likes. */
     val topLikers: List<PersonDto> = emptyList(),
     val commentCount: Int = 0,
+    /** What each session added, oldest first. */
+    val sessionAmounts: List<TotalDto> = emptyList(),
 )
 
 @Serializable

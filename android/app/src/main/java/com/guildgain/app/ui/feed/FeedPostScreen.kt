@@ -179,9 +179,11 @@ fun FeedPostScreen(
         when {
             detail != null -> {
                 val unitLabel = detail.post.competition.unitLabel.takeIf { detail.post.totals.size == 1 }
+                // The graphic and photo run edge to edge; everything else is inset.
+                val inset = Modifier.padding(horizontal = 16.dp)
                 LazyColumn(
                     modifier = Modifier.fillMaxSize().padding(padding),
-                    contentPadding = PaddingValues(18.dp),
+                    contentPadding = PaddingValues(vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     item { FeedPostBody(detail.post, unitSystem) }
@@ -191,13 +193,14 @@ fun FeedPostScreen(
                             onToggleLike = viewModel::toggleLike,
                             onShowLikers = viewModel::showLikers,
                             onComments = { composer.requestFocus() },
+                            modifier = inset,
                         )
                     }
                     item {
-                        Text("Sessions", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text("Sessions", inset, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     }
                     itemsIndexed(detail.sessions, key = { _, it -> it.id }) { index, session ->
-                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Column(inset, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Text(
                                     "#${index + 1} · ${formatClock(session.recordedAt)}",
@@ -209,13 +212,13 @@ fun FeedPostScreen(
                         }
                     }
                     item {
-                        Text("Comments", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text("Comments", inset, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     }
                     if (detail.comments.isEmpty()) {
-                        item { Text("No comments yet", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                        item { Text("No comments yet", inset, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     }
                     items(detail.comments, key = { it.id }) { comment ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(inset, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             GuildAvatar(
                                 name = comment.author.displayName,
                                 avatarUrl = comment.author.avatarUrl,

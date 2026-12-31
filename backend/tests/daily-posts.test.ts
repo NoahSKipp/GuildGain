@@ -318,6 +318,10 @@ describe('activity feed', () => {
       competition: { id: competitionId, name: 'Morning miles' },
       sessionCount: 2,
       totals: [{ metricType: 'DISTANCE_KM', value: 3 }],
+      sessionAmounts: [
+        { metricType: 'DISTANCE_KM', value: 1 },
+        { metricType: 'DISTANCE_KM', value: 2 },
+      ],
     });
   });
 

@@ -33,6 +33,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -218,8 +222,18 @@ fun HomeScreen(
                     }
                 }
 
+                val listState = rememberLazyListState()
+                val statusBar = WindowInsets.statusBars
+                val barColor = MaterialTheme.colorScheme.background
+
                 LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
+                    state = listState,
+                    modifier = Modifier.fillMaxSize().drawWithContent {
+                        drawContent()
+                        if (showFeed && listState.firstVisibleItemIndex > 0) {
+                            drawRect(barColor, size = Size(size.width, statusBar.getTop(this).toFloat()))
+                        }
+                    },
                     contentPadding = PaddingValues(bottom = 28.dp),
                 ) {
                     // 1. Seamless Edge-to-Edge Arena Header (flows behind status bar, zero black bar!)

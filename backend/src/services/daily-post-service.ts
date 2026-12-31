@@ -131,6 +131,8 @@ async function toFeedPost(prisma: PrismaClient, post: GuildPost, day: Day, viewe
     text: post.text,
     imageUrl: post.imageUrl,
     sessionCount: day.sessions.length,
+    // Oldest first, for the per-session bars on the feed.
+    sessionAmounts: day.sessions.map(({ metricType, value }) => ({ metricType, value })),
     totals: sumByMetric(day.sessions),
     ...likes,
     commentCount,

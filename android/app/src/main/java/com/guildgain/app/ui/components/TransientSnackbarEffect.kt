@@ -4,8 +4,12 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Displays a transient snackbar that clears its backing state immediately and enforces
@@ -19,22 +23,19 @@ fun TransientSnackbarEffect(
     onConsumed: () -> Unit,
     autoDismissMs: Long = 3_000L,
 ) {
-    LaunchedEffect(message) {
-        val current = message ?: return@LaunchedEffect
-        onConsumed()
-        snackbarHostState.currentSnackbarData?.dismiss()
-        val dismissJob = launch {
-            delay(autoDismissMs)
-            snackbarHostState.currentSnackbarData?.dismiss()
-        }
-        try {
-            snackbarHostState.showSnackbar(
-                message = current,
-                duration = SnackbarDuration.Short,
-                withDismissAction = true,
-            )
-        } finally {
-            dismissJob.cancel()
+    val latest by rememberUpdatedState(message)
+    val consume by rememberUpdatedState(onConsumed)
+    // Keyed on the host, not the message: clearing the message must not cancel the snackbar showing it.
+    LaunchedEffect(snackbarHostState) {
+        snapshotFlow { latest }.filterNotNull().collectLatest { current ->
+            consume()
+            withTimeoutOrNull(autoDismissMs) {
+                snackbarHostState.showSnackbar(
+                    message = current,
+                    duration = SnackbarDuration.Indefinite,
+                    withDismissAction = true,
+                )
+            }
         }
     }
 }

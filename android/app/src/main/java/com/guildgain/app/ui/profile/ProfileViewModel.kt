@@ -39,10 +39,6 @@ class ProfileViewModel @Inject constructor(
     private val _message = MutableStateFlow<String?>(null)
     val message: StateFlow<String?> = _message.asStateFlow()
 
-    init {
-        refresh()
-    }
-
     private val _notifications = MutableStateFlow<List<NotificationDto>>(emptyList())
     val notifications: StateFlow<List<NotificationDto>> = _notifications.asStateFlow()
 
@@ -68,6 +64,7 @@ class ProfileViewModel @Inject constructor(
         }
     }
 
+    /** Called each time Profile shows: the name, XP and streak change on other screens. */
     fun refresh() {
         viewModelScope.launch { repository.getMe().onSuccess { _me.value = it } }
         viewModelScope.launch { repository.getXpHistory().onSuccess { _xpHistory.value = it } }

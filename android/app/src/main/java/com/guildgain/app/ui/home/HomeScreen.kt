@@ -1,5 +1,6 @@
 package com.guildgain.app.ui.home
 
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -95,6 +96,9 @@ import com.guildgain.app.ui.components.DailyVitalTile
 import com.guildgain.app.ui.components.EmptyStateCard
 import com.guildgain.app.ui.components.GuildAvatar
 import com.guildgain.app.ui.components.HairlineSectionCard
+import com.guildgain.app.ui.components.HeaderButton
+import com.guildgain.app.ui.components.PageHeader
+import com.guildgain.app.ui.components.UnderlineTabs
 import com.guildgain.app.ui.components.HeadToHeadMatchupCard
 import com.guildgain.app.ui.components.HomeSkeleton
 import com.guildgain.app.ui.components.ManualStrengthLogSheet
@@ -236,189 +240,32 @@ fun HomeScreen(
                     },
                     contentPadding = PaddingValues(bottom = 28.dp),
                 ) {
-                    // 1. Seamless Edge-to-Edge Arena Header (flows behind status bar, zero black bar!)
                     item {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(
-                                    Brush.verticalGradient(
-                                        colors = listOf(
-                                            arenaWashTop,
-                                            MaterialTheme.colorScheme.background,
-                                        ),
-                                    ),
-                                )
-                                .statusBarsPadding()
-                                .padding(horizontal = 18.dp)
-                                .padding(top = 6.dp, bottom = 12.dp),
-                            verticalArrangement = Arrangement.spacedBy(14.dp),
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth().height(com.guildgain.app.ui.components.AppTopBarHeight),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
+                        Column {
+                            PageHeader(
+                                title = user?.displayName?.substringBefore(' ')?.let { "Hey, $it" } ?: "Today",
+                                subtitle = todayLabel,
                             ) {
-                                Row(
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.weight(1f),
-                                ) {
-                                    GuildAvatar(
-                                        name = user?.displayName ?: "Athlete",
-                                        avatarUrl = user?.avatarUrl,
-                                        size = 44.dp,
-                                    )
-                                    Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                                        Text(
-                                            text = todayLabel,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                        Text(
-                                            text = user?.displayName?.substringBefore(' ')?.let { "Hey, $it" } ?: "Today",
-                                            style = MaterialTheme.typography.headlineSmall.copy(
-                                                fontWeight = FontWeight.ExtraBold,
-                                                letterSpacing = (-0.5).sp,
-                                            ),
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
-                                }
-
-                                Row(
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    user?.let {
-                                        Surface(
-                                            shape = RoundedCornerShape(999.dp),
-                                            color = MaterialTheme.colorScheme.surfaceContainer,
-                                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
-                                        ) {
-                                            Row(
-                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                            ) {
-                                                Text(
-                                                    text = "L${it.level}",
-                                                    style = GuildGainNumericStyles.MetricSmall.copy(fontWeight = FontWeight.Bold),
-                                                    color = MaterialTheme.colorScheme.onSurface,
-                                                )
-                                                Text("·", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                                Text(
-                                                    text = "${it.totalXp} XP",
-                                                    style = GuildGainNumericStyles.MetricSmall.copy(fontWeight = FontWeight.Bold),
-                                                    color = AmberGold,
-                                                )
-                                            }
-                                        }
-                                    }
-                                    Surface(
-                                        onClick = {
-                                            if (viewModel.healthConnectAvailability == HealthConnectAvailability.AVAILABLE && !hasPermissions) {
-                                                permissionLauncher.launch(viewModel.requiredHealthPermissions)
-                                            } else {
-                                                viewModel.refresh(syncHealth = true)
-                                            }
-                                        },
-                                        shape = RoundedCornerShape(999.dp),
-                                        color = MaterialTheme.colorScheme.primaryContainer,
-                                        modifier = Modifier.size(36.dp),
-                                    ) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.Sync,
-                                                contentDescription = "Sync Health Connect",
-                                                tint = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.size(18.dp),
-                                            )
-                                        }
+                                HeaderButton(Icons.Rounded.Sync, "Sync Health Connect") {
+                                    if (viewModel.healthConnectAvailability == HealthConnectAvailability.AVAILABLE && !hasPermissions) {
+                                        permissionLauncher.launch(viewModel.requiredHealthPermissions)
+                                    } else {
+                                        viewModel.refresh(syncHealth = true)
                                     }
                                 }
                             }
-
-                            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                                listOf("Today", "Feed").forEachIndexed { index, label ->
-                                    SegmentedButton(
-                                        selected = showFeed == (index == 1),
-                                        onClick = { showFeed = index == 1 },
-                                        shape = SegmentedButtonDefaults.itemShape(index, 2),
-                                        icon = {},
-                                        colors = SegmentedButtonDefaults.colors(
-                                            activeContainerColor = MaterialTheme.colorScheme.primary,
-                                            activeContentColor = MaterialTheme.colorScheme.onPrimary,
-                                        ),
-                                    ) { Text(label) }
-                                }
-                            }
-
-                            // Challenge Switcher + Quick Create Pill Row
+                            UnderlineTabs(listOf("Today", "Feed"), if (showFeed) 1 else 0, { showFeed = it == 1 })
                             if (!showFeed) Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState()),
+                                    .horizontalScroll(rememberScrollState())
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 activeCompetitions.forEach { comp ->
-                                    val selected = featured?.id == comp.id
-                                    Surface(
-                                        onClick = { viewModel.selectCompetition(comp.id) },
-                                        shape = RoundedCornerShape(999.dp),
-                                        color = if (selected) {
-                                            MaterialTheme.colorScheme.primary
-                                        } else {
-                                            MaterialTheme.colorScheme.surfaceContainer
-                                        },
-                                        border = if (selected) null else BorderStroke(
-                                            1.dp,
-                                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
-                                        ),
-                                    ) {
-                                        Text(
-                                            text = comp.name,
-                                            style = MaterialTheme.typography.labelMedium.copy(
-                                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                            ),
-                                            color = if (selected) {
-                                                MaterialTheme.colorScheme.onPrimary
-                                            } else {
-                                                MaterialTheme.colorScheme.onSurfaceVariant
-                                            },
-                                            maxLines = 1,
-                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                                        )
-                                    }
+                                    ChallengeChip(comp.name, featured?.id == comp.id) { viewModel.selectCompetition(comp.id) }
                                 }
-                                Surface(
-                                    onClick = onCreateCompetition,
-                                    shape = RoundedCornerShape(999.dp),
-                                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Add,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(16.dp),
-                                        )
-                                        Text(
-                                            text = "New challenge",
-                                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                            maxLines = 1,
-                                        )
-                                    }
-                                }
+                                ChallengeChip("+ New", false, onCreateCompetition)
                             }
                         }
                     }
@@ -435,11 +282,10 @@ fun HomeScreen(
                         return@LazyColumn
                     }
 
-                    // 2. HERO ANCHOR #1 (Above the Fold) — GuildGain Clubhouse Scoreboard Stage
                     item {
-                        Box(modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp)) {
+                        Box(modifier = Modifier.padding(horizontal = 16.dp)) {
                             if (featured != null) {
-                                ClubhouseChallengeStage(
+                                ChallengeCard(
                                     competition = featured,
                                     detail = matchingDetail,
                                     currentUserId = user?.id,
@@ -452,8 +298,6 @@ fun HomeScreen(
                                         FinishState.HIDDEN
                                     },
                                     onFinish = { finishViewModel.open(featured.id) },
-                                    dailyQuestAccent = dailyQuestAccent,
-                                    chartAccent = chartAccent,
                                 )
                             } else {
                                 EmptyStateCard(
@@ -797,342 +641,19 @@ fun HomeScreen(
 }
 
 @Composable
-private fun ClubhouseChallengeStage(
-    competition: CachedCompetitionEntity,
-    detail: CompetitionDetailDto?,
-    currentUserId: String?,
-    unitSystem: UnitSystem,
-    onOpen: () -> Unit,
-    onLogMetric: () -> Unit,
-    finishState: FinishState,
-    onFinish: () -> Unit,
-    dailyQuestAccent: Color,
-    chartAccent: Color,
-) {
-    val unitLabel = detail?.unitLabel ?: detail?.rulesConfig?.unitLabel ?: competition.unitLabel
-    val denominator = competition.targetValue ?: competition.leaderValue.coerceAtLeast(1.0)
-    val progress = (competition.myCurrentValue / denominator).toFloat().coerceIn(0f, 1f)
-    val isFirst = competition.myRank == 1
-    val isDailyRule = competition.winCondition == "DAILY_QUOTA_STREAK" || competition.winCondition == "LAST_STANDING"
-    val playerCount = maxOf(
-        competition.participantCount,
-        detail?.participants?.size ?: 0,
-        if (competition.joined) 1 else 0,
-    )
-    val stripeColor = when {
-        isFirst && playerCount >= 2 -> AmberGold
-        isDailyRule -> dailyQuestAccent
-        else -> MaterialTheme.colorScheme.primary
-    }
-
-    val standing = remember(competition, detail, currentUserId, unitSystem) {
-        computeCompetitionStandingInsight(competition, detail, currentUserId, unitSystem = unitSystem)
-    }
-
-    val todayKey = remember { LocalDate.now().toString() }
-    val punchCells = remember(detail, currentUserId, todayKey) {
-        if (!isDailyRule) return@remember emptyList<PunchCardCell>()
-        val series = detail?.analytics?.dailySeries.orEmpty()
-        if (series.isEmpty()) {
-            val cpNum = detail?.currentPeriod?.periodNumber ?: 1
-            List(14) { i ->
-                val dayNum = i + 1
-                PunchCardCell(
-                    key = "p-$dayNum",
-                    state = when {
-                        dayNum == cpNum -> if ((detail?.currentPeriod?.myValue ?: 0.0) >= (detail?.currentPeriod?.effectiveTarget ?: 1.0)) {
-                            PunchDotState.TODAY_ACTIVE
-                        } else {
-                            PunchDotState.TODAY_PENDING
-                        }
-                        else -> PunchDotState.EMPTY
-                    },
-                )
-            }
-        } else {
-            series.takeLast(21).map { pt ->
-                val myVal = currentUserId?.let { pt.values[it] } ?: 0.0
-                val target = pt.dailyTarget ?: 0.0
-                val met = myVal > 0.0 && (target <= 0.0 || myVal >= target)
-                val isToday = pt.dateKey == todayKey
-                PunchCardCell(
-                    key = pt.dateKey,
-                    state = when {
-                        isToday && met -> PunchDotState.TODAY_ACTIVE
-                        isToday -> PunchDotState.TODAY_PENDING
-                        met -> PunchDotState.CLEARED
-                        else -> PunchDotState.EMPTY
-                    },
-                )
-            }
-        }
-    }
-
+private fun ChallengeChip(label: String, selected: Boolean, onClick: () -> Unit) {
     Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
-        tonalElevation = 0.dp,
-        shadowElevation = 0.dp,
-        modifier = Modifier.fillMaxWidth(),
+        onClick = onClick,
+        shape = CircleShape,
+        color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.surfaceContainer,
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            // Bold colored top accent stripe (Arena signature)
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(4.dp)
-                    .background(stripeColor),
-            )
-
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.Top,
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(end = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            SportCategoryChip(competition.sportCategory)
-                            Text(
-                                text = formatWinCondition(competition.winCondition),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        Text(
-                            text = competition.name,
-                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        Text(
-                            text = standing.headline,
-                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                            color = stripeColor,
-                        )
-                    }
-                    Column(
-                        horizontalAlignment = Alignment.End,
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            FinishButton(state = finishState, onClick = onFinish, outlined = true)
-                            XpPill(competition.calculatedXpPool)
-                        }
-                        Text(
-                            text = formatTimeRemaining(competition.endTime),
-                            style = GuildGainNumericStyles.MetricSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-
-                val h2h = if (detail?.analytics?.mode == "HEAD_TO_HEAD") detail.analytics.headToHead else null
-                if (detail != null && detail.analytics != null && h2h != null) {
-                    HeadToHeadMatchupCard(
-                        competition = detail,
-                        analytics = detail.analytics,
-                        h2h = h2h,
-                        currentUserId = currentUserId,
-                        compact = true,
-                        actions = {
-                            Button(
-                                onClick = onLogMetric,
-                                shape = RoundedCornerShape(999.dp),
-                                elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp),
-                            ) {
-                                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text(if (competition.metricType == "VOLUME_KG") "Log lift" else "Log ${unitLabel ?: "progress"}")
-                            }
-                            OutlinedButton(
-                                onClick = onOpen,
-                                shape = RoundedCornerShape(999.dp),
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                            ) {
-                                Text("Full matchup")
-                            }
-                        },
-                    )
-                } else {
-                    // Scoreboard primary total + full-width stadium progress bar
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.Bottom,
-                        ) {
-                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(
-                                    text = formatMetricValue(competition.myCurrentValue, competition.metricType, unitLabel),
-                                    style = GuildGainNumericStyles.MetricLarge.copy(
-                                        fontSize = 30.sp,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        letterSpacing = (-0.8).sp,
-                                    ),
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                )
-                                Text(
-                                    text = buildString {
-                                        competition.targetValue?.let {
-                                            append("of ${formatMetricValue(it, competition.metricType, unitLabel)} · ")
-                                        }
-                                        append(if (playerCount == 1) "1 player" else "$playerCount players")
-                                    },
-                                    style = GuildGainNumericStyles.MetricSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            Surface(
-                                shape = RoundedCornerShape(999.dp),
-                                color = stripeColor.copy(alpha = 0.16f),
-                            ) {
-                                Text(
-                                    text = "${(progress * 100).toInt()}%",
-                                    style = GuildGainNumericStyles.MetricSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = stripeColor,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                )
-                            }
-                        }
-
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(8.dp)
-                                .clip(RoundedCornerShape(999.dp))
-                                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.09f)),
-                        ) {
-                            if (progress > 0f) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth(progress.coerceAtLeast(0.03f))
-                                        .height(8.dp)
-                                        .clip(RoundedCornerShape(999.dp))
-                                        .background(stripeColor),
-                                )
-                            }
-                        }
-                    }
-
-                    // Tactile punch-card dot grid for daily/progressive challenges
-                    if (isDailyRule && punchCells.isNotEmpty()) {
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            PunchCardDotGrid(
-                                cells = punchCells,
-                                columns = 7,
-                                title = detail?.currentPeriod?.label ?: "Daily rhythm",
-                                summaryLabel = standing.secondaryMetricValue,
-                                accentColor = chartAccent,
-                                dotSize = 11.dp,
-                                spacing = 7.dp,
-                                modifier = Modifier.padding(14.dp),
-                            )
-                        }
-                    }
-
-                    // Rule-aware tonal stat pills
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        TonalStatTile(
-                            label = "Standing",
-                            value = standing.gapLabel,
-                            modifier = Modifier.weight(1f),
-                        )
-                        if (standing.secondaryMetricTitle != null && standing.secondaryMetricValue != null) {
-                            TonalStatTile(
-                                label = standing.secondaryMetricTitle,
-                                value = standing.secondaryMetricValue,
-                                modifier = Modifier.weight(1f),
-                            )
-                        } else {
-                            TonalStatTile(
-                                label = "Payout",
-                                value = standing.payoutLabel,
-                                highlightColor = if (standing.inPayoutZone && standing.projectedXp > 0) AmberGold else null,
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                    }
-
-                    if (standing.secondaryMetricTitle != null && standing.secondaryMetricValue != null) {
-                        TonalStatTile(
-                            label = "Payout",
-                            value = standing.payoutLabel,
-                            highlightColor = if (standing.inPayoutZone && standing.projectedXp > 0) AmberGold else null,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-
-                    // Action row
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Button(
-                            onClick = onLogMetric,
-                            shape = RoundedCornerShape(999.dp),
-                            elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp),
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = if (competition.metricType == "VOLUME_KG") "Log lift" else "Log ${unitLabel ?: "progress"}",
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        OutlinedButton(
-                            onClick = onOpen,
-                            shape = RoundedCornerShape(999.dp),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                            modifier = Modifier.weight(0.75f),
-                        ) {
-                            Text("Standings", maxLines = 1)
-                        }
-                    }
-
-                    if (detail != null && detail.participants.size >= 2) {
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                        ProportionalRaceTrack(
-                            participants = detail.participants,
-                            metricType = detail.metricType,
-                            targetValue = detail.targetValue,
-                            unitLabel = unitLabel,
-                            currentUserId = currentUserId,
-                            elapsedPct = detail.analytics?.timeProgress?.elapsedPct,
-                            dayLabel = detail.analytics?.timeProgress?.dayLabel,
-                            maxMarkers = 4,
-                        )
-                    }
-                }
-            }
-        }
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            color = if (selected) MaterialTheme.colorScheme.background else MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
+        )
     }
 }
 

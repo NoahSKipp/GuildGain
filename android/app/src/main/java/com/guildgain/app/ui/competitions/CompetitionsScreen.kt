@@ -17,11 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.DirectionsRun
-import androidx.compose.material.icons.automirrored.rounded.DirectionsWalk
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.FitnessCenter
-import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -39,7 +35,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.guildgain.app.core.network.dto.CompetitionSummaryDto
@@ -51,6 +46,7 @@ import com.guildgain.app.ui.components.PageHeader
 import com.guildgain.app.ui.components.UnderlineTabs
 import com.guildgain.app.ui.components.formatMetricValue
 import com.guildgain.app.ui.components.formatWinCondition
+import com.guildgain.app.ui.components.sportIcon
 import java.time.Instant
 import java.time.ZoneId
 
@@ -142,17 +138,10 @@ fun CompetitionsScreen(
     }
 }
 
-private fun sportIcon(metricType: String): ImageVector = when (metricType) {
-    "STEPS" -> Icons.AutoMirrored.Rounded.DirectionsWalk
-    "DISTANCE_KM" -> Icons.AutoMirrored.Rounded.DirectionsRun
-    "ACTIVE_MINUTES" -> Icons.Rounded.Timer
-    else -> Icons.Rounded.FitnessCenter
-}
-
 /** Icon tile, name and one line under it; whatever else the row needs goes in [below] and [trailing]. */
 @Composable
 private fun ListRow(
-    metricType: String,
+    sportCategory: String,
     title: String,
     meta: String,
     onClick: () -> Unit,
@@ -169,7 +158,7 @@ private fun ListRow(
                 Modifier.size(44.dp).background(MaterialTheme.colorScheme.surfaceContainer, MaterialTheme.shapes.small),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(sportIcon(metricType), contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
+                Icon(sportIcon(sportCategory), contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
             }
             Column(Modifier.weight(1f)) {
                 Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -192,7 +181,7 @@ private fun ListRow(
 private fun CompetitionListRow(comp: CompetitionSummaryDto, units: UnitSystem, onClick: () -> Unit) {
     val row = remember(comp, units) { competitionRow(comp, units, Instant.now(), ZoneId.systemDefault()) }
     ListRow(
-        metricType = comp.metricType,
+        sportCategory = comp.sportCategory,
         title = comp.name,
         meta = row.meta,
         onClick = onClick,
@@ -245,7 +234,7 @@ private fun TemplateRow(template: CompetitionTemplateDto, units: UnitSystem, onC
         formatMetricValue(it, template.metricType, template.unitLabel, units)
     }
     ListRow(
-        metricType = template.metricType,
+        sportCategory = template.sportCategory,
         title = template.name,
         meta = listOfNotNull(goal, duration).joinToString(" · "),
         onClick = onClick,

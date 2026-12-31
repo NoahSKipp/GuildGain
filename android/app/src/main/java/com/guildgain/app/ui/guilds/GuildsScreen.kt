@@ -150,7 +150,7 @@ fun GuildsScreen(
 
                     if (searchResults.isNotEmpty()) {
                         item { ListLabel("Search results") }
-                        items(searchResults, key = { it.id }) { u ->
+                        items(searchResults, key = { "found-${it.id}" }) { u ->
                             GuildListRow(u.displayName, u.avatarUrl, "@${u.username}") {
                                 when {
                                     friends.accepted.any { it.id == u.id } ->

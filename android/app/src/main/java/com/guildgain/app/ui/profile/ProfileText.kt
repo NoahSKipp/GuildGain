@@ -17,3 +17,7 @@ fun timeAgo(iso: String, now: Instant = Instant.now()): String {
         else -> "${minutes / 1440}d ago"
     }
 }
+
+/** The last three logs; a session's "1 workout" record is not one of them. */
+fun <T> recentLogs(logs: List<T>, metricType: (T) -> String): List<T> =
+    logs.filter { metricType(it) != "WORKOUT_COUNT" }.take(3)

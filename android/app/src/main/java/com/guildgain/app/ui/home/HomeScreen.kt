@@ -204,6 +204,10 @@ fun HomeScreen(
                     featured?.let { finishViewModel.load(it.id) }
                 }
 
+                LaunchedEffect(featured?.id, featured?.myCurrentValue) {
+                    featured?.let { viewModel.refreshDetail(it.id) }
+                }
+
                 val openSmartLog: (CachedCompetitionEntity?, CompetitionDetailDto?) -> Unit = { comp, detail ->
                     if (comp == null || comp.metricType == "VOLUME_KG") {
                         showStrengthSheet = true

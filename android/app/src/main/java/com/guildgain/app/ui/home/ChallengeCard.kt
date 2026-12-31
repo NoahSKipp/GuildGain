@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -12,11 +13,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.DirectionsRun
-import androidx.compose.material.icons.automirrored.rounded.DirectionsWalk
-import androidx.compose.material.icons.rounded.FitnessCenter
-import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -42,6 +38,7 @@ import com.guildgain.app.core.prefs.UnitSystem
 import com.guildgain.app.ui.components.AppCard
 import com.guildgain.app.ui.components.GuildAvatar
 import com.guildgain.app.ui.components.formatMetricValue
+import com.guildgain.app.ui.components.sportIcon
 import com.guildgain.app.ui.feed.FinishState
 
 fun ordinal(n: Int): String = "$n" + when {
@@ -58,7 +55,9 @@ fun challengeSubtitle(rank: Int?, players: Int, gap: String?, timeLeft: String):
 
 /** How full the ring is. Without a target it measures against the leader. */
 fun ringFraction(mine: Double, target: Double?, leader: Double): Float {
-    val whole = target?.takeIf { it > 0.0 } ?: leader
+    // Banked surplus can leave nothing to do today.
+    if (target != null && target <= 0.0) return 1f
+    val whole = target ?: leader
     return if (whole > 0.0) (mine / whole).toFloat().coerceIn(0f, 1f) else 0f
 }
 
@@ -66,13 +65,6 @@ private fun shortGap(label: String): String? = when {
     label.startsWith("Lead +") -> label.removePrefix("Lead +") + " ahead"
     label == "Leading field" || label == "Join to track" -> null
     else -> label
-}
-
-private fun metricIcon(metricType: String) = when (metricType) {
-    "STEPS" -> Icons.AutoMirrored.Rounded.DirectionsWalk
-    "DISTANCE_KM" -> Icons.AutoMirrored.Rounded.DirectionsRun
-    "ACTIVE_MINUTES" -> Icons.Rounded.Timer
-    else -> Icons.Rounded.FitnessCenter
 }
 
 private fun logLabel(metricType: String, unitLabel: String?): String = "Log " + when {
@@ -83,6 +75,9 @@ private fun logLabel(metricType: String, unitLabel: String?): String = "Log " + 
     metricType == "REPS" -> "reps"
     else -> "progress"
 }
+
+/** Side by side totals say nothing about today's quota, so a daily challenge keeps the ring. */
+fun showsDuel(headToHead: Boolean, daily: Boolean): Boolean = headToHead && !daily
 
 /** The selected challenge on Today: where you stand, one number, and what you can do about it. */
 @Composable
@@ -113,7 +108,7 @@ fun ChallengeCard(
         timeLeft = period?.label?.replaceFirstChar { it.lowercase() } ?: formatTimeRemaining(competition.endTime),
     )
 
-    val duel = detail?.analytics?.headToHead?.takeIf { detail.analytics.mode == "HEAD_TO_HEAD" }
+    val duel = detail?.analytics?.headToHead?.takeIf { showsDuel(detail.analytics.mode == "HEAD_TO_HEAD", daily) }
     val left = duel?.let { h -> detail.participants.find { it.userId == h.leftUserId } }
     val right = duel?.let { h -> detail.participants.find { it.userId == h.rightUserId } }
 
@@ -127,7 +122,7 @@ fun ChallengeCard(
                 Modifier.size(44.dp).background(MaterialTheme.colorScheme.secondary.copy(alpha = 0.13f), MaterialTheme.shapes.small),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(metricIcon(competition.metricType), contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
+                Icon(sportIcon(competition.sportCategory), contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
             }
         }
         Spacer(Modifier.height(20.dp))
@@ -139,10 +134,12 @@ fun ChallengeCard(
                 Side(right, right.userId == currentUserId, format(right.currentValue), Modifier.weight(1f))
             }
         } else {
-            val mine = period?.myValue ?: me?.currentValue ?: competition.myCurrentValue
+            // The cached total is refreshed by every log; the detail may be older.
+            val mine = period?.myValue ?: competition.myCurrentValue
             val target = period?.effectiveTarget ?: competition.targetValue
             val shown = format(mine)
             val caption = when {
+                period != null && period.effectiveTarget <= 0.0 -> "today, quota already covered"
                 period != null -> "of ${format(period.effectiveTarget)}" +
                     if (period.label.startsWith("Day")) " today" else " · ${period.label.lowercase()}"
                 competition.targetValue != null -> "of ${format(competition.targetValue)}"
@@ -187,15 +184,23 @@ fun ChallengeCard(
                 onClick = onLogMetric,
                 shape = MaterialTheme.shapes.medium,
                 elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp),
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
                 modifier = Modifier.weight(3f).heightIn(min = 52.dp),
             ) {
-                Text(logLabel(competition.metricType, unitLabel), style = MaterialTheme.typography.titleMedium, maxLines = 1)
+                Text(
+                    logLabel(competition.metricType, unitLabel),
+                    style = MaterialTheme.typography.titleMedium,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
             if (finishState != FinishState.HIDDEN) {
                 OutlinedButton(
                     onClick = onFinish,
                     enabled = finishState == FinishState.ENABLED,
                     shape = MaterialTheme.shapes.medium,
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
                     modifier = Modifier.weight(2f).heightIn(min = 52.dp),
                 ) {
                     val word = when {
@@ -203,7 +208,7 @@ fun ChallengeCard(
                         period != null -> "Finish day"
                         else -> "Finish"
                     }
-                    Text(word, style = MaterialTheme.typography.titleMedium, maxLines = 1)
+                    Text(word, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
         }

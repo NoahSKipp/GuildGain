@@ -346,10 +346,10 @@ fun ProfileScreen(
             }
 
             item { SectionHeader("Recent logs", "+ Log lift") { showStrengthSheet = true } }
-            if (cachedActivities.isEmpty()) {
+            if (recentLogs(cachedActivities) { it.metricType }.isEmpty()) {
                 item { Muted("No workouts logged yet. Sync Health Connect or log a session.") }
             } else {
-                items(cachedActivities.take(3), key = { "log-" + it.id }) { act ->
+                items(recentLogs(cachedActivities) { it.metricType }, key = { "log-" + it.id }) { act ->
                     Column {
                         Row(
                             Modifier.padding(horizontal = 4.dp, vertical = 8.dp),

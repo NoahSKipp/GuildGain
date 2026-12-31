@@ -97,6 +97,11 @@ class HomeViewModel @Inject constructor(
         refresh(syncHealth = appSettingsStore.settings.value.autoSyncOnOpen)
     }
 
+    /** After a log made elsewhere, today's quota on the card is only current once reloaded. */
+    fun refreshDetail(id: String) {
+        viewModelScope.launch { loadCompetitionDetail(id) }
+    }
+
     fun selectCompetition(id: String) {
         _selectedCompetitionId.value = id
         viewModelScope.launch {

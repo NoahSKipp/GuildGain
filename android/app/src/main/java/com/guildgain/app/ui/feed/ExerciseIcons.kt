@@ -22,10 +22,10 @@ internal val SquatIcon = stickFigure("Squat", headX = 10f, headY = 4.5f) {
     moveTo(9.5f, 10f); lineTo(18f, 10f) // arms out
 }
 
-internal val PullUpIcon = stickFigure("PullUp", headX = 12f, headY = 7f) {
+internal val PullUpIcon = stickFigure("PullUp", headX = 12f, headY = 6.5f) {
     moveTo(3f, 2.5f); lineTo(21f, 2.5f) // bar
-    moveTo(7f, 2.5f); lineTo(12f, 11f); lineTo(17f, 2.5f) // arms
-    moveTo(12f, 11f); lineTo(12f, 16f); lineTo(9f, 21f) // body and one leg
+    moveTo(6f, 2.5f); lineTo(7.5f, 9.5f); lineTo(12f, 11.5f); lineTo(16.5f, 9.5f); lineTo(18f, 2.5f) // bent arms, clear of the head
+    moveTo(12f, 11.5f); lineTo(12f, 16f); lineTo(9f, 21f) // body and one leg
     moveTo(12f, 16f); lineTo(15f, 21f)
 }
 

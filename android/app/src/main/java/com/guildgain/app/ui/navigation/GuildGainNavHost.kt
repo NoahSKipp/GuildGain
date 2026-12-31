@@ -1,5 +1,6 @@
 package com.guildgain.app.ui.navigation
 
+import com.guildgain.app.ui.feed.FeedPostScreen
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -176,6 +177,16 @@ fun GuildGainNavHost(
                     },
                     onOpenCompetition = { id -> navController.navigate("competition/$id") },
                     onOpenGuild = { id -> navController.navigate("guild/$id") },
+                    onOpenPost = { id -> navController.navigate("feed/$id") },
+                )
+            }
+
+            composable("feed/{postId}") { entry ->
+                val appSettings by homeViewModel.appSettings.collectAsState()
+                FeedPostScreen(
+                    postId = entry.arguments?.getString("postId").orEmpty(),
+                    onBack = { navController.popBackStack() },
+                    unitSystem = appSettings.unitSystem,
                 )
             }
 

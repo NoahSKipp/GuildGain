@@ -1,5 +1,11 @@
 package com.guildgain.app.ui.home
 
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.guildgain.app.ui.feed.FeedViewModel
+import com.guildgain.app.ui.feed.feedItems
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.guildgain.app.ui.feed.FinishButton
 import com.guildgain.app.ui.feed.FinishDayDialog
@@ -113,8 +119,14 @@ fun HomeScreen(
     onCreateCompetition: () -> Unit,
     onOpenCompetition: (String) -> Unit,
     onOpenGuild: (String) -> Unit,
+    onOpenPost: (String) -> Unit,
     finishViewModel: FinishDayViewModel = hiltViewModel(),
+    feedViewModel: FeedViewModel = hiltViewModel(),
 ) {
+    val feed by feedViewModel.state.collectAsState()
+    var showFeed by rememberSaveable { mutableStateOf(false) }
+    // Runs when Feed is picked and again on the way back from another screen.
+    LaunchedEffect(showFeed) { if (showFeed) feedViewModel.update() }
     val dayStatus by finishViewModel.status.collectAsState()
     val finishUi by finishViewModel.ui.collectAsState()
     val finishMessage by finishViewModel.message.collectAsState()
@@ -173,8 +185,8 @@ fun HomeScreen(
         snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { innerPadding ->
         PullToRefreshBox(
-            isRefreshing = isRefreshing,
-            onRefresh = { viewModel.refresh(syncHealth = true) },
+            isRefreshing = if (showFeed) feed.refreshing else isRefreshing,
+            onRefresh = { if (showFeed) feedViewModel.refresh() else viewModel.refresh(syncHealth = true) },
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
@@ -313,8 +325,23 @@ fun HomeScreen(
                                 }
                             }
 
+                            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                                listOf("Today", "Feed").forEachIndexed { index, label ->
+                                    SegmentedButton(
+                                        selected = showFeed == (index == 1),
+                                        onClick = { showFeed = index == 1 },
+                                        shape = SegmentedButtonDefaults.itemShape(index, 2),
+                                        icon = {},
+                                        colors = SegmentedButtonDefaults.colors(
+                                            activeContainerColor = MaterialTheme.colorScheme.primary,
+                                            activeContentColor = MaterialTheme.colorScheme.onPrimary,
+                                        ),
+                                    ) { Text(label) }
+                                }
+                            }
+
                             // Challenge Switcher + Quick Create Pill Row
-                            Row(
+                            if (!showFeed) Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .horizontalScroll(rememberScrollState()),
@@ -378,6 +405,17 @@ fun HomeScreen(
                                 }
                             }
                         }
+                    }
+
+                    if (showFeed) {
+                        feedItems(
+                            state = feed,
+                            onOpenPost = onOpenPost,
+                            onRetry = feedViewModel::retry,
+                            onLoadMore = feedViewModel::loadMore,
+                            unitSystem = appSettings.unitSystem,
+                        )
+                        return@LazyColumn
                     }
 
                     // 2. HERO ANCHOR #1 (Above the Fold) — GuildGain Clubhouse Scoreboard Stage

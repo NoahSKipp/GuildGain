@@ -99,10 +99,17 @@ fun RecapDialog(viewModel: RecapViewModel, onStartToday: () -> Unit) {
     ) {
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             Column(modifier = Modifier.systemBarsPadding().padding(horizontal = 12.dp)) {
-                // 1 is the finished day; Replay runs it from 6am again.
-                val day = remember { Animatable(1f) }
+                // The day plays from 6am (0) to its result (1) as the recap opens, and again on Replay.
+                val day = remember { Animatable(0f) }
                 val stamped = remember { mutableSetOf<String>() }
                 val scope = rememberCoroutineScope()
+                suspend fun play() {
+                    stamped.clear()
+                    day.snapTo(0f)
+                    day.animateTo(1f, tween(REPLAY_MILLIS, easing = LinearEasing))
+                }
+                val loaded = state.recaps.isNotEmpty()
+                LaunchedEffect(loaded) { if (loaded) play() }
                 val pager = rememberPagerState { state.recaps.size }
                 LaunchedEffect(pager.currentPage) { viewModel.showPage(pager.currentPage) }
                 val recap = state.recaps.getOrNull(pager.currentPage)
@@ -122,13 +129,7 @@ fun RecapDialog(viewModel: RecapViewModel, onStartToday: () -> Unit) {
                             style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
                         )
                     }
-                    TextButton(onClick = {
-                        scope.launch {
-                            stamped.clear()
-                            day.snapTo(0f)
-                            day.animateTo(1f, tween(REPLAY_MILLIS, easing = LinearEasing))
-                        }
-                    }) {
+                    TextButton(onClick = { scope.launch { play() } }) {
                         Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
                         Text("Replay")
                     }
@@ -207,8 +208,16 @@ private fun RecapPage(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(5.dp),
     ) {
-        sections.forEach { section ->
+        sections.forEachIndexed { number, section ->
             val challenge = section.challenge
+            if (number > 0) {
+                item(key = "line:${challenge.id}") {
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outline,
+                        modifier = Modifier.padding(top = 10.dp),
+                    )
+                }
+            }
             item(key = challenge.id) { ChallengeHeading(challenge, unitSystem) }
             itemsIndexed(section.entries, key = { _, entry -> "${challenge.id}:${entry.member.user.id}" }) { index, entry ->
                 PersonCard(
@@ -380,6 +389,8 @@ private fun Stamp(stamp: RecapStamp, key: String, delayMillis: Int, stamped: Mut
         color = color,
         maxLines = 1,
         modifier = Modifier
+            // Clear of the name, tilt included.
+            .padding(start = 6.dp)
             .graphicsLayer {
                 val scale = 3f - 2f * landed.value
                 scaleX = scale

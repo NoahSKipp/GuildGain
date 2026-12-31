@@ -11,7 +11,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -26,12 +25,6 @@ import androidx.compose.ui.unit.dp
 import com.guildgain.app.core.network.dto.PersonDto
 
 private const val ROAST_MAX = 140
-
-private fun presets(name: String) = listOf(
-    "Couch 1, $name 0.",
-    "Zero reps. Bold strategy.",
-    "Did your arms take the day off?",
-)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -66,17 +59,10 @@ fun RoastSheet(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            presets(target.username).forEach { preset ->
-                OutlinedButton(
-                    onClick = { text = preset.take(ROAST_MAX) },
-                    enabled = !sending,
-                    modifier = Modifier.fillMaxWidth(),
-                ) { Text(preset) }
-            }
             OutlinedTextField(
                 value = text,
                 onValueChange = { if (it.length <= ROAST_MAX) text = it },
-                placeholder = { Text("Or write your own") },
+                placeholder = { Text("Write your roast") },
                 supportingText = { Text("${text.length}/$ROAST_MAX") },
                 enabled = !sending,
                 maxLines = 3,

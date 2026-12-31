@@ -290,3 +290,46 @@ describe('yesterday in a guild', () => {
     expect(body).toMatchObject({ hidden: true, challenges: [], score: { done: 0, total: 0 } });
   });
 });
+
+describe('the full-guild streak', () => {
+  const both = async (id: string, daysBack: number) => {
+    await log(owner, id, 1, { daysBack });
+    await log(mate, id, 1, { daysBack });
+  };
+
+  it('counts full days', async () => {
+    const id = await challenge(quota(1));
+    for (const daysBack of [0, 1, 2]) await both(id, daysBack);
+    expect((await recap()).streak).toEqual({ days: 3, broken: false });
+  });
+
+  it('a miss breaks it', async () => {
+    const id = await challenge(quota(1));
+    for (const daysBack of [1, 2]) await both(id, daysBack);
+    await log(owner, id, 1);
+    expect((await recap()).streak).toEqual({ days: 2, broken: true });
+  });
+
+  it('days with nobody listed are skipped', async () => {
+    const weekday = (daysBack: number) => new Date(dayStart - daysBack * DAY).getUTCDay() || 7;
+    const id = await challenge(
+      quota(1, { activeDaysOfWeek: [1, 2, 3, 4, 5, 6, 7].filter((d) => d !== weekday(1)) }),
+    );
+    for (const daysBack of [0, 2]) await both(id, daysBack);
+    expect((await recap()).streak).toEqual({ days: 2, broken: false });
+  });
+
+  it('costs one log read', async () => {
+    const id = await challenge({ ...quota(1), startTime: new Date(dayStart - 29 * DAY).toISOString() });
+    await prisma.competitionParticipant.updateMany({
+      where: { competitionId: id },
+      data: { joinedAt: new Date(dayStart - 29 * DAY) },
+    });
+    for (let daysBack = 0; daysBack < 30; daysBack++) await both(id, daysBack);
+    await new Promise((r) => setTimeout(r, 100));
+    const before = logReads;
+    expect((await recap()).streak).toEqual({ days: 30, broken: false });
+    await new Promise((r) => setTimeout(r, 100));
+    expect(logReads - before).toBe(1);
+  });
+});

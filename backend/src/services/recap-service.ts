@@ -38,6 +38,8 @@ interface Challenge {
 }
 
 const HOUR = 3_600_000;
+/** How many days back a streak is counted, the recap's own day included. */
+const STREAK_DAYS = 30;
 const DAILY_TOTAL = /^hc:(day|agg):/;
 
 type Entrant = { joinedAt: Date; user: Person };
@@ -202,6 +204,30 @@ function scoreOf(challenges: Challenge[]): { done: number; total: number } {
   return { done: [...done.values()].filter(Boolean).length, total: done.size };
 }
 
+/**
+ * Consecutive days on which everyone listed did it, ending on the given day, or on the
+ * day before when it was missed. Days with nobody listed neither count nor break it.
+ */
+function streakOn(history: History, window: DayWindow): { days: number; broken: boolean } {
+  let days = 0;
+  let broken = false;
+  for (let back = 0; back < STREAK_DAYS; back++) {
+    const shift = back * 24 * HOUR;
+    const score = scoreOf(
+      challengesOn(history, {
+        localDate: new Date(Date.parse(window.localDate) - shift).toISOString().slice(0, 10),
+        dayStart: new Date(window.dayStart.getTime() - shift),
+        dayEnd: new Date(window.dayEnd.getTime() - shift),
+      }),
+    );
+    if (score.total === 0) continue;
+    if (score.done === score.total) days++;
+    else if (back === 0) broken = true;
+    else break;
+  }
+  return { days, broken };
+}
+
 export async function buildRecap(
   prisma: PrismaClient,
   guildId: string,
@@ -213,16 +239,17 @@ export async function buildRecap(
     prisma.user.findUniqueOrThrow({ where: { id: viewerId }, select: { preferences: true } }),
   ]);
   const hidden = !normalizeUserPreferences(viewer.preferences).showGuildBoard;
+  const from = new Date(window.dayStart.getTime() - (STREAK_DAYS - 1) * 24 * HOUR);
   const history = hidden
     ? { competitions: [], logsByUser: new Map<string, ActivityLog[]>() }
-    : await loadHistory(prisma, guildId, window.dayStart, window.dayEnd);
+    : await loadHistory(prisma, guildId, from, window.dayEnd);
   const challenges = challengesOn(history, window);
   return {
     localDate: window.localDate,
     guild,
     hidden,
     score: scoreOf(challenges),
-    streak: { days: 0, broken: false },
+    streak: streakOn(history, window),
     challenges,
   };
 }

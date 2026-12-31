@@ -619,7 +619,7 @@ private fun GuildStandingCard(
             modifier = Modifier.padding(top = 14.dp, bottom = 6.dp),
             color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
         )
-        entries.take(3).forEach { entry ->
+        entries.forEach { entry ->
             val isMe = currentUserId != null && entry.userId == currentUserId
             val first = entry.rank == 1
             Row(

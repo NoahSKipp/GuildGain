@@ -70,7 +70,7 @@ function dayFilter(userId: string, competitionId: string, dayStart: Date, dayEnd
   };
 }
 
-function countedSessions(logs: ActivityLog[], competition: Competition): DaySession[] {
+export function countedSessions(logs: ActivityLog[], competition: Competition): DaySession[] {
   const rules = parseRulesConfig(competition.rulesConfig);
   const weights =
     competition.winCondition === 'MULTI_METRIC_POINTS' ? (rules?.metricWeights ?? []) : [];
@@ -108,7 +108,7 @@ function pointsFor(log: ActivityLog, weights: MetricWeightConfig[], competitionI
 }
 
 /** The quota of the period the day falls in, or else the target of the whole challenge. */
-function dayGoal(competition: Competition, localDate: string): Goal | null {
+export function dayGoal(competition: Competition, localDate: string): Goal | null {
   const rules = parseRulesConfig(competition.rulesConfig);
   if (!rules || rules.cadence === 'NONE') {
     const target = competition.targetValue;

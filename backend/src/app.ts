@@ -22,6 +22,7 @@ import { adminRoutes } from './routes/admin.js';
 import { competitionRoutes } from './routes/competitions.js';
 import { friendRoutes } from './routes/friends.js';
 import { dailyPostRoutes } from './routes/daily-posts.js';
+import { recapRoutes } from './routes/recap.js';
 import { guildRoutes } from './routes/guilds.js';
 import { healthRoutes } from './routes/health.js';
 import { socialRoutes } from './routes/social.js';
@@ -160,6 +161,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   await app.register(activityRoutes, { prisma, redis });
   await app.register(socialRoutes, { prisma, env });
   await app.register(dailyPostRoutes, { prisma });
+  await app.register(recapRoutes, { prisma });
 
   const webDistDir = await resolveWebDistDir(env.WEB_DIST_DIR);
   if (webDistDir) {

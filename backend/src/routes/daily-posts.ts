@@ -37,14 +37,14 @@ const feedQuery = z.object({
 const commentParam = z.object({ postId: z.string().uuid(), commentId: z.string().uuid() });
 const commentBody = z.object({ text: z.string().trim().min(1).max(500) });
 
-const windowShape = {
+export const windowShape = {
   localDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   dayStart: z.string().datetime(),
   dayEnd: z.string().datetime(),
 };
 
 /** A local day lasts 23 to 25 hours, and its date must agree with its bounds. */
-function isLocalDay(w: { localDate: string; dayStart: string; dayEnd: string }): boolean {
+export function isLocalDay(w: { localDate: string; dayStart: string; dayEnd: string }): boolean {
   const start = Date.parse(w.dayStart);
   const hours = (Date.parse(w.dayEnd) - start) / HOUR;
   if (hours < 23 || hours > 25) return false;

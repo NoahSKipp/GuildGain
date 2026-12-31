@@ -17,7 +17,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -135,7 +134,7 @@ fun ChallengeCard(
         else -> shortGap(standing.gapLabel) ?: caption
     }
 
-    AppCard {
+    AppCard(padding = 14.dp) {
         Row(
             modifier = Modifier.fillMaxWidth().clickable(onClick = onOpen),
             verticalAlignment = Alignment.CenterVertically,
@@ -145,7 +144,7 @@ fun ChallengeCard(
                 Box(contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(
                         progress = { ringFraction(mine, target, competition.leaderValue) },
-                        modifier = Modifier.size(76.dp),
+                        modifier = Modifier.size(68.dp),
                         color = MaterialTheme.colorScheme.secondary,
                         trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                         strokeWidth = 7.dp,
@@ -163,7 +162,7 @@ fun ChallengeCard(
                     )
                 }
             }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(competition.name, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 standingLine?.takeIf { it.isNotBlank() }?.let {
                     Text(it, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.secondary)
@@ -184,9 +183,7 @@ fun ChallengeCard(
             }
         }
 
-        Spacer(Modifier.height(16.dp))
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Button(
                 onClick = onLogMetric,

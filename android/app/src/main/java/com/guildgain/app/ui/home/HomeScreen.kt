@@ -230,7 +230,7 @@ fun HomeScreen(
                             drawRect(barColor, size = Size(size.width, statusBar.getTop(this).toFloat()))
                         }
                     },
-                    contentPadding = PaddingValues(bottom = 28.dp),
+                    contentPadding = PaddingValues(bottom = 16.dp),
                 ) {
                     item {
                         Column {
@@ -252,7 +252,7 @@ fun HomeScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .horizontalScroll(rememberScrollState())
-                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                    .padding(horizontal = 16.dp, vertical = 10.dp),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 activeCompetitions.forEach { comp ->
@@ -307,8 +307,8 @@ fun HomeScreen(
                         val needsConnect =
                             viewModel.healthConnectAvailability == HealthConnectAvailability.AVAILABLE && !hasPermissions
                         Column(
-                            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 28.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             SectionHeader(
                                 title = "Activity",
@@ -331,7 +331,7 @@ fun HomeScreen(
                             val activeGoal = appSettings.dailyActiveMinutesGoal
                             val unitSystem = appSettings.unitSystem
 
-                            AppCard(padding = 10.dp) {
+                            AppCard(padding = 8.dp) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     DailyVitalTile(
                                         icon = Icons.AutoMirrored.Rounded.DirectionsWalk,
@@ -355,7 +355,7 @@ fun HomeScreen(
                                         modifier = Modifier.weight(1f),
                                     )
                                 }
-                                Spacer(Modifier.height(8.dp))
+                                Spacer(Modifier.height(4.dp))
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     DailyVitalTile(
                                         icon = Icons.Rounded.Timer,
@@ -385,8 +385,8 @@ fun HomeScreen(
 
                     item {
                         Column(
-                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 28.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             SectionHeader("This week")
                             WeekCard(dailyHealth, selectedMetric, appSettings.unitSystem)
@@ -396,8 +396,8 @@ fun HomeScreen(
                     primaryGuild?.let { guild ->
                         item {
                             Column(
-                                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 28.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
                                 SectionHeader(guild.name, action = "Full table", onAction = { onOpenGuild(guild.id) })
                                 GuildStandingCard(
@@ -409,8 +409,6 @@ fun HomeScreen(
                             }
                         }
                     }
-
-                    item { Spacer(modifier = Modifier.height(16.dp)) }
                 }
             }
         }
@@ -512,7 +510,7 @@ private fun WeekCard(summary: DailyHealthSummary, metric: HealthCadenceMetric, u
     }
     val max = week.maxOfOrNull { it.valueFor(metric) }?.coerceAtLeast(1.0) ?: 1.0
 
-    AppCard {
+    AppCard(padding = 14.dp) {
         Text(
             formatMetricValue(week.sumOf { it.valueFor(metric) }, metric.metricType, null, unitSystem),
             style = MaterialTheme.typography.headlineMedium,
@@ -522,9 +520,9 @@ private fun WeekCard(summary: DailyHealthSummary, metric: HealthCadenceMetric, u
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(10.dp))
         Row(
-            modifier = Modifier.fillMaxWidth().height(96.dp),
+            modifier = Modifier.fillMaxWidth().height(if (week.any { it.valueFor(metric) > 0.0 }) 72.dp else 30.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             week.forEach { day ->

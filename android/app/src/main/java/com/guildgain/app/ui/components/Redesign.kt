@@ -49,8 +49,8 @@ fun PageHeader(
         modifier = modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .heightIn(min = 76.dp)
-            .padding(start = 20.dp, end = 16.dp, top = 12.dp, bottom = 8.dp),
+            .heightIn(min = 56.dp)
+            .padding(start = 20.dp, end = 16.dp, top = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
@@ -98,7 +98,7 @@ fun UnderlineTabs(
                         .selectable(selected = isSelected, role = Role.Tab, onClick = { onSelect(index) }),
                 ) {
                     Row(
-                        modifier = Modifier.padding(top = 12.dp, bottom = 10.dp),
+                        modifier = Modifier.padding(top = 8.dp, bottom = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {

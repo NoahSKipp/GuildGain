@@ -523,6 +523,8 @@ export const competitionRoutes: FastifyPluginAsync<CompetitionRoutesOptions> = a
       opts.prisma,
       competition,
       isParticipant ? request.user.id : null,
+      undefined,
+      analyticsLogs,
     );
     const schedulePreview = previewCompetitionSchedule({
       startTime: competition.startTime,

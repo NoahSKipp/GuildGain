@@ -16,6 +16,8 @@ const REDIS_URL = process.env.REDIS_URL ?? 'redis://127.0.0.1:6379';
 const HOUR = 3_600_000;
 /** Database queries made so far, to show a page costs the same however many posts it has. */
 let queries = 0;
+/** Reads of the activity log, to show a page loads it only once. */
+let logReads = 0;
 
 interface Member {
   token: string;
@@ -94,7 +96,10 @@ function finish(who: Member, competitionId: string, body: object = {}, window = 
 beforeAll(async () => {
   uploadDir = await fs.mkdtemp(path.join(os.tmpdir(), 'guildgain-daily-'));
   prisma = new PrismaClient({ datasources: { db: { url: DATABASE_URL } }, log: [{ emit: 'event', level: 'query' }] });
-  (prisma as PrismaClient<never, 'query'>).$on('query', () => queries++);
+  (prisma as PrismaClient<never, 'query'>).$on('query', (event) => {
+    queries++;
+    if (event.query.startsWith('SELECT') && event.query.includes('"activity_logs"')) logReads++;
+  });
 
   await prisma.guildEvent.deleteMany();
   await prisma.xpLedger.deleteMany();
@@ -209,7 +214,8 @@ describe('finishing a challenge day', () => {
     const id = await createChallenge();
     await log(owner, id, 2, { recordedAt: iso(-1 * HOUR) });
     const yesterday = {
-      localDate: iso(-24 * HOUR).slice(0, 10),
+      // The date at local noon, so the day is valid whatever time the tests run.
+      localDate: iso(-12.5 * HOUR).slice(0, 10),
       dayStart: iso(-24.5 * HOUR),
       dayEnd: iso(-0.5 * HOUR),
     };
@@ -667,5 +673,54 @@ describe('repeat work is not paid for twice', () => {
     const few = await cost(sync(2));
     // One spare: a cached setting can expire between the two.
     expect(await cost(sync(30))).toBeLessThanOrEqual(few + 1);
+  });
+
+  it('syncing new records costs no more for many than for few', async () => {
+    const sync = (prefix: string, count: number) => () =>
+      call(owner, 'POST', '/api/v1/activities/sync', {
+        records: Array.from({ length: count }, (_, i) => ({
+          externalRecordId: `hc:${prefix}:${i}`,
+          metricType: 'STEPS',
+          value: 10,
+          recordedAt: iso(-HOUR),
+        })),
+      });
+    expect((await sync('warm', 1)()).statusCode).toBe(200);
+    const few = await cost(sync('few', 2));
+    // One spare for an expiring cached setting.
+    expect(await cost(sync('many', 30))).toBeLessThanOrEqual(few + 1);
+  });
+
+  it('a record repeated within one sync is stored once', async () => {
+    const record = {
+      externalRecordId: 'hc:twice:1',
+      metricType: 'STEPS',
+      value: 50,
+      recordedAt: iso(-HOUR),
+    };
+    const res = await call(owner, 'POST', '/api/v1/activities/sync', { records: [record, record] });
+    expect(res.json()).toMatchObject({ inserted: 1, skippedDuplicates: 1 });
+    expect(await prisma.activityLog.count({ where: { externalRecordId: 'hc:twice:1' } })).toBe(1);
+  });
+
+  it('a challenge page reads the activity log once', async () => {
+    const id = await createChallenge({
+      winCondition: 'DAILY_QUOTA_STREAK',
+      rulesConfig: { cadence: 'DAILY', progression: { type: 'FIXED', baseTarget: 1 } },
+    });
+    await log(owner, id, 0.5);
+    await settle();
+    const before = logReads;
+    const res = await call(owner, 'GET', `/api/v1/competitions/${id}`);
+    await settle();
+    expect(res.json().currentPeriod).toHaveProperty('myValue');
+    expect(logReads - before).toBe(1);
+  });
+
+  it('uploaded images can be cached for good', async () => {
+    await fs.writeFile(path.join(uploadDir, 'avatars', 'cache-check.png'), 'x');
+    const res = await app.inject({ method: 'GET', url: '/uploads/avatars/cache-check.png' });
+    expect(res.statusCode).toBe(200);
+    expect(res.headers['cache-control']).toBe('public, max-age=31536000, immutable');
   });
 });

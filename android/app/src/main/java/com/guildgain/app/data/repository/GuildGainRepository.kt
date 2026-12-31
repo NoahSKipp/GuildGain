@@ -1,5 +1,8 @@
 package com.guildgain.app.data.repository
 
+import com.guildgain.app.core.media.shrinkPhoto
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import android.content.Context
 import android.net.Uri
 import com.guildgain.app.core.auth.TokenStorage
@@ -517,15 +520,19 @@ class GuildGainRepository @Inject constructor(
         dao.clearActivities()
     }
 
-    private fun uriToMultipart(uri: Uri): MultipartBody.Part? {
-        val mime = context.contentResolver.getType(uri) ?: "image/jpeg"
-        val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return null
+    private suspend fun uriToMultipart(uri: Uri): MultipartBody.Part? = withContext(Dispatchers.IO) {
+        val type = context.contentResolver.getType(uri) ?: "image/jpeg"
+        val original = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+            ?: return@withContext null
+        val shrunk = shrinkPhoto(original, type)
+        val mime = shrunk?.mimeType ?: type
+        val bytes = shrunk?.bytes ?: original
         val ext = when {
             mime.contains("png") -> "png"
             mime.contains("webp") -> "webp"
             else -> "jpg"
         }
         val body = bytes.toRequestBody(mime.toMediaTypeOrNull())
-        return MultipartBody.Part.createFormData("file", "avatar.$ext", body)
+        MultipartBody.Part.createFormData("file", "avatar.$ext", body)
     }
 }

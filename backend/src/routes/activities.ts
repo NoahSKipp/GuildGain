@@ -81,6 +81,20 @@ export const activityRoutes: FastifyPluginAsync<ActivityRoutesOptions> = async (
       );
     let known = await loadKnown();
 
+    // New records are collected and written together.
+    const pending = new Map<string, Prisma.ActivityLogCreateManyInput>();
+    const insertPending = async () => {
+      if (pending.size === 0) return;
+      const { count } = await opts.prisma.activityLog.createMany({
+        data: [...pending.values()],
+        skipDuplicates: true,
+      });
+      inserted += count;
+      // A concurrent sync may have stored some of them first.
+      skippedDuplicates += pending.size - count;
+      pending.clear();
+    };
+
     for (const item of parsed.data.records) {
       const recordedAt = new Date(item.recordedAt);
       // A daily Health Connect total replaces the old one-row-per-record entries for that day
@@ -90,6 +104,8 @@ export const activityRoutes: FastifyPluginAsync<ActivityRoutesOptions> = async (
         const dayStart = typeof meta.dayStart === 'string' ? new Date(meta.dayStart) : null;
         const dayEnd = typeof meta.dayEnd === 'string' ? new Date(meta.dayEnd) : null;
         if (dayStart && dayEnd && !Number.isNaN(dayStart.getTime()) && !Number.isNaN(dayEnd.getTime())) {
+          // Anything queued for this day must be stored first, so it is replaced too.
+          await insertPending();
           const replaced = await opts.prisma.activityLog.deleteMany({
             where: {
               userId,
@@ -103,6 +119,17 @@ export const activityRoutes: FastifyPluginAsync<ActivityRoutesOptions> = async (
             },
           });
           if (replaced.count > 0) known = await loadKnown();
+        }
+      }
+
+      const queued = pending.get(item.externalRecordId);
+      if (queued) {
+        if (isAggregateId(item.externalRecordId) && queued.value !== item.value) {
+          await insertPending();
+          known = await loadKnown();
+        } else {
+          skippedDuplicates++;
+          continue;
         }
       }
 
@@ -129,33 +156,22 @@ export const activityRoutes: FastifyPluginAsync<ActivityRoutesOptions> = async (
         continue;
       }
 
-      try {
-        const added = await opts.prisma.activityLog.create({
-          data: {
-            userId,
-            competitionId: null,
-            source: 'HEALTH_CONNECT',
-            externalRecordId: item.externalRecordId,
-            metricType: item.metricType,
-            value: item.value,
-            metadata: (item.metadata ?? undefined) as Prisma.InputJsonValue | undefined,
-            recordedAt,
-          },
-        });
-        known.set(item.externalRecordId, { id: added.id, value: added.value });
-        inserted++;
-        touchedMetrics.add(item.metricType);
-        if (!latestTimestamp || recordedAt > latestTimestamp) {
-          latestTimestamp = recordedAt;
-        }
-      } catch (err) {
-        if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
-          skippedDuplicates++;
-        } else {
-          throw err;
-        }
+      pending.set(item.externalRecordId, {
+        userId,
+        competitionId: null,
+        source: 'HEALTH_CONNECT',
+        externalRecordId: item.externalRecordId,
+        metricType: item.metricType,
+        value: item.value,
+        metadata: (item.metadata ?? undefined) as Prisma.InputJsonValue | undefined,
+        recordedAt,
+      });
+      touchedMetrics.add(item.metricType);
+      if (!latestTimestamp || recordedAt > latestTimestamp) {
+        latestTimestamp = recordedAt;
       }
     }
+    await insertPending();
 
     if (latestTimestamp) {
       await recordActivityStreak(opts.prisma, userId, latestTimestamp);

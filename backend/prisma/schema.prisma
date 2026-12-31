@@ -331,6 +331,7 @@ model ActivityLog {
 
   @@unique([userId, externalRecordId])
   @@index([userId, metricType, recordedAt])
+  @@index([userId, recordedAt])
   @@index([competitionId])
   @@map("activity_logs")
 }

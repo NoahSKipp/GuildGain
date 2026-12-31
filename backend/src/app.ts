@@ -104,6 +104,9 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     root: path.resolve(env.UPLOAD_DIR),
     prefix: '/uploads/',
     decorateReply: false,
+    // Upload names are random and never reused, so clients can keep them.
+    maxAge: '1y',
+    immutable: true,
   });
 
   await app.register(swagger, {

@@ -13,6 +13,7 @@ class ChallengeKindTest {
         assertEquals(ChallengeKind.PULLUP, challengeKind("Pull up ladder", null, "REPS"))
         assertEquals(ChallengeKind.SQUAT, challengeKind("Squat month", null, "REPS"))
         assertEquals(ChallengeKind.SWIM, challengeKind("Lake swim", null, "DISTANCE_KM"))
+        assertEquals(ChallengeKind.SWIM, challengeKind("Pool laps", "laps", "REPS"))
         assertEquals(ChallengeKind.CYCLE, challengeKind("Bike to work", null, "DISTANCE_KM"))
         assertEquals(ChallengeKind.WALK, challengeKind("Lunch walks", null, "DISTANCE_KM"))
         assertEquals(ChallengeKind.STRETCH, challengeKind("Plank hold", null, "DURATION_SECONDS"))

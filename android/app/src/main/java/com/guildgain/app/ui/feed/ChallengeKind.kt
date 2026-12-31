@@ -34,7 +34,7 @@ private val NAME_WORDS = listOf(
     ChallengeKind.PUSHUP to """(push|press)[- ]?ups?""",
     ChallengeKind.PULLUP to """(pull|chin)[- ]?ups?""",
     ChallengeKind.SQUAT to """squat\w*""",
-    ChallengeKind.SWIM to """swim\w*""",
+    ChallengeKind.SWIM to """swim\w*|pool""",
     ChallengeKind.CYCLE to """bike|biking|cycl\w*|ride|riding""",
     ChallengeKind.WALK to """walk\w*|hik(e|es|ing)""",
     ChallengeKind.RUN to """run|runs|running|jog\w*|marathon""",

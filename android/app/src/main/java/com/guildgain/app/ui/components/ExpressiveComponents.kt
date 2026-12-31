@@ -565,36 +565,39 @@ fun DailyVitalTile(
             .clip(MaterialTheme.shapes.small)
             .background(if (selected) MaterialTheme.colorScheme.background else Color.Transparent)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(12.dp),
+            .padding(10.dp),
     ) {
-        Box(
-            modifier = Modifier
-                .size(36.dp)
-                .clip(MaterialTheme.shapes.small)
-                .background(ink.copy(alpha = 0.14f)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(imageVector = icon, contentDescription = null, tint = ink, modifier = Modifier.size(20.dp))
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(
+                modifier = Modifier
+                    .size(30.dp)
+                    .clip(MaterialTheme.shapes.small)
+                    .background(ink.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(imageVector = icon, contentDescription = null, tint = ink, modifier = Modifier.size(18.dp))
+            }
+            Column {
+                Text(value, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    caption,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
-        Spacer(Modifier.height(10.dp))
-        Text(value, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(
-            caption,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(6.dp))
         Box(
             Modifier
                 .fillMaxWidth()
-                .height(4.dp)
+                .height(3.dp)
                 .clip(CircleShape)
                 .background(if (progress != null) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f) else Color.Transparent),
         ) {
             if (progress != null && progress > 0f) {
-                Box(Modifier.fillMaxWidth(progress.coerceIn(0.05f, 1f)).height(4.dp).clip(CircleShape).background(ink))
+                Box(Modifier.fillMaxWidth(progress.coerceIn(0.05f, 1f)).height(3.dp).clip(CircleShape).background(ink))
             }
         }
     }

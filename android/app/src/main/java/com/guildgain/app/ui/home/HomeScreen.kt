@@ -107,6 +107,7 @@ import com.guildgain.app.ui.components.formatDistanceValue
 import com.guildgain.app.ui.components.formatMetricValue
 import com.guildgain.app.ui.components.formatWeightValue
 import com.guildgain.app.ui.components.formatWinCondition
+import com.guildgain.app.ui.profile.levelLine
 import com.guildgain.app.ui.components.isAppDarkTheme
 import java.time.Duration
 import java.time.Instant
@@ -155,7 +156,7 @@ fun HomeScreen(
     var selectedMetric by remember { mutableStateOf(HealthCadenceMetric.STEPS) }
     val todayLabel = remember {
         LocalDate.now()
-            .format(DateTimeFormatter.ofPattern("EEEE, MMM d", Locale.US))
+            .format(DateTimeFormatter.ofPattern("EEE, MMM d", Locale.US))
     }
 
     val isDark = isAppDarkTheme()
@@ -234,7 +235,10 @@ fun HomeScreen(
                         Column {
                             PageHeader(
                                 title = user?.displayName?.substringBefore(' ')?.let { "Hey, $it" } ?: "Today",
-                                subtitle = todayLabel,
+                                subtitle = listOfNotNull(
+                                    todayLabel,
+                                    user?.let { levelLine(it.level, it.xpIntoCurrentLevel, it.xpForNextLevel) },
+                                ).joinToString(" · "),
                             ) {
                                 HeaderButton(Icons.Rounded.Sync, "Sync Health Connect") {
                                     if (viewModel.healthConnectAvailability == HealthConnectAvailability.AVAILABLE && !hasPermissions) {

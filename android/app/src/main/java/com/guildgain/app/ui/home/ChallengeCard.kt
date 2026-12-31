@@ -1,6 +1,5 @@
 package com.guildgain.app.ui.home
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,7 +24,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -112,84 +110,77 @@ fun ChallengeCard(
     val left = duel?.let { h -> detail.participants.find { it.userId == h.leftUserId } }
     val right = duel?.let { h -> detail.participants.find { it.userId == h.rightUserId } }
 
-    AppCard {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Column(Modifier.weight(1f).clickable(onClick = onOpen)) {
-                Text(competition.name, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            Box(
-                Modifier.size(44.dp).background(MaterialTheme.colorScheme.secondary.copy(alpha = 0.13f), MaterialTheme.shapes.small),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(sportIcon(competition.sportCategory), contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
-            }
-        }
-        Spacer(Modifier.height(20.dp))
+    // The cached total is refreshed by every log; the detail may be older.
+    val mine = period?.myValue ?: competition.myCurrentValue
+    val target = period?.effectiveTarget ?: competition.targetValue
+    val shown = format(mine)
+    val number = shown.substringBefore(' ')
+    val caption = when {
+        period != null && period.effectiveTarget <= 0.0 -> "today, quota already covered"
+        period != null -> "of ${format(period.effectiveTarget)}" +
+            if (period.label.startsWith("Day")) " today" else " · ${period.label.lowercase()}"
+        competition.targetValue != null -> "of ${format(competition.targetValue)}"
+        else -> shown.substringAfter(' ', "")
+    }
+    val faceOff = left != null && right != null
 
-        if (left != null && right != null) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Side(left, left.userId == currentUserId, format(left.currentValue), Modifier.weight(1f))
-                Text("vs", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Side(right, right.userId == currentUserId, format(right.currentValue), Modifier.weight(1f))
-            }
-        } else {
-            // The cached total is refreshed by every log; the detail may be older.
-            val mine = period?.myValue ?: competition.myCurrentValue
-            val target = period?.effectiveTarget ?: competition.targetValue
-            val shown = format(mine)
-            val caption = when {
-                period != null && period.effectiveTarget <= 0.0 -> "today, quota already covered"
-                period != null -> "of ${format(period.effectiveTarget)}" +
-                    if (period.label.startsWith("Day")) " today" else " · ${period.label.lowercase()}"
-                competition.targetValue != null -> "of ${format(competition.targetValue)}"
-                else -> shown.substringAfter(' ', "")
-            }
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(
-                    progress = { ringFraction(mine, target, competition.leaderValue) },
-                    modifier = Modifier.size(196.dp),
-                    color = MaterialTheme.colorScheme.secondary,
-                    trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                    strokeWidth = 14.dp,
-                    strokeCap = StrokeCap.Round,
-                    gapSize = 0.dp,
-                )
-                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(horizontal = 24.dp)) {
-                    val number = shown.substringBefore(' ')
+    AppCard {
+        Row(
+            modifier = Modifier.fillMaxWidth().clickable(onClick = onOpen),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (!faceOff) {
+                Box(contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(
+                        progress = { ringFraction(mine, target, competition.leaderValue) },
+                        modifier = Modifier.size(76.dp),
+                        color = MaterialTheme.colorScheme.secondary,
+                        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        strokeWidth = 7.dp,
+                        strokeCap = StrokeCap.Round,
+                        gapSize = 0.dp,
+                    )
                     Text(
                         number,
-                        style = TextStyle(
-                            fontFamily = MaterialTheme.typography.titleLarge.fontFamily,
+                        style = MaterialTheme.typography.titleMedium.copy(
                             fontWeight = FontWeight.ExtraBold,
-                            fontSize = if (number.length > 5) 40.sp else 52.sp,
-                            letterSpacing = (-1.5).sp,
+                            fontSize = if (number.length > 5) 13.sp else 18.sp,
                             fontFeatureSettings = "tnum",
                         ),
                         maxLines = 1,
                     )
-                    Text(
-                        caption,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                    )
                 }
+            }
+            Column(Modifier.weight(1f)) {
+                Text(competition.name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (!faceOff) Text("$number $caption".trim(), style = MaterialTheme.typography.bodyMedium)
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Icon(sportIcon(competition.sportCategory), contentDescription = "Open challenge", tint = MaterialTheme.colorScheme.secondary)
+        }
+
+        if (left != null && right != null) {
+            Spacer(Modifier.height(12.dp))
+            Row(Modifier.fillMaxWidth().clickable(onClick = onOpen), verticalAlignment = Alignment.CenterVertically) {
+                Side(left, left.userId == currentUserId, format(left.currentValue), Modifier.weight(1f))
+                Text("vs", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Side(right, right.userId == currentUserId, format(right.currentValue), Modifier.weight(1f))
             }
         }
 
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Button(
                 onClick = onLogMetric,
                 shape = MaterialTheme.shapes.medium,
                 elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp),
                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
-                modifier = Modifier.weight(3f).heightIn(min = 52.dp),
+                modifier = Modifier.weight(3f).heightIn(min = 44.dp),
             ) {
                 Text(
                     logLabel(competition.metricType, unitLabel),
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleSmall,
                     textAlign = TextAlign.Center,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
@@ -201,37 +192,30 @@ fun ChallengeCard(
                     enabled = finishState == FinishState.ENABLED,
                     shape = MaterialTheme.shapes.medium,
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
-                    modifier = Modifier.weight(2f).heightIn(min = 52.dp),
+                    modifier = Modifier.weight(2f).heightIn(min = 44.dp),
                 ) {
                     val word = when {
                         finishState == FinishState.FINISHED -> "Finished"
                         period != null -> "Finish day"
                         else -> "Finish"
                     }
-                    Text(word, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(word, style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
-        Text(
-            if (left != null && right != null) "Full matchup" else "See standings",
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(top = 16.dp, bottom = 4.dp),
-        )
     }
 }
 
 @Composable
 private fun Side(who: CompetitionParticipantDto, isMe: Boolean, total: String, modifier: Modifier) {
-    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        GuildAvatar(name = who.displayName, avatarUrl = who.avatarUrl, size = 56.dp)
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        GuildAvatar(name = who.displayName, avatarUrl = who.avatarUrl, size = 36.dp)
         Text(
             if (isMe) "You" else who.displayName.substringBefore(' '),
             style = MaterialTheme.typography.titleSmall,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        Text(total, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
+        Text(total, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
     }
 }

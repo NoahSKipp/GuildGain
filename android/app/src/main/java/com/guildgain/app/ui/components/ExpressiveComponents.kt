@@ -215,7 +215,7 @@ fun SculpturalGoalDial(
                 text = valueText,
                 style = GuildGainNumericStyles.MetricLarge.copy(
                     fontSize = 30.sp,
-                    fontWeight = FontWeight.ExtraBold,
+                    fontWeight = FontWeight.Bold,
                     letterSpacing = (-1).sp,
                 ),
                 color = MaterialTheme.colorScheme.onSurface,

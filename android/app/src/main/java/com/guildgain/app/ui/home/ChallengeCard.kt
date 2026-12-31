@@ -155,7 +155,7 @@ fun ChallengeCard(
                     Text(
                         number,
                         style = MaterialTheme.typography.titleMedium.copy(
-                            fontWeight = FontWeight.ExtraBold,
+                            fontWeight = FontWeight.Bold,
                             fontSize = if (number.length > 5) 13.sp else 18.sp,
                             fontFeatureSettings = "tnum",
                         ),

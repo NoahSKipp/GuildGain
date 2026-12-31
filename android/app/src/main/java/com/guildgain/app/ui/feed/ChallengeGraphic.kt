@@ -116,7 +116,7 @@ private fun SessionBars(
     val largest = amounts.groupBy { it.metricType }.mapValues { (_, list) -> list.maxOf { it.value } }
     Column(Modifier.fillMaxSize()) {
         ChallengeName(post, kind)
-        Text(total, style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+        Text(total, style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold, maxLines = 1)
         Text(
             caption,
             style = MaterialTheme.typography.bodySmall,
@@ -190,7 +190,7 @@ private fun MedalRing(post: FeedPostDto, kind: ChallengeKind, total: String, cap
                 Text(
                     total,
                     style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.ExtraBold,
+                    fontWeight = FontWeight.Bold,
                     maxLines = 2,
                 )
             }

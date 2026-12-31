@@ -8,6 +8,8 @@ import androidx.compose.ui.platform.LocalContext
 import com.guildgain.app.core.notifications.NotificationScheduler
 import com.guildgain.app.core.notifications.PhoneNotifications
 import com.guildgain.app.ui.feed.FeedPostScreen
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -232,6 +234,9 @@ fun GuildGainNavHost(
         NavHost(
             navController = navController,
             startDestination = TabRoute.Home.route,
+            // The library's default 700 ms fade made every page's colours look late.
+            enterTransition = { EnterTransition.None },
+            exitTransition = { ExitTransition.None },
             modifier = Modifier.padding(bottom = innerPadding.calculateBottomPadding()),
         ) {
             composable(TabRoute.Home.route) { entry ->

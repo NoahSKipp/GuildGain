@@ -19,6 +19,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -136,10 +137,10 @@ internal fun FeedPostBody(post: FeedPostDto, unitSystem: UnitSystem, modifier: M
                 model = resolveAvatarUrl(it),
                 contentDescription = "Post photo",
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
+                modifier = inset.fillMaxWidth().heightIn(max = 360.dp).clip(MaterialTheme.shapes.small),
             )
         }
-        ChallengeGraphic(post, unitSystem)
+        ChallengeGraphic(post, unitSystem, inset.clip(MaterialTheme.shapes.small))
     }
 }
 

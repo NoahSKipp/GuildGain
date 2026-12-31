@@ -452,7 +452,7 @@ fun HomeScreen(
 private fun StreakPill(days: Int) {
     Surface(shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.surfaceContainer, border = cardBorder()) {
         Row(
-            modifier = Modifier.heightIn(min = 44.dp).padding(horizontal = 14.dp),
+            modifier = Modifier.heightIn(min = 36.dp).padding(horizontal = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -471,7 +471,7 @@ private fun StreakPill(days: Int) {
 private fun LevelPill(level: Int, totalXp: Int) {
     Surface(shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.surfaceContainer, border = cardBorder()) {
         Row(
-            modifier = Modifier.heightIn(min = 44.dp).padding(horizontal = 14.dp),
+            modifier = Modifier.heightIn(min = 36.dp).padding(horizontal = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {

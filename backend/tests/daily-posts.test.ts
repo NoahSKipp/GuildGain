@@ -14,6 +14,8 @@ const DATABASE_URL =
   process.env.DATABASE_URL ?? 'postgresql://guildgain:guildgain@127.0.0.1:5432/guildgain?schema=public';
 const REDIS_URL = process.env.REDIS_URL ?? 'redis://127.0.0.1:6379';
 const HOUR = 3_600_000;
+/** Database queries made so far, to show a page costs the same however many posts it has. */
+let queries = 0;
 
 interface Member {
   token: string;
@@ -91,7 +93,8 @@ function finish(who: Member, competitionId: string, body: object = {}, window = 
 
 beforeAll(async () => {
   uploadDir = await fs.mkdtemp(path.join(os.tmpdir(), 'guildgain-daily-'));
-  prisma = new PrismaClient({ datasources: { db: { url: DATABASE_URL } } });
+  prisma = new PrismaClient({ datasources: { db: { url: DATABASE_URL } }, log: [{ emit: 'event', level: 'query' }] });
+  (prisma as PrismaClient<never, 'query'>).$on('query', () => queries++);
 
   await prisma.guildEvent.deleteMany();
   await prisma.xpLedger.deleteMany();
@@ -429,6 +432,28 @@ describe('activity feed', () => {
     const { postId } = await postedDay();
     const post = (await board(mate)).find((p) => p.id === postId);
     expect(post?.text).toBe('Morning miles: finished the day');
+  });
+
+  it('a longer page costs no more database queries', async () => {
+    for (let i = 0; i < 4; i++) {
+      const { postId } = await postedDay(2);
+      await call(mate, 'POST', `/api/v1/feed/${postId}/like`);
+      await call(owner, 'POST', `/api/v1/feed/${postId}/comments`, { text: 'ok' });
+    }
+    const cost = async (url: string) => {
+      const before = queries;
+      expect((await call(mate, 'GET', url)).statusCode).toBe(200);
+      return queries - before;
+    };
+    // Query events can arrive just after the response, so settle before counting.
+    await new Promise((done) => setTimeout(done, 200));
+    for (const path of ['/api/v1/feed', `/api/v1/guilds/${guildId}/posts`]) {
+      const one = await cost(`${path}?limit=1`);
+      await new Promise((done) => setTimeout(done, 200));
+      const many = await cost(`${path}?limit=5`);
+      await new Promise((done) => setTimeout(done, 200));
+      expect(many, path).toBeLessThanOrEqual(one);
+    }
   });
 
   it('board setting off', async () => {

@@ -6,6 +6,7 @@ import {
   getDaySessions,
   likeSummary,
   loadDailyPost,
+  loadDailyPosts,
   personSelect,
   sumByMetric,
 } from '../services/daily-post-service.js';
@@ -147,7 +148,7 @@ export const dailyPostRoutes: FastifyPluginAsync<DailyPostRoutesOptions> = async
     });
     const page = rows.slice(0, limit);
     const last = page.at(-1);
-    const loaded = await Promise.all(page.map((post) => loadDailyPost(prisma, post, userId)));
+    const loaded = await loadDailyPosts(prisma, page, userId);
     return {
       hidden: false,
       posts: loaded.flatMap((daily) => (daily ? [daily.view] : [])),

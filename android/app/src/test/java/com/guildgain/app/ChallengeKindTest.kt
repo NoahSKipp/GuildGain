@@ -40,4 +40,15 @@ class ChallengeKindTest {
     fun `a word inside another word does not count`() {
         assertEquals(ChallengeKind.STRENGTH, challengeKind("Brunch crew", null, "REPS"))
     }
+
+    @Test
+    fun `the chosen sport beats the metric but not the name`() {
+        assertEquals(ChallengeKind.SWIM, challengeKind("Morning laps", null, "DISTANCE_KM", "SWIMMING"))
+        assertEquals(ChallengeKind.CYCLE, challengeKind("Big month", null, "DISTANCE_KM", "CYCLING"))
+        assertEquals(ChallengeKind.WALK, challengeKind("Big month", null, "DISTANCE_KM", "WALKING"))
+        assertEquals(ChallengeKind.STRENGTH, challengeKind("Big month", null, "ACTIVE_MINUTES", "STRENGTH"))
+        assertEquals(ChallengeKind.PUSHUP, challengeKind("Push-up war", null, "REPS", "SWIMMING"))
+        // Running is the form's default, so it says nothing on its own.
+        assertEquals(ChallengeKind.BURN, challengeKind("Big month", null, "CALORIES_KCAL", "RUNNING"))
+    }
 }

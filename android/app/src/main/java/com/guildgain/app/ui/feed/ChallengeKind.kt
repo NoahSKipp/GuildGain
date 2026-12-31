@@ -41,9 +41,21 @@ private val NAME_WORDS = listOf(
     ChallengeKind.STRETCH to """plank\w*|yoga|stretch\w*""",
 ).map { (kind, words) -> kind to Regex("""\b($words)\b""", RegexOption.IGNORE_CASE) }
 
-fun challengeKind(name: String, unitLabel: String?, metricType: String?): ChallengeKind {
+fun challengeKind(
+    name: String,
+    unitLabel: String?,
+    metricType: String?,
+    sportCategory: String? = null,
+): ChallengeKind {
     val words = "$name ${unitLabel.orEmpty()}"
     NAME_WORDS.firstOrNull { (_, regex) -> regex.containsMatchIn(words) }?.let { return it.first }
+    // Running is what the creation form starts on, so only the other sports are a real choice.
+    when (sportCategory) {
+        "SWIMMING" -> return ChallengeKind.SWIM
+        "CYCLING" -> return ChallengeKind.CYCLE
+        "WALKING" -> return ChallengeKind.WALK
+        "STRENGTH" -> return ChallengeKind.STRENGTH
+    }
     return when (metricType) {
         "DISTANCE_KM" -> ChallengeKind.RUN
         "STEPS" -> ChallengeKind.WALK

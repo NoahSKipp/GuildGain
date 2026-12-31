@@ -66,6 +66,8 @@ import com.guildgain.app.core.network.dto.UserPreferencesDto
 import com.guildgain.app.core.network.dto.XpLedgerEntryDto
 import com.guildgain.app.core.prefs.AppSettingsStore
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.Flow
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.MultipartBody
@@ -135,8 +137,10 @@ class GuildGainRepository @Inject constructor(
                 guildsCount = me.stats.guildsCount,
             ),
         )
-        refreshCompetitions()
-        refreshActivities()
+        coroutineScope {
+            launch { refreshCompetitions() }
+            launch { refreshActivities() }
+        }
         me
     }
 

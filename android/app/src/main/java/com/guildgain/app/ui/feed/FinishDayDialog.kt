@@ -81,7 +81,12 @@ fun formatTotals(
     unitSystem: UnitSystem = UnitSystem.METRIC,
 ): String = totals.joinToString(", ") {
     // A custom unit only makes sense for a single metric.
-    formatMetricValue(it.value, it.metricType, unitLabel.takeIf { totals.size == 1 }, unitSystem)
+    val unit = unitLabel?.takeIf { label -> label.isNotBlank() && totals.size == 1 }
+    when {
+        unit == null && it.metricType == "DURATION_SECONDS" -> formatSeconds(it.value)
+        unit == null && it.metricType == "WORKOUT_COUNT" && it.value == 1.0 -> "1 workout"
+        else -> formatMetricValue(it.value, it.metricType, unit, unitSystem)
+    }
 }
 
 fun formatSessionCount(count: Int): String = if (count == 1) "1 session" else "$count sessions"

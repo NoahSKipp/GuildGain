@@ -45,6 +45,14 @@ data class FeedChallengeDto(
     val id: String,
     val name: String,
     val unitLabel: String? = null,
+    val sportCategory: String? = null,
+)
+
+/** What the day's total is up against: a quota (DAY, WEEK, PERIOD) or the whole CHALLENGE. */
+@Serializable
+data class FeedGoalDto(
+    val value: Double,
+    val period: String,
 )
 
 @Serializable
@@ -66,6 +74,7 @@ data class FeedPostDto(
     val commentCount: Int = 0,
     /** What each session added, oldest first. */
     val sessionAmounts: List<TotalDto> = emptyList(),
+    val goal: FeedGoalDto? = null,
 )
 
 @Serializable

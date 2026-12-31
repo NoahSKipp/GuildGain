@@ -8,6 +8,8 @@ import com.guildgain.app.core.network.dto.DayWindowDto
 import com.guildgain.app.core.network.toUserErrorMessage
 import com.guildgain.app.data.repository.GuildGainRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -24,6 +26,8 @@ data class FinishUi(
     val error: String? = null,
 )
 
+private const val RELOAD_SETTLE_MS = 300L
+
 @HiltViewModel
 class FinishDayViewModel @Inject constructor(
     private val repository: GuildGainRepository,
@@ -39,13 +43,17 @@ class FinishDayViewModel @Inject constructor(
     val message: StateFlow<String?> = _message.asStateFlow()
 
     private var statusFor: String? = null
+    private var reload: Job? = null
     private var uploaded: Pair<Uri, String>? = null
 
     /** Refreshes the button state. Call again whenever the day's sessions change. */
     fun load(competitionId: String) {
         if (statusFor != competitionId) _status.value = null
         statusFor = competitionId
-        viewModelScope.launch {
+        reload?.cancel()
+        reload = viewModelScope.launch {
+            // The home screen settles in several steps; only the last of a burst needs an answer.
+            if (_status.value != null) delay(RELOAD_SETTLE_MS)
             repository.getDayStatus(competitionId, dayWindow()).onSuccess {
                 if (statusFor == competitionId) _status.value = it
             }

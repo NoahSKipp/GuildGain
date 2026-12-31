@@ -14,6 +14,7 @@ import com.guildgain.app.core.prefs.AppSettingsState
 import com.guildgain.app.core.prefs.AppSettingsStore
 import com.guildgain.app.data.repository.GuildGainRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -140,24 +141,28 @@ class HomeViewModel @Inject constructor(
                     }
             }
 
-            repository.refreshDashboard()
-            repository.refreshGuilds()
+            // Independent requests go out together, so the wait is the slowest one, not the sum.
+            coroutineScope {
+                launch { repository.refreshDashboard() }
+                launch { repository.refreshGuilds() }
+            }
 
             val activeList = repository.cachedCompetitions.firstOrNull()?.filter { it.status == "ACTIVE" }.orEmpty()
             val featuredId = _selectedCompetitionId.value?.takeIf { id -> activeList.any { it.id == id } }
                 ?: activeList.firstOrNull()?.id
-            if (featuredId != null) {
-                _selectedCompetitionId.value = featuredId
-                loadCompetitionDetail(featuredId)
-            } else {
-                _featuredDetail.value = null
-            }
-
             val guildId = repository.cachedGuilds.firstOrNull()?.firstOrNull()?.id
-            if (guildId != null) {
-                loadGuildLeaderboard(guildId, _guildLeaderboardScope.value)
-            } else {
-                _guildLeaderboard.value = emptyList()
+            coroutineScope {
+                if (featuredId != null) {
+                    _selectedCompetitionId.value = featuredId
+                    launch { loadCompetitionDetail(featuredId) }
+                } else {
+                    _featuredDetail.value = null
+                }
+                if (guildId != null) {
+                    launch { loadGuildLeaderboard(guildId, _guildLeaderboardScope.value) }
+                } else {
+                    _guildLeaderboard.value = emptyList()
+                }
             }
 
             updateLastSyncLabel()

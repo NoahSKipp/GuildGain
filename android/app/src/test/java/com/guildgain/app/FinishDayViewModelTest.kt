@@ -11,6 +11,7 @@ import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
@@ -106,5 +107,16 @@ class FinishDayViewModelTest {
         viewModel.post("", photo)
 
         assertNotNull(viewModel.ui.value?.error)
+    }
+
+    @Test
+    fun `a burst of reloads asks the server once more, not once each`() = runTest {
+        val viewModel = FinishDayViewModel(repository)
+
+        viewModel.load("run")
+        repeat(3) { viewModel.load("run") }
+        advanceUntilIdle()
+
+        coVerify(exactly = 2) { repository.getDayStatus("run", any()) }
     }
 }

@@ -570,28 +570,25 @@ fun DailyVitalTile(
             .clip(MaterialTheme.shapes.small)
             .background(if (selected) MaterialTheme.colorScheme.background else Color.Transparent)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(horizontal = 10.dp, vertical = 8.dp),
+            .padding(10.dp),
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                value,
-                style = MaterialTheme.typography.titleMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            delta?.let { DeltaPill(it) }
+            Icon(imageVector = icon, contentDescription = null, tint = ink, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.weight(1f))
+            // Holds the pill's height so tiles with and without one line up.
+            Box(Modifier.height(22.dp), contentAlignment = Alignment.Center) {
+                delta?.let { DeltaPill(it) }
+            }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(imageVector = icon, contentDescription = null, tint = ink, modifier = Modifier.size(14.dp))
-            Text(
-                caption,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
+        Spacer(Modifier.height(4.dp))
+        Text(value, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(
+            caption,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
         Spacer(Modifier.height(6.dp))
         Box(
             Modifier

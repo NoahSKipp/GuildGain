@@ -331,8 +331,8 @@ fun HomeScreen(
                             val activeGoal = appSettings.dailyActiveMinutesGoal
                             val unitSystem = appSettings.unitSystem
 
-                            AppCard(padding = 8.dp) {
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            AppCard(padding = 4.dp) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                     DailyVitalTile(
                                         icon = Icons.AutoMirrored.Rounded.DirectionsWalk,
                                         value = String.format(Locale.US, "%,d", dailyHealth.stepsToday),
@@ -356,7 +356,7 @@ fun HomeScreen(
                                     )
                                 }
                                 Spacer(Modifier.height(4.dp))
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                     DailyVitalTile(
                                         icon = Icons.Rounded.Timer,
                                         value = "${dailyHealth.activeMinutesToday} min",

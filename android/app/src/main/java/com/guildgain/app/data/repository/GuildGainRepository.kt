@@ -13,6 +13,12 @@ import com.guildgain.app.core.health.HealthConnectManager
 import com.guildgain.app.core.network.GuildGainApi
 import com.guildgain.app.core.network.dto.ActivitySyncRequestDto
 import com.guildgain.app.core.network.dto.CreateGuildPostRequestDto
+import com.guildgain.app.core.network.dto.DayStatusDto
+import com.guildgain.app.core.network.dto.DayWindowDto
+import com.guildgain.app.core.network.dto.FeedPostDetailDto
+import com.guildgain.app.core.network.dto.FeedPostDto
+import com.guildgain.app.core.network.dto.FeedResponseDto
+import com.guildgain.app.core.network.dto.FinishDayRequestDto
 import com.guildgain.app.core.network.dto.CreateProgressPhotoRequestDto
 import com.guildgain.app.core.network.dto.CreateProgressPhotoResponseDto
 import com.guildgain.app.core.network.dto.CreateStakeSuggestionRequestDto
@@ -309,6 +315,26 @@ class GuildGainRepository @Inject constructor(
 
     suspend fun resolveSuggestion(competitionId: String, suggestionId: String, accept: Boolean): Result<Unit> =
         runCatching { api.resolveSuggestion(competitionId, suggestionId, ResolveSuggestionRequestDto(accept)) }
+
+    // Daily challenge posts and the activity feed
+    suspend fun getDayStatus(competitionId: String, window: DayWindowDto): Result<DayStatusDto> =
+        runCatching { api.getDayStatus(competitionId, window.localDate, window.dayStart, window.dayEnd) }
+
+    suspend fun finishDay(
+        competitionId: String,
+        window: DayWindowDto,
+        text: String?,
+        imageUrl: String?,
+    ): Result<FeedPostDto> = runCatching {
+        api.finishDay(
+            competitionId,
+            FinishDayRequestDto(window.localDate, window.dayStart, window.dayEnd, text, imageUrl),
+        )
+    }
+
+    suspend fun getFeed(before: String? = null): Result<FeedResponseDto> = runCatching { api.getFeed(before) }
+
+    suspend fun getFeedPost(postId: String): Result<FeedPostDetailDto> = runCatching { api.getFeedPost(postId) }
 
     suspend fun getGuildPosts(guildId: String): Result<GuildPostsResponseDto> =
         runCatching { api.getGuildPosts(guildId) }

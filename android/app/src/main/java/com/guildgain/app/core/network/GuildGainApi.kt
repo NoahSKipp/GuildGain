@@ -43,6 +43,11 @@ import com.guildgain.app.core.network.dto.UserPreferencesResponseDto
 import com.guildgain.app.core.network.dto.UsersSearchResponseDto
 import com.guildgain.app.core.network.dto.XpHistoryResponseDto
 import com.guildgain.app.core.network.dto.CreateGuildPostRequestDto
+import com.guildgain.app.core.network.dto.DayStatusDto
+import com.guildgain.app.core.network.dto.FeedPostDetailDto
+import com.guildgain.app.core.network.dto.FeedPostDto
+import com.guildgain.app.core.network.dto.FeedResponseDto
+import com.guildgain.app.core.network.dto.FinishDayRequestDto
 import com.guildgain.app.core.network.dto.CreateProgressPhotoRequestDto
 import com.guildgain.app.core.network.dto.CreateProgressPhotoResponseDto
 import com.guildgain.app.core.network.dto.CreateStakeSuggestionRequestDto
@@ -245,6 +250,27 @@ interface GuildGainApi {
 
     @POST("api/v1/activities/manual")
     suspend fun logManualActivity(@Body request: ManualActivityRequestDto)
+
+    // Daily challenge posts and the activity feed
+    @GET("api/v1/competitions/{competitionId}/day")
+    suspend fun getDayStatus(
+        @Path("competitionId") competitionId: String,
+        @Query("localDate") localDate: String,
+        @Query("dayStart") dayStart: String,
+        @Query("dayEnd") dayEnd: String,
+    ): DayStatusDto
+
+    @POST("api/v1/competitions/{competitionId}/finish-day")
+    suspend fun finishDay(
+        @Path("competitionId") competitionId: String,
+        @Body request: FinishDayRequestDto,
+    ): FeedPostDto
+
+    @GET("api/v1/feed")
+    suspend fun getFeed(@Query("before") before: String? = null): FeedResponseDto
+
+    @GET("api/v1/feed/{postId}")
+    suspend fun getFeedPost(@Path("postId") postId: String): FeedPostDetailDto
 
     // Social: photos, guild board, suggestions, notifications
     @Multipart

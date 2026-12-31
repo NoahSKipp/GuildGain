@@ -17,7 +17,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -52,6 +51,7 @@ import java.util.Locale
 fun GuildsScreen(
     viewModel: GuildsViewModel,
     onOpenGuild: (String) -> Unit,
+    onOpenRecap: (String) -> Unit,
 ) {
     val guilds by viewModel.guilds.collectAsState()
     val friends by viewModel.friends.collectAsState()
@@ -118,11 +118,8 @@ fun GuildsScreen(
                                 avatarSize = 52.dp,
                                 onClick = { onOpenGuild(g.id) },
                             ) {
-                                Icon(
-                                    Icons.Rounded.ChevronRight,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
+                                // The row opens the guild; only this opens its recap.
+                                OutlinedButton(onClick = { onOpenRecap(g.id) }) { Text("Recap") }
                             }
                         }
                     }

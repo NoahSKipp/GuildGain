@@ -306,6 +306,7 @@ fun GuildGainNavHost(
                 GuildsScreen(
                     viewModel = guildsViewModel,
                     onOpenGuild = { id -> navController.navigate("guild/$id") },
+                    onOpenRecap = { id -> recapViewModel.open(id) },
                 )
             }
 

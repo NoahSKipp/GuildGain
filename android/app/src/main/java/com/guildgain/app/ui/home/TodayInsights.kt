@@ -139,6 +139,12 @@ private fun accumulateMetric(prev: DailyMetricBucket, metricType: String, value:
     }
 }
 
+/** Percent above or below the daily average of the last seven days, today (last) included. */
+fun deltaVsWeek(days: List<Double>): Int? {
+    val average = days.sum() / 7.0
+    return if (average > 0.0) (((days.last() - average) / average) * 100.0).roundToInt() else null
+}
+
 fun computeDailyHealthSummary(
     activities: List<CachedActivityEntity>,
     now: Instant = Instant.now(),

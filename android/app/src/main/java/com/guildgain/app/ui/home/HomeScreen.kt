@@ -351,6 +351,7 @@ fun HomeScreen(
                                         tone = CapsuleTone.EMERALD,
                                         selected = selectedMetric == HealthCadenceMetric.STEPS,
                                         onClick = { selectedMetric = HealthCadenceMetric.STEPS },
+                                        delta = deltaVsWeek(dailyHealth.daysLast7.map { it.valueFor(HealthCadenceMetric.STEPS) }),
                                         modifier = Modifier.weight(1f),
                                     )
                                     DailyVitalTile(
@@ -360,6 +361,7 @@ fun HomeScreen(
                                         tone = CapsuleTone.CORAL,
                                         selected = selectedMetric == HealthCadenceMetric.DISTANCE_KM,
                                         onClick = { selectedMetric = HealthCadenceMetric.DISTANCE_KM },
+                                        delta = deltaVsWeek(dailyHealth.daysLast7.map { it.valueFor(HealthCadenceMetric.DISTANCE_KM) }),
                                         modifier = Modifier.weight(1f),
                                     )
                                 }
@@ -373,6 +375,7 @@ fun HomeScreen(
                                         tone = CapsuleTone.COBALT,
                                         selected = selectedMetric == HealthCadenceMetric.ACTIVE_MINUTES,
                                         onClick = { selectedMetric = HealthCadenceMetric.ACTIVE_MINUTES },
+                                        delta = deltaVsWeek(dailyHealth.daysLast7.map { it.valueFor(HealthCadenceMetric.ACTIVE_MINUTES) }),
                                         modifier = Modifier.weight(1f),
                                     )
                                     DailyVitalTile(
@@ -382,6 +385,7 @@ fun HomeScreen(
                                         tone = CapsuleTone.VIOLET,
                                         selected = selectedMetric == HealthCadenceMetric.VOLUME_KG,
                                         onClick = { selectedMetric = HealthCadenceMetric.VOLUME_KG },
+                                        delta = deltaVsWeek(dailyHealth.daysLast7.map { it.valueFor(HealthCadenceMetric.VOLUME_KG) }),
                                         modifier = Modifier.weight(1f),
                                     )
                                 }

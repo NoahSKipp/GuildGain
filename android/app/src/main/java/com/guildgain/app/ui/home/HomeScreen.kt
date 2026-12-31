@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -107,7 +108,6 @@ import com.guildgain.app.ui.components.formatDistanceValue
 import com.guildgain.app.ui.components.formatMetricValue
 import com.guildgain.app.ui.components.formatWeightValue
 import com.guildgain.app.ui.components.formatWinCondition
-import com.guildgain.app.ui.profile.levelLine
 import com.guildgain.app.ui.components.isAppDarkTheme
 import java.time.Duration
 import java.time.Instant
@@ -156,7 +156,7 @@ fun HomeScreen(
     var selectedMetric by remember { mutableStateOf(HealthCadenceMetric.STEPS) }
     val todayLabel = remember {
         LocalDate.now()
-            .format(DateTimeFormatter.ofPattern("EEE, MMM d", Locale.US))
+            .format(DateTimeFormatter.ofPattern("EEEE, MMM d", Locale.US))
     }
 
     val isDark = isAppDarkTheme()
@@ -235,11 +235,9 @@ fun HomeScreen(
                         Column {
                             PageHeader(
                                 title = user?.displayName?.substringBefore(' ')?.let { "Hey, $it" } ?: "Today",
-                                subtitle = listOfNotNull(
-                                    todayLabel,
-                                    user?.let { levelLine(it.level, it.xpIntoCurrentLevel, it.xpForNextLevel) },
-                                ).joinToString(" · "),
+                                subtitle = todayLabel,
                             ) {
+                                user?.let { LevelPill(it.level, it.totalXp) }
                                 HeaderButton(Icons.Rounded.Sync, "Sync Health Connect") {
                                     if (viewModel.healthConnectAvailability == HealthConnectAvailability.AVAILABLE && !hasPermissions) {
                                         permissionLauncher.launch(viewModel.requiredHealthPermissions)
@@ -459,6 +457,25 @@ fun HomeScreen(
                 )
             },
         )
+    }
+}
+
+@Composable
+private fun LevelPill(level: Int, totalXp: Int) {
+    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainer) {
+        Row(
+            modifier = Modifier.heightIn(min = 44.dp).padding(horizontal = 14.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("L$level", style = MaterialTheme.typography.labelLarge)
+            Text("·", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                String.format(Locale.US, "%,d XP", totalXp),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.tertiary,
+            )
+        }
     }
 }
 

@@ -6,8 +6,6 @@ import java.util.Locale
 
 fun xpLine(into: Int, forNext: Int): String = String.format(Locale.US, "%,d of %,d XP", into, forNext)
 
-fun levelLine(level: Int, into: Int, forNext: Int): String = "Level $level · ${xpLine(into, forNext)}"
-
 /** "Just now", "5m ago", "3h ago", "2d ago". */
 fun timeAgo(iso: String, now: Instant = Instant.now()): String {
     val then = runCatching { Instant.parse(iso) }.getOrNull() ?: return ""

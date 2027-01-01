@@ -3,6 +3,7 @@ import type { PrismaClient, User } from '@prisma/client';
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
 import { createRemoteJWKSet, decodeJwt, jwtVerify, type JWTPayload } from 'jose';
 import type { AppEnv } from '../config/env.js';
+import { recordTimezone } from '../services/timezone-service.js';
 import {
   getOrInitServerSettings,
   LOCAL_JWT_ISSUER,
@@ -137,7 +138,7 @@ const authPluginImpl: FastifyPluginAsync<AuthPluginOptions> = async (fastify, op
         if (!user) {
           throw new Error('User account no longer exists');
         }
-        request.user = user;
+        request.user = await recordTimezone(opts.prisma, user, request.headers['x-timezone']);
         request.tokenPayload = payload;
         return;
       }
@@ -169,7 +170,7 @@ const authPluginImpl: FastifyPluginAsync<AuthPluginOptions> = async (fastify, op
       });
 
       const user = await provisionOrSyncUser(opts.prisma, payload);
-      request.user = user;
+      request.user = await recordTimezone(opts.prisma, user, request.headers['x-timezone']);
       request.tokenPayload = payload;
     } catch (err) {
       request.log.warn({ err }, 'JWT verification failed');

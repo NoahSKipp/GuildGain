@@ -113,6 +113,7 @@ model ServerSettings {
 }
 
 model User {
+  timezone         String?
   id               String    @id @default(uuid()) @db.Uuid
   authentikSub     String?   @unique @map("authentik_sub")
   username         String    @unique
@@ -254,6 +255,8 @@ model CompetitionTemplate {
 }
 
 model Competition {
+  startDate         String?             @map("start_date")
+  endDate           String?             @map("end_date")
   id                String              @id @default(uuid()) @db.Uuid
   templateId        String?             @map("template_id") @db.Uuid
   guildId           String?             @map("guild_id") @db.Uuid
@@ -299,6 +302,8 @@ model Competition {
 }
 
 model CompetitionParticipant {
+  closedThrough String?  @map("closed_through")
+  skippedDates  String[] @default([]) @map("skipped_dates")
   competitionId    String    @map("competition_id") @db.Uuid
   userId           String    @map("user_id") @db.Uuid
   currentValue     Float     @default(0) @map("current_value")
@@ -320,6 +325,7 @@ model CompetitionParticipant {
 }
 
 model ActivityLog {
+  localDate        String?        @map("local_date")
   id               String         @id @default(uuid()) @db.Uuid
   userId           String         @map("user_id") @db.Uuid
   competitionId    String?        @map("competition_id") @db.Uuid
@@ -473,6 +479,7 @@ enum TiebreakerPhase {
 
 /// Decides a shared 1st place. While it is not DONE, the challenge is over but nothing is paid out.
 model Tiebreaker {
+  playDate String? @map("play_date")
   id            String          @id @default(uuid()) @db.Uuid
   competitionId String          @unique @map("competition_id") @db.Uuid
   phase         TiebreakerPhase @default(CONSENT)

@@ -9,6 +9,7 @@ import {
   nullToUndefined,
 } from '../lib/zod-helpers.js';
 import { recalculateParticipantProgress } from '../services/competition-service.js';
+import { addDays, dateIn } from '../services/day-service.js';
 import { getPhotoStatus } from '../services/photo-policy.js';
 import { recordActivityStreak } from '../services/streak-service.js';
 import { calculateStrengthVolumeKg } from '../services/xp-engine.js';
@@ -49,6 +50,13 @@ const meActivitiesQuerySchema = z.object({
 
 function isAggregateId(id: string): boolean {
   return id.startsWith('hc:agg:') || id.startsWith('hc:day:');
+}
+
+/** The date the phone stamped, unless it is more than a day from the server's own reckoning. */
+function healthDate(stamped: unknown, recordedAt: Date, zone: string | null): string | null {
+  if (!zone) return null;
+  const date = dateIn(recordedAt, zone);
+  return [addDays(date, -1), date, addDays(date, 1)].includes(stamped as string) ? (stamped as string) : date;
 }
 
 export const activityRoutes: FastifyPluginAsync<ActivityRoutesOptions> = async (fastify, opts) => {
@@ -165,6 +173,7 @@ export const activityRoutes: FastifyPluginAsync<ActivityRoutesOptions> = async (
         value: item.value,
         metadata: (item.metadata ?? undefined) as Prisma.InputJsonValue | undefined,
         recordedAt,
+        localDate: healthDate(item.metadata?.localDate, recordedAt, request.user.timezone),
       });
       touchedMetrics.add(item.metricType);
       if (!latestTimestamp || recordedAt > latestTimestamp) {
@@ -280,6 +289,7 @@ export const activityRoutes: FastifyPluginAsync<ActivityRoutesOptions> = async (
           ...(data.progressPhotoId ? { progressPhotoId: data.progressPhotoId } : {}),
         },
         recordedAt,
+        localDate: request.user.timezone ? dateIn(recordedAt, request.user.timezone) : null,
       },
     });
 

@@ -1,11 +1,14 @@
 package com.guildgain.app
 
+import com.guildgain.app.ui.home.cardTimeLeft
 import com.guildgain.app.ui.home.challengeTags
 import com.guildgain.app.ui.home.ordinal
 import com.guildgain.app.ui.home.ringFraction
 import com.guildgain.app.ui.home.showsDuel
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import java.time.Instant
+import java.time.ZoneOffset
 
 class ChallengeCardTest {
     @Test
@@ -22,6 +25,14 @@ class ChallengeCardTest {
         assertEquals(listOf("5h 10m left"), challengeTags(1, 1, "5h 10m left"))
         assertEquals(listOf("Ended"), challengeTags(null, 4, "Ended"))
         assertEquals(listOf("1st", "Day 4"), challengeTags(1, 2, "Day 4"))
+    }
+
+    @Test
+    fun `days left are calendar days, as on Compete`() {
+        val now = Instant.parse("2027-01-01T13:00:00Z")
+        assertEquals("29d left", cardTimeLeft("2027-01-30T11:00:00Z", now, ZoneOffset.UTC))
+        assertEquals("5h 0m left", cardTimeLeft("2027-01-01T18:00:00Z", now, ZoneOffset.UTC))
+        assertEquals("Ended", cardTimeLeft("2027-01-01T12:00:00Z", now, ZoneOffset.UTC))
     }
 
     @Test

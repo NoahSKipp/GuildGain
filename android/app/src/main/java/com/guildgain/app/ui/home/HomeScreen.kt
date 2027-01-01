@@ -308,6 +308,8 @@ fun HomeScreen(
                                         tone = CapsuleTone.EMERALD,
                                         selected = selectedMetric == HealthCadenceMetric.STEPS,
                                         onClick = { selectedMetric = HealthCadenceMetric.STEPS },
+                                        progress = dailyHealth.stepsToday / stepsGoal.toFloat().coerceAtLeast(1f),
+                                        delta = deltaVsWeek(dailyHealth.daysLast7.map { it.valueFor(HealthCadenceMetric.STEPS) }),
                                         modifier = Modifier.weight(1f),
                                     )
                                     DailyVitalTile(
@@ -317,6 +319,7 @@ fun HomeScreen(
                                         tone = CapsuleTone.CORAL,
                                         selected = selectedMetric == HealthCadenceMetric.DISTANCE_KM,
                                         onClick = { selectedMetric = HealthCadenceMetric.DISTANCE_KM },
+                                        delta = deltaVsWeek(dailyHealth.daysLast7.map { it.valueFor(HealthCadenceMetric.DISTANCE_KM) }),
                                         modifier = Modifier.weight(1f),
                                     )
                                 }
@@ -329,6 +332,8 @@ fun HomeScreen(
                                         tone = CapsuleTone.COBALT,
                                         selected = selectedMetric == HealthCadenceMetric.ACTIVE_MINUTES,
                                         onClick = { selectedMetric = HealthCadenceMetric.ACTIVE_MINUTES },
+                                        progress = dailyHealth.activeMinutesToday / activeGoal.toFloat().coerceAtLeast(1f),
+                                        delta = deltaVsWeek(dailyHealth.daysLast7.map { it.valueFor(HealthCadenceMetric.ACTIVE_MINUTES) }),
                                         modifier = Modifier.weight(1f),
                                     )
                                     DailyVitalTile(
@@ -338,6 +343,7 @@ fun HomeScreen(
                                         tone = CapsuleTone.VIOLET,
                                         selected = selectedMetric == HealthCadenceMetric.VOLUME_KG,
                                         onClick = { selectedMetric = HealthCadenceMetric.VOLUME_KG },
+                                        delta = deltaVsWeek(dailyHealth.daysLast7.map { it.valueFor(HealthCadenceMetric.VOLUME_KG) }),
                                         modifier = Modifier.weight(1f),
                                     )
                                 }
@@ -560,7 +566,7 @@ private fun GuildStandingCard(
     AppCard(padding = 18.dp) {
         val rank = standing.myRank
         if (rank != null || gap.isEmpty()) {
-            Text("${rank?.let(::ordinal) ?: "-"} of ${standing.totalMembers}", style = MaterialTheme.typography.headlineMedium)
+            Text(rank?.let { "${ordinal(it)} of ${standing.totalMembers}" } ?: "Not ranked yet", style = MaterialTheme.typography.headlineMedium)
         }
         if (gap.isNotEmpty()) Text(gap, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Row(

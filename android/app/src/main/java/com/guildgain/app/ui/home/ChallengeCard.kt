@@ -39,6 +39,9 @@ import com.guildgain.app.ui.components.GuildAvatar
 import com.guildgain.app.ui.components.formatMetricValue
 import com.guildgain.app.ui.components.sportIcon
 import com.guildgain.app.ui.feed.FinishState
+import java.time.Instant
+import java.time.ZoneId
+import java.time.temporal.ChronoUnit
 
 fun ordinal(n: Int): String = "$n" + when {
     n % 100 in 11..13 -> "th"
@@ -54,6 +57,14 @@ private val DAYS_AND_HOURS = Regex("""^(\d+d) \d+h left$""")
 fun challengeTags(rank: Int?, players: Int, timeLeft: String): List<String> {
     val time = timeLeft.replace(DAYS_AND_HOURS, "$1 left")
     return listOfNotNull(rank?.takeIf { players > 1 }?.let(::ordinal), time)
+}
+
+/** Days by the calendar, so Today and Compete agree; under a day it counts hours. */
+fun cardTimeLeft(endIso: String, now: Instant = Instant.now(), zone: ZoneId = ZoneId.systemDefault()): String {
+    val remaining = formatTimeRemaining(endIso, now)
+    if (!DAYS_AND_HOURS.matches(remaining)) return remaining
+    val end = Instant.parse(endIso).atZone(zone).toLocalDate()
+    return "${ChronoUnit.DAYS.between(now.atZone(zone).toLocalDate(), end)}d left"
 }
 
 /** How full the ring is. Without a target it measures against the leader. */
@@ -107,7 +118,7 @@ fun ChallengeCard(
     val tags = challengeTags(
         rank = me?.rank ?: competition.myRank,
         players = players,
-        timeLeft = period?.label ?: formatTimeRemaining(competition.endTime),
+        timeLeft = period?.label ?: cardTimeLeft(competition.endTime),
     )
 
     val duel = detail?.analytics?.headToHead?.takeIf { showsDuel(detail.analytics.mode == "HEAD_TO_HEAD", daily) }

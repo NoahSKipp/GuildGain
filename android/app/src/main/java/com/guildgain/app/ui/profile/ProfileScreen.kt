@@ -14,6 +14,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.TextButton
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import com.guildgain.app.ui.components.AppCard
@@ -312,7 +313,8 @@ fun ProfileScreen(
                                     64.dp,
                                 )
                                 Spacer(Modifier.height(8.dp))
-                                Text(badge.title, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center)
+                                // Wrap between words only: a hyphen inside a short title reads as a mistake.
+                                Text(badge.title, style = MaterialTheme.typography.labelMedium.copy(hyphens = Hyphens.None), textAlign = TextAlign.Center)
                             }
                         }
                         repeat(4 - shown.size) { Spacer(Modifier.weight(1f)) }

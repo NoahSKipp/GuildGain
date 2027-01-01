@@ -292,7 +292,11 @@ describe('yesterday in a guild', () => {
   });
 
   it('a challenge that ended early in the day is left out', async () => {
-    const id = await challenge({ endTime: new Date(dayStart + 2 * HOUR).toISOString() });
+    // Only a challenge on a shared clock can end in the middle of a day.
+    const id = await challenge();
+    await prisma.competition.update({
+      where: { id }, data: { startDate: null, endDate: null, endTime: new Date(dayStart + 2 * HOUR) },
+    });
     expect((await recap()).challenges).toEqual([]);
     await prisma.competition.update({ where: { id }, data: { endTime: new Date(dayStart + 20 * HOUR) } });
     expect((await recap()).challenges).toHaveLength(1);

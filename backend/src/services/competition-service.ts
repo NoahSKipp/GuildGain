@@ -431,6 +431,17 @@ export async function settleCompetition(
   };
 }
 
+/** A delayed job can outlive the end it was queued for: the end moves as players travel. */
+export async function settleIfDue(
+  prisma: PrismaClient,
+  redis: Redis | null,
+  competitionId: string,
+  now = new Date(),
+): Promise<void> {
+  const due = await prisma.competition.count({ where: { id: competitionId, endTime: { lte: now } } });
+  if (due > 0) await settleCompetition(prisma, redis, competitionId, now);
+}
+
 export async function settleExpiredCompetitions(
   prisma: PrismaClient,
   redis: Redis | null,

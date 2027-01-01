@@ -49,6 +49,7 @@ import {
   compareParticipantsForCondition,
   sharedRanks,
 } from '../services/xp-engine.js';
+import { missedBeforeJoining, personalDates, refreshBounds } from '../services/calendar-service.js';
 
 export interface CompetitionRoutesOptions {
   prisma: PrismaClient;
@@ -341,6 +342,13 @@ export const competitionRoutes: FastifyPluginAsync<CompetitionRoutesOptions> = a
 
     const jsonRules = rulesConfig ? (rulesConfig as Prisma.InputJsonValue) : Prisma.DbNull;
 
+    const dates = personalDates(
+      data.winCondition,
+      startTime,
+      endTime,
+      rulesConfig?.timezone || request.user.timezone || 'UTC',
+    );
+
     const created = await opts.prisma.$transaction(async (tx) => {
       let templateId = data.templateId ?? null;
       if (data.saveAsTemplate) {
@@ -378,6 +386,8 @@ export const competitionRoutes: FastifyPluginAsync<CompetitionRoutesOptions> = a
           rulesConfig: jsonRules,
           startTime,
           endTime,
+          startDate: dates?.startDate ?? null,
+          endDate: dates?.endDate ?? null,
           status: initialStatus,
           calculatedXpPool: estPool.poolXp,
           photoPolicy: data.photoPolicy ?? 'NONE',
@@ -392,7 +402,7 @@ export const competitionRoutes: FastifyPluginAsync<CompetitionRoutesOptions> = a
 
       const validUsers = await tx.user.findMany({
         where: { id: { in: [...participantIds] } },
-        select: { id: true },
+        select: { id: true, timezone: true },
       });
 
       for (const u of validUsers) {
@@ -401,6 +411,7 @@ export const competitionRoutes: FastifyPluginAsync<CompetitionRoutesOptions> = a
             competitionId: competition.id,
             userId: u.id,
             stakeAcceptedAt: u.id === request.user.id && stakeType !== 'XP_ONLY' ? now : null,
+            skippedDates: missedBeforeJoining(competition, u.timezone, now),
           },
         });
       }
@@ -418,6 +429,11 @@ export const competitionRoutes: FastifyPluginAsync<CompetitionRoutesOptions> = a
       }
 
       return { competition, participantCount: validUsers.length };
+    });
+
+    await refreshBounds(opts.prisma, created.competition.id);
+    created.competition = await opts.prisma.competition.findUniqueOrThrow({
+      where: { id: created.competition.id },
     });
 
     if (opts.schedulerHooks?.scheduleLifecycle) {
@@ -715,9 +731,11 @@ export const competitionRoutes: FastifyPluginAsync<CompetitionRoutesOptions> = a
         competitionId: competition.id,
         userId: request.user.id,
         stakeAcceptedAt: competition.stakeType !== 'XP_ONLY' ? new Date() : null,
+        skippedDates: missedBeforeJoining(competition, request.user.timezone),
       },
       update: competition.stakeType !== 'XP_ONLY' ? { stakeAcceptedAt: new Date() } : {},
     });
+    await refreshBounds(opts.prisma, competition.id);
 
     const participantCount = await opts.prisma.competitionParticipant.count({
       where: { competitionId: competition.id },

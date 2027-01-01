@@ -5,8 +5,8 @@ import type { Redis } from 'ioredis';
 import { parseRedisConnectionOptions } from '../lib/redis.js';
 import {
   activateDueCompetitions,
-  settleCompetition,
   settleExpiredCompetitions,
+  settleIfDue,
 } from '../services/competition-service.js';
 import { advanceDueTiebreakers } from '../services/tiebreaker-service.js';
 
@@ -57,7 +57,7 @@ export async function startCompetitionScheduler(params: {
         }
         case 'settle': {
           if (job.data.competitionId) {
-            await settleCompetition(params.prisma, params.redis, job.data.competitionId);
+            await settleIfDue(params.prisma, params.redis, job.data.competitionId);
           } else {
             await settleExpiredCompetitions(params.prisma, params.redis);
           }

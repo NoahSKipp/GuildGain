@@ -22,6 +22,7 @@ object PhoneNotifications {
     const val EXTRA_GUILD_ID = "com.guildgain.app.GUILD_ID"
     const val EXTRA_RECAP_DATE = "com.guildgain.app.RECAP_DATE"
     private const val CHANNEL = "activity"
+    private const val REMINDER_CHANNEL = "reminders"
     private const val PREFS = "phone_notifications"
     private const val SHOWN_UP_TO = "shown_up_to"
     private const val REMINDED = "reminded"
@@ -54,11 +55,22 @@ object PhoneNotifications {
         NotificationManagerCompat.from(context).cancelAll()
     }
 
+    fun cancel(context: Context, id: String) {
+        NotificationManagerCompat.from(context).cancel(id, 0)
+    }
+
     fun show(context: Context, notification: NotificationDto) {
         if (!allowed(context)) return
         val manager = NotificationManagerCompat.from(context)
+        // Reminders pop up on screen, and can be silenced apart from everything else.
+        val reminder = notification.type == "REMINDER"
+        val channel = if (reminder) REMINDER_CHANNEL else CHANNEL
         manager.createNotificationChannel(
-            NotificationChannel(CHANNEL, "Activity", NotificationManager.IMPORTANCE_DEFAULT),
+            NotificationChannel(
+                channel,
+                if (reminder) "Challenge reminders" else "Activity",
+                if (reminder) NotificationManager.IMPORTANCE_HIGH else NotificationManager.IMPORTANCE_DEFAULT,
+            ),
         )
         val open = Intent(context, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
@@ -72,12 +84,13 @@ object PhoneNotifications {
             open,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        val built = NotificationCompat.Builder(context, CHANNEL)
+        val built = NotificationCompat.Builder(context, channel)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(notification.title)
             .setContentText(notification.body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(notification.body))
             .setContentIntent(tap)
+            .setPriority(if (reminder) NotificationCompat.PRIORITY_HIGH else NotificationCompat.PRIORITY_DEFAULT)
             .setAutoCancel(true)
             .build()
         try {

@@ -4,12 +4,10 @@ import com.guildgain.app.core.network.dto.CompetitionSummaryDto
 import com.guildgain.app.core.network.dto.CurrentPeriodDto
 import com.guildgain.app.core.network.dto.DayStatusDto
 import com.guildgain.app.core.notifications.dailySlot
-import com.guildgain.app.core.notifications.endsSoon
+import com.guildgain.app.core.notifications.endingStage
 import com.guildgain.app.core.notifications.reminderDetail
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.Instant
 import java.time.LocalDateTime
@@ -31,11 +29,12 @@ class ReminderTest {
     private fun at(hour: Int, minute: Int = 0) = dailySlot(LocalDateTime.of(2027, 1, 1, hour, minute))
 
     @Test
-    fun `asks in the evening and again in the last hour`() {
-        assertNull(at(19, 59))
-        assertEquals("2027-01-01|evening", at(20))
-        assertEquals("2027-01-01|evening", at(22, 59))
-        assertEquals("2027-01-01|last", at(23))
+    fun `asks again and again, closer together towards midnight`() {
+        assertNull(at(17, 59))
+        val slots = listOf(at(18), at(20), at(21), at(22), at(22, 30), at(23), at(23, 30))
+        assertEquals(slots.size, slots.filterNotNull().toSet().size)
+        assertEquals(at(18), at(19, 59))
+        assertEquals("2027-01-01|23:30", at(23, 59))
     }
 
     @Test
@@ -60,9 +59,13 @@ class ReminderTest {
     }
 
     @Test
-    fun `a challenge ending within the hour is flagged whenever that is`() {
-        assertTrue(endsSoon(challenge(0.0, end = "2027-01-01T20:45:00Z"), now))
-        assertFalse(endsSoon(challenge(0.0, end = "2027-01-01T22:00:00Z"), now))
-        assertFalse(endsSoon(challenge(0.0, end = "2027-01-01T19:00:00Z"), now))
+    fun `a challenge about to end is flagged at each step, whenever that is`() {
+        fun stage(end: String) = endingStage(challenge(0.0, end = end), now)?.toMinutes()
+        assertNull(stage("2027-01-02T02:01:00Z"))
+        assertEquals(360L, stage("2027-01-02T02:00:00Z"))
+        assertEquals(180L, stage("2027-01-01T22:00:00Z"))
+        assertEquals(60L, stage("2027-01-01T20:45:00Z"))
+        assertEquals(30L, stage("2027-01-01T20:30:00Z"))
+        assertNull(stage("2027-01-01T19:00:00Z"))
     }
 }

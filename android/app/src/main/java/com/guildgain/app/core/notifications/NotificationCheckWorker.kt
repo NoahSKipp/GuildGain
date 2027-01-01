@@ -14,6 +14,7 @@ import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -53,8 +54,12 @@ class NotificationCheckWorker @AssistedInject constructor(
         val slot = dailySlot(LocalDateTime.now())?.takeUnless { PhoneNotifications.reminded(applicationContext, it) }
         val challenges = repository.activeCompetitions().getOrNull() ?: return
         val today = LocalDate.now()
-        val ending = challenges.filter {
-            endsSoon(it, now) && !PhoneNotifications.reminded(applicationContext, "$today|end|${it.id}")
+        fun endKey(challenge: CompetitionSummaryDto, stage: Duration) =
+            "$today|end|${challenge.id}|${stage.toMinutes()}"
+        val ending = challenges.mapNotNull { challenge ->
+            endingStage(challenge, now)
+                ?.takeUnless { PhoneNotifications.reminded(applicationContext, endKey(challenge, it)) }
+                ?.let { challenge to it }
         }
         if (slot == null && ending.isEmpty()) return
 
@@ -63,13 +68,14 @@ class NotificationCheckWorker @AssistedInject constructor(
         suspend fun status(challenge: CompetitionSummaryDto) =
             challenge.guildId?.let { repository.getDayStatus(challenge.id, window).getOrNull() }
 
-        ending.forEach { challenge ->
+        ending.forEach { (challenge, stage) ->
             val day = status(challenge)
             if (challenge.joined && day?.finished != true) {
                 val detail = reminderDetail(challenge, day, unitSystem) ?: "log anything you haven't yet"
-                post("reminder-${challenge.id}", "${challenge.name} ends within the hour", detail, challenge.id)
+                val left = if (stage.toMinutes() > 60) "${stage.toHours()} hours" else "${stage.toMinutes()} minutes"
+                post("reminder-${challenge.id}", "${challenge.name} ends within $left", detail, challenge.id)
             }
-            PhoneNotifications.markReminded(applicationContext, "$today|end|${challenge.id}")
+            PhoneNotifications.markReminded(applicationContext, endKey(challenge, stage))
         }
 
         if (slot == null) return
@@ -79,11 +85,17 @@ class NotificationCheckWorker @AssistedInject constructor(
         if (open.isNotEmpty() && authManager.isAuthenticated) {
             post(
                 "reminder",
-                if (slot.endsWith("last")) "1 hour left today" else "Did you finish these today?",
+                when (LocalDateTime.now().hour) {
+                    23 -> "Last chance today"
+                    22 -> "Time is running out"
+                    else -> "Did you finish these today?"
+                },
                 open.joinToString("\n") { (challenge, detail) -> "${challenge.name}: $detail" },
                 open.singleOrNull()?.first?.id,
             )
         }
+        // Done since the last nudge: take it down.
+        if (open.isEmpty()) PhoneNotifications.cancel(applicationContext, "reminder")
         PhoneNotifications.markReminded(applicationContext, slot)
     }
 

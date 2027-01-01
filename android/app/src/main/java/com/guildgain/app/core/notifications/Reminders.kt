@@ -7,23 +7,24 @@ import com.guildgain.app.ui.components.formatMetricValue
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDateTime
+import java.time.LocalTime
 
-private const val EVENING_HOUR = 20
+/** Closer together as midnight nears. */
+private val DAILY_TIMES = listOf("18:00", "20:00", "21:00", "22:00", "22:30", "23:00", "23:30")
+    .map(LocalTime::parse)
 
-/** One hour before the day ends at midnight. */
-private const val LAST_CALL_HOUR = 23
-private val ENDING_NOTICE: Duration = Duration.ofHours(1)
+/** Time left before a challenge ends, shortest first. */
+private val ENDING_NOTICES = listOf(30L, 60L, 180L, 360L).map(Duration::ofMinutes)
 
-/** Names the daily reminder due at [now], so each is shown once; null during the rest of the day. */
-fun dailySlot(now: LocalDateTime): String? = when {
-    now.hour >= LAST_CALL_HOUR -> "${now.toLocalDate()}|last"
-    now.hour >= EVENING_HOUR -> "${now.toLocalDate()}|evening"
-    else -> null
-}
+/** Names the daily reminder due at [now], so each is shown once; null before the first one. */
+fun dailySlot(now: LocalDateTime): String? =
+    DAILY_TIMES.lastOrNull { now.toLocalTime() >= it }?.let { "${now.toLocalDate()}|$it" }
 
-fun endsSoon(challenge: CompetitionSummaryDto, now: Instant): Boolean {
-    val end = runCatching { Instant.parse(challenge.endTime) }.getOrNull() ?: return false
-    return end > now && Duration.between(now, end) <= ENDING_NOTICE
+/** The closest notice [challenge] has reached, or null if it is over or not ending yet. */
+fun endingStage(challenge: CompetitionSummaryDto, now: Instant): Duration? {
+    val end = runCatching { Instant.parse(challenge.endTime) }.getOrNull()?.takeIf { it > now } ?: return null
+    val left = Duration.between(now, end)
+    return ENDING_NOTICES.firstOrNull { left <= it }
 }
 
 /** What is left to do today for one challenge, or null when there is nothing to remind about. */

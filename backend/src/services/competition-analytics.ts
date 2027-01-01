@@ -535,8 +535,13 @@ export function computeCompetitionAnalytics(params: {
     const leftName = leftIsViewer ? 'You' : leftParticipant.username;
     const rightName = rightParticipant.username;
 
-    const leadSummary =
-      diff < 0.01
+    const daysAhead = leftParticipant.completedPeriods - rightParticipant.completedPeriods;
+    const byDays = competition.winCondition === 'DAILY_QUOTA_STREAK' && (daysAhead !== 0 || leftParticipant.completedPeriods > 0);
+    const leadSummary = byDays
+      ? daysAhead === 0
+        ? 'Tied on days cleared'
+        : `${daysAhead > 0 ? (leftIsViewer ? "You're ahead" : `${leftName} leads`) : `${rightName} leads`} by ${Math.abs(daysAhead)} day${Math.abs(daysAhead) === 1 ? '' : 's'}`
+      : diff < 0.01
         ? 'Tied — log to break the deadlock'
         : leftParticipant.currentValue > rightParticipant.currentValue
           ? `${leftIsViewer ? "You're ahead" : `${leftName} leads`} by ${formatCompactValue(diff, competition.metricType, competition.unitLabel)}`

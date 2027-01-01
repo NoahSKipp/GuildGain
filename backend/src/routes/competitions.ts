@@ -35,11 +35,12 @@ import {
   previewCompetitionSchedule,
 } from '../services/rules-engine.js';
 import { preserveDailyPosts } from '../services/daily-post-service.js';
-import { computeMoneySettlement } from '../services/stakes.js';
+import { computeMoneySettlement, winnerIds } from '../services/stakes.js';
 import { getPhotoStatus } from '../services/photo-policy.js';
 import {
   calculateXpPool,
   compareParticipantsForCondition,
+  sharedRanks,
 } from '../services/xp-engine.js';
 
 export interface CompetitionRoutesOptions {
@@ -155,7 +156,8 @@ export const competitionRoutes: FastifyPluginAsync<CompetitionRoutesOptions> = a
           compareParticipantsForCondition(a, b, c.winCondition),
         );
         const liveRank = myEntry
-          ? myEntry.finalRank ?? sortedLive.findIndex((p) => p.userId === request.user.id) + 1
+          ? myEntry.finalRank ??
+            sharedRanks(sortedLive, c.winCondition)[sortedLive.findIndex((p) => p.userId === request.user.id)]!
           : null;
         const leaderValue = sortedLive[0]?.currentValue ?? 0;
         const currentPeriod = await getCurrentPeriodForUser(
@@ -538,6 +540,7 @@ export const competitionRoutes: FastifyPluginAsync<CompetitionRoutesOptions> = a
       rulesConfig,
     });
 
+    const liveRanks = sharedRanks(sorted, competition.winCondition);
     const participantDtos = sorted.map((p, index) => ({
       userId: p.userId,
       username: p.user.username,
@@ -548,7 +551,7 @@ export const competitionRoutes: FastifyPluginAsync<CompetitionRoutesOptions> = a
       completedPeriods: p.completedPeriods,
       missedPeriods: p.missedPeriods,
       isEliminated: p.isEliminated,
-      rank: p.finalRank ?? index + 1,
+      rank: p.finalRank ?? liveRanks[index]!,
       xpAwarded: p.xpAwarded,
       goalCompletedAt: p.goalCompletedAt?.toISOString() ?? null,
       joinedAt: p.joinedAt.toISOString(),
@@ -599,7 +602,7 @@ export const competitionRoutes: FastifyPluginAsync<CompetitionRoutesOptions> = a
             stakeType: competition.stakeType,
             stakeAmount: competition.stakeAmount,
             stakeCurrency: competition.stakeCurrency,
-            winnerUserId: competition.winnerUserId,
+            winnerUserIds: winnerIds(competition),
             participants: competition.participants,
           })
         : [];

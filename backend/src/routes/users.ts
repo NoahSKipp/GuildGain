@@ -51,8 +51,13 @@ export const userRoutes: FastifyPluginAsync<UserRoutesOptions> = async (fastify,
         opts.prisma.competitionParticipant.count({
           where: { userId, competition: { status: 'ACTIVE' } },
         }),
-        opts.prisma.competition.count({
-          where: { winnerUserId: userId, status: 'COMPLETED' },
+        opts.prisma.competitionParticipant.count({
+          where: {
+            userId,
+            finalRank: 1,
+            isEliminated: false,
+            competition: { status: 'COMPLETED', winnerUserId: { not: null } },
+          },
         }),
         opts.prisma.guildMember.count({ where: { userId } }),
       ]);

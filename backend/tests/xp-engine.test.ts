@@ -323,3 +323,33 @@ describe('XP Engine — Level Curve & Strength Volume', () => {
     expect(calculateStrengthVolumeKg(5, 5, 102.5)).toBe(2562.5);
   });
 });
+
+describe('XP Engine — daily quota ties', () => {
+  const payout = (players: Array<[string, number, number]>) =>
+    Object.fromEntries(
+      rankAndDistributeXp({
+        poolXp: 4444,
+        winCondition: 'DAILY_QUOTA_STREAK',
+        metricType: 'REPS',
+        participants: players.map(([userId, currentValue, completedPeriods]) => ({ userId, currentValue, completedPeriods })),
+      } as Parameters<typeof rankAndDistributeXp>[0]).map((p) => [p.userId, [p.finalRank, p.xpAwarded]]),
+    );
+
+  it('ignores extra reps between players who cleared the same days', () => {
+    expect(payout([['a', 66_795, 365], ['b', 99_999, 365], ['c', 66_796, 365], ['d', 66_795, 365]])).toEqual({
+      a: [1, 1111], b: [1, 1111], c: [1, 1111], d: [1, 1111],
+    });
+  });
+
+  it('puts one more cleared day above any number of extra reps', () => {
+    expect(payout([['a', 66_795, 365], ['b', 500_000, 364], ['c', 66_000, 364], ['d', 60_000, 300]])).toEqual({
+      a: [1, 3333], b: [2, 555], c: [2, 555], d: [4, 0],
+    });
+  });
+
+  it('does not tie someone who logged with someone who never did', () => {
+    const result = payout([['a', 40, 0], ['b', 30, 0], ['c', 0, 0], ['d', 0, 0]]);
+    expect(result.a![0]).toBe(1);
+    expect(result.b![0]).toBe(2);
+  });
+});

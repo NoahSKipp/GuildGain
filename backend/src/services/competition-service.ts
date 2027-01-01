@@ -502,7 +502,9 @@ export async function settleCompetition(
       stakeCurrency: competition.stakeCurrency,
       prizeText: competition.prizeText,
       penaltyText: competition.penaltyText,
-      winnerUserId,
+      winnerUserIds: payouts
+        .filter((p) => p.finalRank === 1 && p.isActive && !p.isEliminated)
+        .map((p) => p.userId),
       participants: competition.participants,
     });
 

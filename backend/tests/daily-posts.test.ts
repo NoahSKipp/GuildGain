@@ -4,6 +4,7 @@ import path from 'node:path';
 import { PrismaClient } from '@prisma/client';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { settleCompetition } from '../src/services/competition-service.js';
 import { seedPresets } from '../prisma/seed.js';
 import { buildApp } from '../src/app.js';
 import { loadEnv } from '../src/config/env.js';
@@ -737,12 +738,12 @@ describe('challenge timezone', () => {
   it('recounts the days already logged', async () => {
     // A metric no other test logs, since unattached logs count in every challenge.
     const id = await createChallenge({
-      metricType: 'STEPS', winCondition: 'DAILY_QUOTA_STREAK', rulesConfig: rules('UTC'),
+      metricType: 'VOLUME_KG', winCondition: 'DAILY_QUOTA_STREAK', rulesConfig: rules('UTC'),
     });
     // Two logs on one UTC day that fall on two days further west.
     const day = new Date(Date.now() - 24 * HOUR).toISOString().slice(0, 10);
-    await log(owner, id, 1, { metricType: 'STEPS', recordedAt: `${day}T01:00:00.000Z` });
-    await log(owner, id, 1, { metricType: 'STEPS', recordedAt: `${day}T12:00:00.000Z` });
+    await log(owner, id, 1, { metricType: 'VOLUME_KG', recordedAt: `${day}T01:00:00.000Z` });
+    await log(owner, id, 1, { metricType: 'VOLUME_KG', recordedAt: `${day}T12:00:00.000Z` });
     const cleared = async () => {
       const body = (await call(owner, 'GET', `/api/v1/competitions/${id}`)).json();
       return body.participants.find((p: { userId: string }) => p.userId === owner.id).completedPeriods;
@@ -777,5 +778,36 @@ describe('challenge timezone', () => {
     }
     expect((await patch(owner, id, 'Europe/Berlin')).statusCode).toBe(200);
     expect((await call(owner, 'GET', `/api/v1/competitions/${id}`)).json().rulesConfig.timezone).toBe('Europe/Berlin');
+  });
+});
+
+describe('shared first place', () => {
+  it('shows, pays and notifies tied players alike, whatever extra they did', async () => {
+    const id = await createChallenge({
+      metricType: 'DURATION_SECONDS',
+      winCondition: 'DAILY_QUOTA_STREAK',
+      rulesConfig: { timezone: 'UTC', cadence: 'DAILY', progression: { type: 'FIXED', baseTarget: 60 } },
+      stakeType: 'MONEY', stakeAmount: 10, stakeCurrency: 'EUR',
+    });
+    expect((await call(mate, 'POST', `/api/v1/competitions/${id}/join`, { acceptStake: true })).statusCode).toBeLessThan(300);
+    await log(owner, id, 600, { metricType: 'DURATION_SECONDS' });
+    await log(mate, id, 9000, { metricType: 'DURATION_SECONDS' });
+
+    const ranks = async () =>
+      (await call(owner, 'GET', `/api/v1/competitions/${id}`)).json().participants.map((p: { rank: number }) => p.rank);
+    expect(await ranks()).toEqual([1, 1]);
+    for (const who of [owner, mate]) {
+      const mine = (await call(who, 'GET', '/api/v1/competitions')).json().competitions.find((c: { id: string }) => c.id === id);
+      expect(mine.myRank).toBe(1);
+    }
+
+    await settleCompetition(prisma, null, id);
+    expect(await ranks()).toEqual([1, 1]);
+    const detail = (await call(owner, 'GET', `/api/v1/competitions/${id}`)).json();
+    expect(detail.settlement).toEqual([]);
+    expect(new Set(detail.participants.map((p: { xpAwarded: number }) => p.xpAwarded)).size).toBe(1);
+    const notes = await prisma.notification.findMany({ where: { type: { in: ['STAKE_WON', 'STAKE_LOST'] } } });
+    expect(notes.map((n) => n.type)).toEqual(['STAKE_WON', 'STAKE_WON']);
+    expect(notes[0]!.body).toContain('nobody owes anything');
   });
 });

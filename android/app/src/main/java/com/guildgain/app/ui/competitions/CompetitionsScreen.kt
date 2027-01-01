@@ -1,5 +1,6 @@
 package com.guildgain.app.ui.competitions
 
+import com.guildgain.app.ui.components.LocalBottomBarInset
 import com.guildgain.app.ui.components.cardBorder
 import androidx.compose.foundation.border
 import androidx.compose.foundation.background
@@ -87,7 +88,7 @@ fun CompetitionsScreen(
                 }
             }
         },
-        snackbarHost = { SnackbarHost(snackbarHostState) },
+        snackbarHost = { SnackbarHost(snackbarHostState, Modifier.padding(bottom = LocalBottomBarInset.current)) },
     ) { innerPadding ->
         Column(
             modifier = Modifier
@@ -106,7 +107,7 @@ fun CompetitionsScreen(
 
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
+                    contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 8.dp + LocalBottomBarInset.current),
                 ) {
                     if (filtered.isEmpty()) {
                         item {
@@ -126,7 +127,7 @@ fun CompetitionsScreen(
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
+                    contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 8.dp + LocalBottomBarInset.current),
                 ) {
                     items(templates, key = { it.id }) { template ->
                         TemplateRow(template, unitSystem) {

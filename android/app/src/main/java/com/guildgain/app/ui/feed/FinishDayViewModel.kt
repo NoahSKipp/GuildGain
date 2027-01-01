@@ -24,6 +24,8 @@ data class FinishUi(
     val status: DayStatusDto,
     val sending: Boolean = false,
     val error: String? = null,
+    /** True when the app offered the post itself, so the member may put it off. */
+    val optional: Boolean = false,
 )
 
 private const val RELOAD_SETTLE_MS = 300L
@@ -60,20 +62,42 @@ class FinishDayViewModel @Inject constructor(
         }
     }
 
-    fun open(competitionId: String) {
+    /** After a log: offers the post if this log is what reached today's target. */
+    fun offerAfterLog(competitionId: String, reachedBefore: Boolean, userId: String?) {
+        if (reachedBefore) return
+        viewModelScope.launch {
+            val detail = repository.getCompetitionDetail(competitionId).getOrNull()
+            if (targetReached(detail, userId)) open(competitionId, optional = true)
+        }
+    }
+
+    fun dismiss() {
+        if (_ui.value?.optional == true) _ui.value = null
+    }
+
+    /** [onNothingToPost] hears that the day is already posted, or has nothing in it. */
+    fun open(
+        competitionId: String,
+        optional: Boolean = false,
+        window: DayWindowDto = dayWindow(),
+        onNothingToPost: () -> Unit = {},
+    ) {
         statusFor = competitionId
-        val window = dayWindow()
         viewModelScope.launch {
             repository.getDayStatus(competitionId, window)
                 .onSuccess {
                     _status.value = it
-                    if (it.canFinish) _ui.value = FinishUi(competitionId, window, it)
+                    if (it.canFinish) {
+                        _ui.value = FinishUi(competitionId, window, it, optional = optional)
+                    } else {
+                        onNothingToPost()
+                    }
                 }
                 .onFailure { _message.value = it.toUserErrorMessage("Unable to finish right now") }
         }
     }
 
-    fun post(text: String, photo: Uri?) {
+    fun post(text: String, photo: Uri?, onPosted: () -> Unit = {}) {
         val current = _ui.value ?: return
         if (current.sending) return
         _ui.value = current.copy(sending = true, error = null)
@@ -93,6 +117,7 @@ class FinishDayViewModel @Inject constructor(
                     if (statusFor == current.competitionId) {
                         _status.value = current.status.copy(finished = true, canFinish = false)
                     }
+                    onPosted()
                 }
                 .onFailure {
                     if (it.isRefusal()) {

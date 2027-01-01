@@ -1,5 +1,6 @@
 package com.guildgain.app.ui.profile
 
+import com.guildgain.app.ui.components.LocalBottomBarInset
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.RowScope
@@ -14,6 +15,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.TextButton
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import com.guildgain.app.ui.components.AppCard
@@ -236,13 +238,13 @@ fun ProfileScreen(
                 HeaderButton(Icons.Rounded.Settings, "Settings", onOpenSettings)
             }
         },
-        snackbarHost = { SnackbarHost(snackbarHostState) },
+        snackbarHost = { SnackbarHost(snackbarHostState, Modifier.padding(bottom = LocalBottomBarInset.current)) },
     ) { innerPadding ->
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
-            contentPadding = PaddingValues(16.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 16.dp + LocalBottomBarInset.current),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             item {
@@ -315,7 +317,8 @@ fun ProfileScreen(
                                     64.dp,
                                 )
                                 Spacer(Modifier.height(8.dp))
-                                Text(badge.title, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center)
+                                // Wrap between words only: a hyphen inside a short title reads as a mistake.
+                                Text(badge.title, style = MaterialTheme.typography.labelMedium.copy(hyphens = Hyphens.None), textAlign = TextAlign.Center)
                             }
                         }
                         repeat(4 - shown.size) { Spacer(Modifier.weight(1f)) }

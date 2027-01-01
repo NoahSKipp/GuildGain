@@ -18,6 +18,7 @@ export interface DailyPostRoutesOptions {
 }
 
 const HOUR = 3_600_000;
+const FINISH_GRACE_MS = 25 * HOUR;
 const NOTE_BODY_MAX = 120;
 const shorten = (text: string) =>
   text.length > NOTE_BODY_MAX ? `${text.slice(0, NOTE_BODY_MAX - 1)}…` : text;
@@ -352,8 +353,8 @@ export const dailyPostRoutes: FastifyPluginAsync<DailyPostRoutesOptions> = async
     const start = new Date(dayStart);
     const end = new Date(dayEnd);
     const now = Date.now();
-    // An hour of grace for a popup opened just before midnight.
-    if (now < start.getTime() || now >= end.getTime() + HOUR) {
+    // A day stays open through the whole next one (25 hours when the clocks change).
+    if (now < start.getTime() || now >= end.getTime() + FINISH_GRACE_MS) {
       return reply.code(400).send({ error: 'Bad Request', message: 'That day can no longer be finished.' });
     }
     const sessions = await getDaySessions(prisma, userId, competition, start, end);

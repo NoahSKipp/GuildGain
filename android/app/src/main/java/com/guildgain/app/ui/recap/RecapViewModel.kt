@@ -1,6 +1,8 @@
 package com.guildgain.app.ui.recap
 
 import androidx.lifecycle.ViewModel
+import com.guildgain.app.core.network.dto.DayStatusDto
+import com.guildgain.app.core.network.dto.RecapChallengeDto
 import androidx.lifecycle.viewModelScope
 import com.guildgain.app.core.network.dto.DayWindowDto
 import com.guildgain.app.core.network.dto.PersonDto
@@ -38,8 +40,12 @@ data class RecapUiState(
     val error: String? = null,
     /** Asked about before the recap shows: what yesterday left unfinished. */
     val due: List<DueItem> = emptyList(),
+    val unposted: List<UnpostedItem> = emptyList(),
     val logging: Boolean = false,
 )
+
+/** A challenge whose yesterday can still be finished and posted. */
+data class UnpostedItem(val challenge: RecapChallengeDto, val status: DayStatusDto)
 
 @HiltViewModel
 class RecapViewModel @Inject constructor(
@@ -79,6 +85,7 @@ class RecapViewModel @Inject constructor(
                     }
                 }.awaitAll()
             }
+            val unposted = unpostedItems(recaps, window, userId)
             if (_state.value.visible) return@launch
             markOnDismiss = userId to today
             _state.value = RecapUiState(
@@ -88,6 +95,7 @@ class RecapViewModel @Inject constructor(
                 myUserId = userId,
                 unitSystem = settings.unitSystem,
                 due = due,
+                unposted = unposted,
             )
         }
     }
@@ -107,17 +115,17 @@ class RecapViewModel @Inject constructor(
         _state.update { it.copy(logging = true, error = null) }
         viewModelScope.launch {
             var saved = false
+            var error: String? = null
             for (request in requests) {
                 val failure = repository.logManualActivity(request).exceptionOrNull()
                 if (failure != null) {
-                    _state.update {
-                        it.copy(logging = false, error = failure.toUserErrorMessage("Couldn't log that."))
-                    }
-                    return@launch
+                    error = failure.toUserErrorMessage("Couldn't log that.")
+                    break
                 }
                 saved = true
                 _state.update { state -> state.copy(due = state.due.filter { it.challenge.id != request.competitionId }) }
             }
+            // Whatever did save counts, even if something after it failed.
             // If the reload fails, the recap from before is still worth showing.
             val fresh = if (saved) {
                 coroutineScope {
@@ -126,12 +134,41 @@ class RecapViewModel @Inject constructor(
             } else {
                 current.recaps
             }
-            _state.update { it.copy(recaps = fresh, due = emptyList(), logging = false) }
+            // A day with nothing logged before can be posted now.
+            val unposted = if (saved) unpostedItems(current.recaps, window, current.myUserId) else current.unposted
+            _state.update {
+                it.copy(
+                    recaps = fresh,
+                    due = if (error == null) emptyList() else it.due,
+                    unposted = unposted,
+                    logging = false,
+                    error = error,
+                )
+            }
         }
     }
 
     /** Leaves the list without logging anything. */
     fun skipCheck() = _state.update { if (it.logging) it else it.copy(due = emptyList(), error = null) }
+
+    /** Challenges with sessions that day which the member never finished. The server decides. */
+    private suspend fun unpostedItems(recaps: List<RecapDto>, window: DayWindowDto, userId: String?): List<UnpostedItem> =
+        coroutineScope {
+            val mine = recaps.flatMap { it.challenges }.filter { c -> c.members.any { it.user.id == userId } }
+            mine.distinctBy { it.id }.map { challenge ->
+                async {
+                    repository.getDayStatus(challenge.id, window).getOrNull()
+                        ?.takeIf { it.canFinish }
+                        ?.let { UnpostedItem(challenge, it) }
+                }
+            }.awaitAll().filterNotNull()
+        }
+
+    fun posted(competitionId: String) =
+        _state.update { state -> state.copy(unposted = state.unposted.filter { it.challenge.id != competitionId }) }
+
+    /** Leaves the finishing page without posting the rest. */
+    fun skipPosting() = _state.update { it.copy(unposted = emptyList()) }
 
     /** One guild's recap, asked for from its page or from a roast notification. */
     fun open(guildId: String, date: String? = null) {

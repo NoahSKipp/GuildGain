@@ -12,6 +12,7 @@ import com.guildgain.app.core.network.dto.PayoutBreakdownDto
 import com.guildgain.app.ui.home.computeCompetitionStandingInsight
 import com.guildgain.app.ui.home.activeDaysLabel
 import com.guildgain.app.ui.home.computeDailyHealthSummary
+import com.guildgain.app.ui.home.deltaVsWeek
 import com.guildgain.app.ui.home.computeGuildStandingSummary
 import com.guildgain.app.ui.home.formatTimeRemaining
 import com.guildgain.app.ui.home.guildCardRows
@@ -458,6 +459,15 @@ class TodayInsightsTest {
             "50 pushups",
             com.guildgain.app.ui.components.formatMetricValue(50.0, "REPS", "pushups", com.guildgain.app.core.prefs.UnitSystem.IMPERIAL),
         )
+    }
+
+    @Test
+    fun `today against the seven day average`() {
+        assertEquals(100, deltaVsWeek(listOf(10.0, 10.0, 10.0, 10.0, 10.0, 0.0, 20.0)))
+        assertEquals(null, deltaVsWeek(listOf(7.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)))
+        assertEquals(-50, deltaVsWeek(listOf(13.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0)))
+        assertEquals(null, deltaVsWeek(List(7) { 0.0 }))
+        assertEquals(null, deltaVsWeek(emptyList()))
     }
 
     @Test

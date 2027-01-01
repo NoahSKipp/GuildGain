@@ -1,5 +1,6 @@
 package com.guildgain.app
 
+import com.guildgain.app.core.network.dto.DayStatusDto
 import com.guildgain.app.core.network.dto.FeedGoalDto
 import com.guildgain.app.core.network.dto.PersonDto
 import com.guildgain.app.core.network.dto.RecapChallengeDto
@@ -60,6 +61,7 @@ class RecapViewModelTest {
         coEvery { repository.getMyUserId() } returns Result.success("me")
         coEvery { repository.getGuildIds() } returns Result.success(listOf("g1", "g2"))
         coEvery { repository.getRecap(any(), any()) } answers { Result.success(recap(firstArg())) }
+        coEvery { repository.getDayStatus(any(), any()) } returns Result.failure(IOException("not mine"))
     }
 
     @After
@@ -205,6 +207,64 @@ class RecapViewModelTest {
         assertEquals(1, viewModel.state.value.due.size)
         assertFalse(viewModel.state.value.logging)
         assertNotNull(viewModel.state.value.error)
+    }
+
+    private val open = DayStatusDto(localDate = "2026-12-30", sessionCount = 1, canFinish = true)
+
+    @Test
+    fun `a day not yet posted is offered until it is posted`() = runTest {
+        unfinished()
+        coEvery { repository.getDayStatus("c", any()) } returns Result.success(open)
+        val viewModel = model().apply { openIfDue() }
+        assertEquals(listOf("c"), viewModel.state.value.unposted.map { it.challenge.id })
+
+        viewModel.posted("c")
+
+        assertTrue(viewModel.state.value.unposted.isEmpty())
+    }
+
+    @Test
+    fun `logging what was missed makes that day postable`() = runTest {
+        unfinished()
+        coEvery { repository.getDayStatus("c", any()) } returnsMany
+            listOf(Result.success(open.copy(sessionCount = 0, canFinish = false)), Result.success(open))
+        coEvery { repository.logManualActivity(any()) } returns Result.success(Unit)
+        val viewModel = model().apply { openIfDue() }
+        assertTrue(viewModel.state.value.unposted.isEmpty())
+
+        viewModel.checkOff(forty)
+
+        assertEquals(listOf("c"), viewModel.state.value.unposted.map { it.challenge.id })
+    }
+
+    @Test
+    fun `what saved before a failure still counts after skipping`() = runTest {
+        unfinished()
+        fun short(id: String) = RecapChallengeDto(
+            id, id, metricType = "REPS", goal = FeedGoalDto(100.0, "DAY"),
+            members = listOf(RecapMemberDto(PersonDto("me", "Alex", "alex"), "SHORT", 60.0)),
+        )
+        coEvery { repository.getRecap("g1", any()) } returns
+            Result.success(recap("g1").copy(challenges = listOf(short("c"), short("d"))))
+        coEvery { repository.getCompetitionDetail(any()) } returns Result.failure(IOException("no policy"))
+        coEvery { repository.getDayStatus("c", any()) } returns Result.success(open)
+        coEvery { repository.logManualActivity(any()) } returns Result.success(Unit)
+        coEvery { repository.logManualActivity(match { it.competitionId == "d" }) } returns
+            Result.failure(IOException("offline"))
+        val viewModel = model().apply { openIfDue() }
+
+        viewModel.checkOff(mapOf("c" to forty.getValue("c"), "d" to forty.getValue("c")))
+
+        assertEquals(listOf("d"), viewModel.state.value.due.map { it.challenge.id })
+        assertNotNull(viewModel.state.value.error)
+        coVerify(exactly = 2) { repository.getRecap("g1", any()) }
+    }
+
+    @Test
+    fun `only challenges you are in are asked about posting`() = runTest {
+        model().openIfDue()
+
+        coVerify(exactly = 0) { repository.getDayStatus(any(), any()) }
     }
 
     @Test

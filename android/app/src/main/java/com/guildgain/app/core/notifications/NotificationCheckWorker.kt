@@ -15,6 +15,7 @@ class NotificationCheckWorker @AssistedInject constructor(
     @Assisted workerParams: WorkerParameters,
     private val authManager: AuthManager,
     private val repository: GuildGainRepository,
+    private val reminder: ChallengeReminder,
 ) : CoroutineWorker(appContext, workerParams) {
 
     override suspend fun doWork(): Result {
@@ -22,6 +23,8 @@ class NotificationCheckWorker @AssistedInject constructor(
         if (!authManager.isAuthenticated || !PhoneNotifications.allowed(applicationContext)) {
             return Result.success()
         }
+        // A backstop for the alarms, should one be lost.
+        reminder.remind()
         val response = repository.getNotifications().getOrElse {
             return if (runAttemptCount < 3) Result.retry() else Result.failure()
         }

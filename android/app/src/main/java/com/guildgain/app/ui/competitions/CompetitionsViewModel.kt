@@ -206,6 +206,7 @@ class CompetitionsViewModel @Inject constructor(
         sets: Int,
         reps: Int,
         weightKg: Double,
+        onLogged: () -> Unit = {},
     ) {
         viewModelScope.launch {
             val photoId = _pendingPhotoId.value
@@ -215,6 +216,7 @@ class CompetitionsViewModel @Inject constructor(
                     _message.value = "Volume logged!"
                     loadDetail(competitionId)
                     refreshLists()
+                    onLogged()
                 }
                 .onFailure { _message.value = it.toUserErrorMessage("Failed to log volume") }
         }
@@ -228,6 +230,7 @@ class CompetitionsViewModel @Inject constructor(
         sets: Int? = null,
         reps: Int? = null,
         weightKg: Double? = null,
+        onLogged: () -> Unit = {},
     ) {
         viewModelScope.launch {
             repository.logManualActivity(
@@ -247,6 +250,7 @@ class CompetitionsViewModel @Inject constructor(
                     _message.value = "Progress logged!"
                     loadDetail(competitionId)
                     refreshLists()
+                    onLogged()
                 }
                 .onFailure { _message.value = it.toUserErrorMessage("Failed to log progress") }
         }

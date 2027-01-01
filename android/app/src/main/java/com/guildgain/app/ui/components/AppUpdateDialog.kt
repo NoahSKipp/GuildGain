@@ -86,6 +86,8 @@ fun AppUpdateDialog(
                                     .lineSequence()
                                     .map { it.trim() }
                                     .filter { it.isNotBlank() && !it.startsWith("#") && !it.startsWith(">") }
+                                    // The dialog shows plain text, so drop the release page's Markdown marks.
+                                    .map { it.replace("**", "").replace("`", "").replaceFirst(Regex("^[-*] "), "• ") }
                                     .take(4)
                                     .joinToString("\n"),
                                 style = MaterialTheme.typography.bodySmall,

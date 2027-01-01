@@ -39,6 +39,10 @@ import com.guildgain.app.ui.components.GuildAvatar
 import com.guildgain.app.ui.components.formatMetricValue
 import com.guildgain.app.ui.components.sportIcon
 import com.guildgain.app.ui.feed.FinishState
+import java.time.Duration
+import java.time.Instant
+import java.time.ZoneId
+import java.time.temporal.ChronoUnit
 
 fun ordinal(n: Int): String = "$n" + when {
     n % 100 in 11..13 -> "th"
@@ -48,12 +52,15 @@ fun ordinal(n: Int): String = "$n" + when {
     else -> "th"
 }
 
-private val DAYS_AND_HOURS = Regex("""^(\d+d) \d+h left$""")
+/** "3rd", "29d left". A rank means nothing when nobody else is in. */
+fun challengeTags(rank: Int?, players: Int, timeLeft: String): List<String> =
+    listOfNotNull(rank?.takeIf { players > 1 }?.let(::ordinal), timeLeft)
 
-/** "3rd", "29d left". A rank means nothing when nobody else is in, and hours don't matter days out. */
-fun challengeTags(rank: Int?, players: Int, timeLeft: String): List<String> {
-    val time = timeLeft.replace(DAYS_AND_HOURS, "$1 left")
-    return listOfNotNull(rank?.takeIf { players > 1 }?.let(::ordinal), time)
+/** Days by the calendar, so Today and Compete agree; under a day it counts hours. */
+fun cardTimeLeft(endIso: String, now: Instant = Instant.now(), zone: ZoneId = ZoneId.systemDefault()): String {
+    val end = runCatching { Instant.parse(endIso) }.getOrNull()
+    if (end == null || Duration.between(now, end).toDays() < 1) return formatTimeRemaining(endIso, now)
+    return "${ChronoUnit.DAYS.between(now.atZone(zone).toLocalDate(), end.atZone(zone).toLocalDate())}d left"
 }
 
 /** How full the ring is. Without a target it measures against the leader. */
@@ -107,7 +114,8 @@ fun ChallengeCard(
     val tags = challengeTags(
         rank = me?.rank ?: competition.myRank,
         players = players,
-        timeLeft = period?.label ?: formatTimeRemaining(competition.endTime),
+        // The same wording as Compete while a tied 1st place is being decided.
+        timeLeft = if (detail?.tiebreaker?.let { it.phase != "DONE" } == true) "tiebreaker on" else period?.label ?: cardTimeLeft(competition.endTime),
     )
 
     val duel = detail?.analytics?.headToHead?.takeIf { showsDuel(detail.analytics.mode == "HEAD_TO_HEAD", daily) }

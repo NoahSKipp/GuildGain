@@ -339,6 +339,25 @@ fun SettingsScreen(
                 }
             }
 
+            item {
+                SettingsSectionCard(
+                    title = "Challenge reminders",
+                    subtitle = "At 11:00, 11:30, 11:45 and 11:55 pm, for quotas not met yet.",
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("Remind me", modifier = Modifier.weight(1f))
+                        Switch(
+                            checked = settings.challengeReminders,
+                            onCheckedChange = { viewModel.setChallengeReminders(it) },
+                        )
+                    }
+                }
+            }
+
             // 3. Appearance
             item {
                 SettingsSectionCard(

@@ -174,18 +174,25 @@ class HomeViewModel @Inject constructor(
         }
     }
 
-    fun logStrengthVolume(exerciseName: String, sets: Int, reps: Int, weightKg: Double, competitionId: String? = null) {
+    fun logStrengthVolume(exerciseName: String, sets: Int, reps: Int, weightKg: Double, competitionId: String? = null, onLogged: () -> Unit = {}) {
         viewModelScope.launch {
             repository.logManualStrengthVolume(competitionId, exerciseName, sets, reps, weightKg)
                 .onSuccess {
                     _syncMessage.value = "Logged $exerciseName"
                     (competitionId ?: _selectedCompetitionId.value)?.let(::requestDetail)
+                    onLogged()
                 }
                 .onFailure { _syncMessage.value = it.toUserErrorMessage("Failed to log workout") }
         }
     }
 
-    fun logCompetitionMetric(competitionId: String, metricType: String, value: Double, exerciseName: String?) {
+    fun logCompetitionMetric(
+        competitionId: String,
+        metricType: String,
+        value: Double,
+        exerciseName: String?,
+        onLogged: () -> Unit = {},
+    ) {
         viewModelScope.launch {
             val req = com.guildgain.app.core.network.dto.ManualActivityRequestDto(
                 competitionId = competitionId,
@@ -198,6 +205,7 @@ class HomeViewModel @Inject constructor(
                 .onSuccess {
                     _syncMessage.value = "Progress logged"
                     requestDetail(competitionId)
+                    onLogged()
                 }
                 .onFailure { _syncMessage.value = it.toUserErrorMessage("Failed to log progress") }
         }

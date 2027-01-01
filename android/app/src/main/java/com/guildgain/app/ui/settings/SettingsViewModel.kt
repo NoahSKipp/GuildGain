@@ -41,6 +41,10 @@ class SettingsViewModel @Inject constructor(
     val updateState: StateFlow<AppUpdateState> = appUpdateManager.state
     val requiredHealthPermissions: Set<String> = repository.requiredHealthPermissions()
 
+    fun setChallengeReminders(enabled: Boolean) {
+        appSettingsStore.setChallengeReminders(enabled)
+    }
+
     fun setDailyRecap(enabled: Boolean) {
         appSettingsStore.setDailyRecap(enabled)
     }

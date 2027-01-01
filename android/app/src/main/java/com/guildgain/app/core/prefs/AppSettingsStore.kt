@@ -58,6 +58,7 @@ data class AppSettingsState(
     val autoSyncOnOpen: Boolean = true,
     val autoCheckUpdates: Boolean = true,
     val dailyRecap: Boolean = true,
+    val challengeReminders: Boolean = true,
 )
 
 @Singleton
@@ -80,6 +81,7 @@ class AppSettingsStore @Inject constructor(
         autoSyncOnOpen = tokenStorage.isAutoSyncOnOpenEnabled(),
         autoCheckUpdates = tokenStorage.isAutoCheckUpdatesEnabled(),
         dailyRecap = tokenStorage.isDailyRecapEnabled(),
+        challengeReminders = tokenStorage.isChallengeRemindersEnabled(),
     )
 
     fun applyServerPreferences(dto: UserPreferencesDto) {
@@ -141,6 +143,11 @@ class AppSettingsStore @Inject constructor(
     fun setThemeMode(mode: ThemeMode) {
         tokenStorage.setThemeMode(mode.name)
         _settings.value = _settings.value.copy(themeMode = mode)
+    }
+
+    fun setChallengeReminders(enabled: Boolean) {
+        tokenStorage.setChallengeRemindersEnabled(enabled)
+        _settings.value = _settings.value.copy(challengeReminders = enabled)
     }
 
     fun setDailyRecap(enabled: Boolean) {

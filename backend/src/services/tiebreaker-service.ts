@@ -9,13 +9,15 @@ import type {
 } from '@prisma/client';
 import type { Redis } from 'ioredis';
 import { invalidateGuildLeaderboardCache } from '../lib/redis.js';
+import { isPersonal, zoneFor } from './calendar-service.js';
+import { addDays, dateIn, logDate, startOfDate } from './day-service.js';
 import { payOut, type ScoredCompetition } from './payout.js';
 import { parseRulesConfig } from './rules-engine.js';
 import { createNotification } from './stakes.js';
 import {
+  daysOf,
   describeRule,
   graceMs,
-  playEnd,
   playStart,
   ruleSchema,
   scorePlay,
@@ -101,23 +103,77 @@ export async function openTiebreaker(
   );
 }
 
-async function loadPlay(
+type Played = Pick<Competition, 'id' | 'startDate' | 'rulesConfig'>;
+
+/** Each player's zone: their own where the challenge runs on personal days, else the shared one. */
+async function zonesOf(db: Db, competition: Played, players: string[]): Promise<Map<string, string>> {
+  const users = await db.user.findMany({ where: { id: { in: players } }, select: { id: true, timezone: true } });
+  return new Map(users.map((u) => [u.id, zoneFor(competition, u.timezone)]));
+}
+
+/** The first date, or Saturday for a weekend, that has not begun for any of these zones. */
+function firstOpenDate(rule: PlayedRule, zones: string[], now: Date): string {
+  const latest = zones.map((zone) => dateIn(now, zone)).sort().at(-1)!;
+  let date = addDays(latest, 1);
+  if (rule.type === 'MOST' && rule.weekend) {
+    while (new Date(`${date}T00:00:00.000Z`).getUTCDay() !== 6) date = addDays(date, 1);
+  }
+  return date;
+}
+
+/** When play begins for the first player, and when each of its days is over for the last one. */
+function playWindow(rule: PlayedRule, date: string, zones: string[]) {
+  const begins = (n: number) => zones.map((zone) => startOfDate(addDays(date, n), zone).getTime());
+  return {
+    start: new Date(Math.min(...begins(0))),
+    dayEnds: Array.from({ length: daysOf(rule) }, (_, i) => new Date(Math.max(...begins(i + 1)))),
+  };
+}
+
+/** Days and their ends for a play-off under way, on personal dates or on the shared clock. */
+async function playClock(
   db: Db,
-  competitionId: string,
+  competition: Played,
+  tiebreaker: Pick<Tiebreaker, 'playStart' | 'playDate'>,
   rule: PlayedRule,
   players: string[],
-  start: Date,
-  timezone: string,
+) {
+  const zones = await zonesOf(db, competition, players);
+  const shared = timezoneOf(competition);
+  const first = tiebreaker.playDate ?? dateIn(tiebreaker.playStart!, shared);
+  const window = playWindow(rule, first, players.map((id) => zones.get(id) ?? shared));
+  return {
+    ...window,
+    first,
+    zoneOf: (userId: string) => zones.get(userId) ?? shared,
+    dayOf: (log: { userId: string; localDate: string | null; recordedAt: Date }) =>
+      (Date.parse(logDate(tiebreaker.playDate ? log : { recordedAt: log.recordedAt }, zones.get(log.userId) ?? shared)) -
+        Date.parse(first)) / 86_400_000,
+  };
+}
+
+async function loadPlay(
+  db: Db,
+  competition: Played,
+  tiebreaker: Pick<Tiebreaker, 'playStart' | 'playDate'>,
+  rule: PlayedRule,
+  players: string[],
   now: Date,
 ): Promise<PlayState> {
+  const competitionId = competition.id;
+  const { start, dayEnds, dayOf } = await playClock(db, competition, tiebreaker, rule, players);
   const rows = await db.activityLog.findMany({
     where: {
       userId: { in: players },
       metricType: rule.metricType,
-      recordedAt: { gte: start, lt: playEnd(rule, start, timezone) },
+      // A log's date can differ from its instant by up to a day and a bit either way.
+      recordedAt: {
+        gte: new Date(start.getTime() - 26 * HOUR),
+        lt: new Date(dayEnds.at(-1)!.getTime() + 26 * HOUR),
+      },
       OR: [{ competitionId: null }, { competitionId }],
     },
-    select: { userId: true, value: true, recordedAt: true, competitionId: true, metadata: true },
+    select: { userId: true, value: true, recordedAt: true, localDate: true, competitionId: true, metadata: true },
   });
   const logs: PlayLog[] = rows.map((row) => {
     const name = (row.metadata as { exerciseName?: unknown } | null)?.exerciseName;
@@ -125,11 +181,12 @@ async function loadPlay(
       userId: row.userId,
       value: row.value,
       recordedAt: row.recordedAt,
+      day: dayOf(row),
       own: row.competitionId === competitionId,
       exerciseName: typeof name === 'string' ? name : null,
     };
   });
-  return scorePlay(rule, players, logs, start, timezone, now);
+  return scorePlay(rule, players, logs, dayEnds, now);
 }
 
 /** Moves it on one phase if the current one is decided or out of time. Returns whether it did. */
@@ -246,17 +303,29 @@ async function step(
         );
       }
       const timezone = timezoneOf(competition);
-      const start = playStart(rule, now, timezone);
-      const deadline = new Date(playEnd(rule, start, timezone).getTime() + graceMs(rule));
+      const zones = [...(await zonesOf(tx, competition, players)).values()];
+      const playDate = isPersonal(competition)
+        ? firstOpenDate(rule, zones, now)
+        : dateIn(playStart(rule, now, timezone), timezone);
+      const window = playWindow(rule, playDate, zones);
+      const weekend = rule.type === 'MOST' && rule.weekend;
       return move(
-        { phase: 'PLAY', rule: json, playStart: start, deadline },
-        `Chosen: ${label}. ${rule.type === 'MOST' && rule.weekend ? 'It starts on Saturday' : 'It starts at the next midnight'} (${timezone} time).`,
+        {
+          phase: 'PLAY',
+          rule: json,
+          playStart: window.start,
+          playDate: isPersonal(competition) ? playDate : null,
+          deadline: new Date(window.dayEnds.at(-1)!.getTime() + graceMs(rule)),
+        },
+        isPersonal(competition)
+          ? `Chosen: ${label}. It starts ${weekend ? 'on your Saturday' : 'at your next midnight'}.`
+          : `Chosen: ${label}. ${weekend ? 'It starts on Saturday' : 'It starts at the next midnight'} (${timezone} time).`,
       );
     }
 
     case 'PLAY': {
       const state = await loadPlay(
-        tx, competition.id, ruleOf(tiebreaker.rule) as PlayedRule, players, tiebreaker.playStart!, timezoneOf(competition), now,
+        tx, competition, tiebreaker, ruleOf(tiebreaker.rule) as PlayedRule, players, now,
       );
       return state.winners ? win(state.winners) : false;
     }
@@ -417,11 +486,11 @@ export async function tiebreakerView(
 
   const played = rule && tiebreaker.playStart && rule.type !== 'CUSTOM' && rule.type !== 'SPLIT' ? rule : null;
   const play = played
-    ? await loadPlay(
-        prisma, competition.id, played, players, tiebreaker.playStart!, timezoneOf(competition),
-        phase === 'DONE' ? tiebreaker.deadline : now,
-      )
+    ? await loadPlay(prisma, competition, tiebreaker, played, players, phase === 'DONE' ? tiebreaker.deadline : now)
     : null;
+  // The page shows the viewer their own first and last midnight.
+  const clock = played ? await playClock(prisma, competition, tiebreaker, played, players) : null;
+  const mine = clock && (players.includes(viewerId) ? clock.zoneOf(viewerId) : null);
 
   return {
     phase,
@@ -446,8 +515,10 @@ export async function tiebreakerView(
     chosen: rule ? describeRule(rule) : null,
     metricType: played?.metricType ?? null,
     exercise: played?.exercise ?? null,
-    playStart: tiebreaker.playStart?.toISOString() ?? null,
-    playEnd: played ? playEnd(played, tiebreaker.playStart!, timezoneOf(competition)).toISOString() : null,
+    playStart: (mine ? startOfDate(clock!.first, mine) : tiebreaker.playStart)?.toISOString() ?? null,
+    playEnd: played
+      ? (mine ? startOfDate(addDays(clock!.first, daysOf(played)), mine) : clock!.dayEnds.at(-1)!).toISOString()
+      : null,
     todayTarget: play?.todayTarget ?? null,
     standings: play?.standings ?? [],
     outcome: tiebreaker.outcome,

@@ -56,9 +56,10 @@ import com.guildgain.app.ui.components.XpPill
 import com.guildgain.app.ui.components.formatMetricValue
 import com.guildgain.app.ui.components.formatWinCondition
 import kotlinx.coroutines.launch
+import com.guildgain.app.ui.components.zoneLabel
+import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
-import java.time.ZoneOffset
 import java.time.temporal.ChronoUnit
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -161,7 +162,7 @@ fun CreateCompetitionScreen(
     val computedStartIso = remember(startDateText) {
         val trimmed = startDateText.trim()
         if (Regex("^\\d{4}-\\d{2}-\\d{2}$").matches(trimmed)) {
-            runCatching { LocalDate.parse(trimmed).atStartOfDay(ZoneOffset.UTC).toInstant().toString() }.getOrNull()
+            runCatching { LocalDate.parse(trimmed).atStartOfDay(ZoneId.of(deviceTimezone)).toInstant().toString() }.getOrNull()
         } else {
             null
         }
@@ -499,6 +500,12 @@ fun CreateCompetitionScreen(
                     modifier = Modifier.weight(1f),
                 )
             }
+
+            Text(
+                text = "Days start at midnight in your timezone, ${zoneLabel(ZoneId.of(deviceTimezone), Instant.now())}, for everyone in this challenge.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
 
             if (!showCadenceRules) {
                 OutlinedTextField(

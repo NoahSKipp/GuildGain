@@ -5,8 +5,8 @@ import com.guildgain.app.core.network.dto.CreateCompetitionRequestDto
 import com.guildgain.app.core.network.dto.MetricWeightConfigDto
 import com.guildgain.app.core.network.dto.ProgressionConfigDto
 import java.time.Instant
+import com.guildgain.app.ui.components.challengeZone
 import java.time.LocalDate
-import java.time.ZoneOffset
 import java.time.temporal.ChronoUnit
 
 data class CreateCompetitionFormInput(
@@ -129,7 +129,7 @@ fun buildCreateCompetitionRequest(input: CreateCompetitionFormInput): CreateComp
         if (!Regex("^\\d{4}-\\d{2}-\\d{2}$").matches(trimmedStart)) {
             return CreateCompetitionFormResult.Invalid("Start date must be YYYY-MM-DD (or leave blank to start now).")
         }
-        runCatching { LocalDate.parse(trimmedStart).atStartOfDay(ZoneOffset.UTC).toInstant() }
+        runCatching { LocalDate.parse(trimmedStart).atStartOfDay(challengeZone(input.timezone)).toInstant() }
             .getOrElse {
                 return CreateCompetitionFormResult.Invalid("Start date must be YYYY-MM-DD (or leave blank to start now).")
             }

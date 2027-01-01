@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import com.guildgain.app.ui.components.ChallengeDayNote
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -382,6 +383,8 @@ fun CompetitionDetailScreen(
                     }
                 }
             }
+
+            item { ChallengeDayNote(comp.rulesConfig?.timezone) }
 
             item {
                 val goal = comp.targetValue?.let { "goal ${formatMetricValue(it, comp.metricType, comp.unitLabel)}" } ?: "open goal"

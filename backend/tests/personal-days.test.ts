@@ -234,3 +234,37 @@ describe('days on each calendar', () => {
     expect((await prisma.user.findUniqueOrThrow({ where: { id: who.id } })).currentStreak).toBe(2);
   });
 });
+
+describe('what others get to see', () => {
+  it("shows a player's offset and never their zone", async () => {
+    const [creator, viewer] = [await register('ingrid'), await register('june')];
+    await call(creator, 'GET', '/activities/me', undefined, 'Europe/Berlin');
+    await call(viewer, 'GET', '/activities/me', undefined, 'America/New_York');
+    const id = await challenge(creator, {
+      startTime: '2027-01-03T23:00:00Z', durationHours: 168, invitedUserIds: [viewer.id], saveAsTemplate: true,
+      rulesConfig: { timezone: 'Europe/Berlin', cadence: 'DAILY', progression: { type: 'FIXED', baseTarget: 10 } },
+    });
+    await prisma.competition.update({ where: { id }, data: { startDate: '2027-01-04', endDate: '2027-01-10' } });
+
+    const detail = await call(viewer, 'GET', `/competitions/${id}`);
+    const list = await call(viewer, 'GET', '/competitions');
+    const templates = await call(viewer, 'GET', '/templates');
+    for (const res of [detail, list, templates]) {
+      expect(res.statusCode, res.body).toBe(200);
+      expect(res.body).not.toContain('Europe/Berlin');
+    }
+    expect(detail.json()).toMatchObject({ personalDays: true, endTime: '2027-01-11T05:00:00.000Z' });
+    expect(detail.json().rulesConfig.timezone).toBe('America/New_York');
+    const them = detail.json().participants.find((p: any) => p.userId === creator.id);
+    expect(them.utcOffsetMinutes).toBe(60);
+    const stored = await prisma.competitionTemplate.findFirstOrThrow({ where: { creatorId: creator.id } });
+    expect(JSON.stringify(stored.rulesConfig)).not.toContain('Europe/Berlin');
+
+    const patch = (target: string) =>
+      call(creator, 'PATCH', `/competitions/${target}/timezone`, { timezone: 'Europe/Paris' });
+    const refused = await patch(id);
+    expect([refused.statusCode, refused.json().message]).toEqual([409, "This challenge follows each player's own clock."]);
+    const race = await challenge(creator, { winCondition: 'FIRST_TO_GOAL', targetValue: 100 });
+    expect((await patch(race)).statusCode).toBe(200);
+  });
+});

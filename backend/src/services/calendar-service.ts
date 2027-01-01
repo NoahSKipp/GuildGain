@@ -1,5 +1,5 @@
 import type { Prisma, PrismaClient } from '@prisma/client';
-import { addDays, dateIn, startOfDate } from './day-service.js';
+import { addDays, dateIn, offsetMinutes, startOfDate } from './day-service.js';
 import { lastDateKey, parseRulesConfig } from './rules-engine.js';
 
 /** The dates one player plays a challenge on, and the zone those dates turn over in. */
@@ -129,3 +129,38 @@ export async function calendarsOf(
 /** A log dated on the last day can carry an instant a little past the end. */
 export const logsUntil = (c: { startDate: string | null; endTime: Date }): Date =>
   isPersonal(c) ? new Date(c.endTime.getTime() + 26 * 3_600_000) : c.endTime;
+
+/**
+ * A challenge as one person sees it: their own window, and never the creator's zone
+ * where the challenge runs on personal days.
+ */
+export function viewedBy(c: Dated, userTimezone: string | null, participant: boolean) {
+  const rules = parseRulesConfig(c.rulesConfig);
+  if (!c.startDate || !c.endDate) {
+    return { personalDays: false, startTime: c.startTime, endTime: c.endTime, rulesConfig: rules };
+  }
+  const zone = zoneFor(c, userTimezone);
+  const midnight = startOfDate(c.startDate, zone);
+  return {
+    personalDays: true,
+    startTime: midnight > c.startTime ? midnight : c.startTime,
+    endTime: startOfDate(addDays(c.endDate, 1), zone),
+    rulesConfig: rules && { ...rules, timezone: (participant && userTimezone) || 'UTC' },
+  };
+}
+
+/** One player's date, offset and time left, once their phone has said where it is. */
+export function clockFor(
+  c: Dated,
+  p: { closedThrough: string | null; skippedDates: string[] },
+  userTimezone: string | null,
+  now = new Date(),
+) {
+  if (!userTimezone) return {};
+  const { zone, today } = calendarFor(c, p, userTimezone, now);
+  return {
+    localDate: today,
+    utcOffsetMinutes: offsetMinutes(now, userTimezone),
+    dayEndsAt: startOfDate(addDays(today, 1), zone).toISOString(),
+  };
+}

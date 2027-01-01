@@ -746,6 +746,9 @@ describe('challenge timezone', () => {
     cadence: 'DAILY',
     progression: { type: 'FIXED', baseTarget: 1 },
   });
+  // Only a challenge on a shared clock, as older ones are, has a zone to change.
+  const shared = (id: string) =>
+    prisma.competition.update({ where: { id }, data: { startDate: null, endDate: null } });
   const patch = (who: Member, id: string, timezone: unknown) =>
     call(who, 'PATCH', `/api/v1/competitions/${id}/timezone`, { timezone });
 
@@ -754,6 +757,7 @@ describe('challenge timezone', () => {
     const id = await createChallenge({
       metricType: 'VOLUME_KG', winCondition: 'DAILY_QUOTA_STREAK', rulesConfig: rules('UTC'),
     });
+    await shared(id);
     // Two logs on one UTC day that fall on two days further west.
     const day = new Date(Date.now() - 24 * HOUR).toISOString().slice(0, 10);
     await log(owner, id, 1, { metricType: 'VOLUME_KG', recordedAt: `${day}T01:00:00.000Z` });
@@ -777,6 +781,7 @@ describe('challenge timezone', () => {
       startTime: '2099-01-10T05:00:00.000Z',
       endTime: '2099-01-20T05:00:00.000Z',
     });
+    await shared(id);
     expect((await patch(owner, id, 'Europe/Berlin')).statusCode).toBe(200);
     const row = await prisma.competition.findUniqueOrThrow({ where: { id } });
     expect(row.startTime.toISOString()).toBe('2099-01-09T23:00:00.000Z');
@@ -785,6 +790,7 @@ describe('challenge timezone', () => {
 
   it('works on a challenge without rules, and refuses strangers, other players and nonsense', async () => {
     const id = await createChallenge();
+    await shared(id);
     expect((await patch(mate, id, 'Europe/Berlin')).statusCode).toBe(403);
     expect((await patch(outsider, id, 'Europe/Berlin')).statusCode).toBe(403);
     for (const bad of ['Nowhere/Town', '', null, undefined, 5]) {

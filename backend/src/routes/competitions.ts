@@ -49,7 +49,7 @@ import {
   compareParticipantsForCondition,
   sharedRanks,
 } from '../services/xp-engine.js';
-import { calendarsOf, logsUntil, missedBeforeJoining, personalDates, refreshBounds } from '../services/calendar-service.js';
+import { calendarsOf, clockFor, isPersonal, logsUntil, missedBeforeJoining, personalDates, refreshBounds, viewedBy } from '../services/calendar-service.js';
 
 export interface CompetitionRoutesOptions {
   prisma: PrismaClient;
@@ -103,6 +103,14 @@ const previewXpSchema = z.object({
   endTime: blankOrNullToUndefined(z.string().datetime()),
   unitLabel: blankOrNullToNull(z.string().trim().max(32)),
   rulesConfig: competitionRulesConfigSchema.nullable().optional(),
+});
+
+/** The fields of a viewed challenge as the API sends them. */
+const timesAndRules = (seen: ReturnType<typeof viewedBy>) => ({
+  personalDays: seen.personalDays,
+  rulesConfig: seen.rulesConfig,
+  startTime: seen.startTime.toISOString(),
+  endTime: seen.endTime.toISOString(),
 });
 
 const competitionParamSchema = z.object({ competitionId: z.string().uuid() });
@@ -192,10 +200,8 @@ export const competitionRoutes: FastifyPluginAsync<CompetitionRoutesOptions> = a
           winCondition: c.winCondition,
           targetValue: c.targetValue,
           unitLabel: c.unitLabel ?? null,
-          rulesConfig: parseRulesConfig(c.rulesConfig),
           currentPeriod,
-          startTime: c.startTime.toISOString(),
-          endTime: c.endTime.toISOString(),
+          ...timesAndRules(viewedBy(c, request.user.timezone, Boolean(myEntry))),
           status: c.status,
           calculatedXpPool: c.calculatedXpPool,
           photoPolicy: c.photoPolicy,
@@ -365,7 +371,7 @@ export const competitionRoutes: FastifyPluginAsync<CompetitionRoutesOptions> = a
             defaultTargetValue: resolvedTargetValue,
             defaultDurationHours: Math.max(1, Math.round(computedDurationHours)),
             unitLabel,
-            rulesConfig: jsonRules,
+            rulesConfig: rulesConfig ? ({ ...rulesConfig, timezone: undefined } as Prisma.InputJsonValue) : Prisma.DbNull,
           },
         });
         templateId = savedTemplate.id;
@@ -457,9 +463,7 @@ export const competitionRoutes: FastifyPluginAsync<CompetitionRoutesOptions> = a
       winCondition: created.competition.winCondition,
       targetValue: created.competition.targetValue,
       unitLabel: created.competition.unitLabel,
-      rulesConfig: parseRulesConfig(created.competition.rulesConfig),
-      startTime: created.competition.startTime.toISOString(),
-      endTime: created.competition.endTime.toISOString(),
+      ...timesAndRules(viewedBy(created.competition, request.user.timezone, true)),
       status: created.competition.status,
       calculatedXpPool: created.competition.calculatedXpPool,
       photoPolicy: created.competition.photoPolicy,
@@ -490,7 +494,7 @@ export const competitionRoutes: FastifyPluginAsync<CompetitionRoutesOptions> = a
                 id: true,
                 username: true,
                 displayName: true,
-                avatarUrl: true,
+                avatarUrl: true, timezone: true,
                 level: true,
               },
             },
@@ -554,7 +558,8 @@ export const competitionRoutes: FastifyPluginAsync<CompetitionRoutesOptions> = a
         ? 0
         : competition.calculatedXpPool - firstPlaceXp;
 
-    const rulesConfig = parseRulesConfig(competition.rulesConfig);
+    const seen = viewedBy(competition, request.user.timezone, isParticipant);
+    const rulesConfig = seen.rulesConfig;
     const currentPeriod = await getCurrentPeriodForUser(
       opts.prisma,
       competition,
@@ -563,8 +568,8 @@ export const competitionRoutes: FastifyPluginAsync<CompetitionRoutesOptions> = a
       analyticsLogs,
     );
     const schedulePreview = previewCompetitionSchedule({
-      startTime: competition.startTime,
-      endTime: competition.endTime,
+      startTime: seen.startTime,
+      endTime: seen.endTime,
       metricType: competition.metricType,
       winCondition: competition.winCondition,
       targetValue: competition.targetValue,
@@ -588,6 +593,7 @@ export const competitionRoutes: FastifyPluginAsync<CompetitionRoutesOptions> = a
       goalCompletedAt: p.goalCompletedAt?.toISOString() ?? null,
       joinedAt: p.joinedAt.toISOString(),
       stakeAccepted: Boolean(p.stakeAcceptedAt),
+      ...clockFor(competition, p, p.user.timezone),
     }));
 
     const analytics = computeCompetitionAnalytics({
@@ -598,8 +604,8 @@ export const competitionRoutes: FastifyPluginAsync<CompetitionRoutesOptions> = a
         winCondition: competition.winCondition,
         targetValue: competition.targetValue,
         unitLabel: competition.unitLabel ?? null,
-        startTime: competition.startTime,
-        endTime: competition.endTime,
+        startTime: seen.startTime,
+        endTime: seen.endTime,
         status: competition.status,
         rulesConfig: competition.rulesConfig,
       },
@@ -667,11 +673,12 @@ export const competitionRoutes: FastifyPluginAsync<CompetitionRoutesOptions> = a
       winCondition: competition.winCondition,
       targetValue: competition.targetValue,
       unitLabel: competition.unitLabel ?? null,
+      personalDays: seen.personalDays,
       rulesConfig,
       currentPeriod,
       schedulePreview,
-      startTime: competition.startTime.toISOString(),
-      endTime: competition.endTime.toISOString(),
+      startTime: seen.startTime.toISOString(),
+      endTime: seen.endTime.toISOString(),
       status: competition.status,
       calculatedXpPool: competition.calculatedXpPool,
       winnerUserId: competition.winnerUserId,
@@ -851,6 +858,9 @@ export const competitionRoutes: FastifyPluginAsync<CompetitionRoutesOptions> = a
 
     const rules = parseRulesConfig(competition.rulesConfig) ?? competitionRulesConfigSchema.parse({});
     const next = valid.data;
+    if (isPersonal(competition)) {
+      return reply.code(409).send({ error: 'Conflict', message: "This challenge follows each player's own clock." });
+    }
     if (next !== rules.timezone) {
       // One that has not begun still begins at the same time of day, in the new zone.
       const shift = (date: Date) =>

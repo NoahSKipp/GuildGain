@@ -36,6 +36,16 @@ class HealthConnectMapperTest {
         assertEquals(5.432, item.value, 0.0001)
         assertEquals("daily", item.metadata?.get("aggregated"))
         assertEquals(start.toString(), item.metadata?.get("dayStart"))
+        assertEquals("2026-12-19", item.metadata?.get("localDate"))
+    }
+
+    @Test
+    fun `a session is dated where it was done`() {
+        val start = Instant.parse("2027-01-05T03:00:00Z")
+        val items = HealthConnectMapper.mapExerciseSession(
+            "sess-1", start, start.plusSeconds(1800), startOffset = java.time.ZoneOffset.of("-05:00"),
+        )
+        assertEquals(listOf("2027-01-04", "2027-01-04"), items.map { it.metadata?.get("localDate") })
     }
 
     @Test

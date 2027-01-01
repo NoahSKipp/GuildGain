@@ -261,6 +261,11 @@ function computeTargetForIndex(
   return round2(capped);
 }
 
+/** The last date a challenge covers: an end at midnight belongs to the day before. */
+export function lastDateKey(startTime: Date, endTime: Date, timeZone: string): string {
+  return getLocalDateKey(new Date(Math.max(startTime.getTime(), endTime.getTime() - 1)), timeZone);
+}
+
 export function generatePeriodSchedule(
   startTime: Date,
   endTime: Date,
@@ -270,8 +275,22 @@ export function generatePeriodSchedule(
   if (rules.cadence === 'NONE') return [];
 
   const tz = rules.timezone || 'UTC';
-  const startKey = getLocalDateKey(startTime, tz);
-  const endKey = getLocalDateKey(endTime, tz);
+  return scheduleBetween(
+    getLocalDateKey(startTime, tz),
+    lastDateKey(startTime, endTime, tz),
+    rules,
+    fallbackTarget,
+  );
+}
+
+/** The periods from one calendar date to another, both included. */
+export function scheduleBetween(
+  startKey: string,
+  endKey: string,
+  rules: CompetitionRulesConfig,
+  fallbackTarget?: number | null,
+): PeriodWindow[] {
+  if (rules.cadence === 'NONE') return [];
   const startMs = dateKeyToUtcMs(startKey);
   const endMs = dateKeyToUtcMs(endKey);
   if (endMs < startMs) return [];
@@ -558,7 +577,7 @@ export function evaluateParticipantLogs(params: {
 
     if (dqThreshold != null && rules != null) {
       const startKey = getLocalDateKey(startTime, tz);
-      const endKey = getLocalDateKey(endTime, tz);
+      const endKey = lastDateKey(startTime, endTime, tz);
       const startMs = dateKeyToUtcMs(startKey);
       const endMs = dateKeyToUtcMs(endKey);
       const activeSet =

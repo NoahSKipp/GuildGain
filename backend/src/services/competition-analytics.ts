@@ -7,6 +7,7 @@ import {
   type CompetitionRulesConfig,
   type CurrentPeriodInfo,
   getLocalDateKey,
+  lastDateKey,
   parseRulesConfig,
 } from './rules-engine.js';
 
@@ -290,7 +291,7 @@ export function computeCompetitionAnalytics(params: {
 
   const elapsedPct = round2(Math.max(0, Math.min(100, (elapsedMs / totalDurationMs) * 100)));
   const startDateKey = getLocalDateKey(competition.startTime, tz);
-  const endDateKey = getLocalDateKey(competition.endTime, tz);
+  const endDateKey = lastDateKey(competition.startTime, competition.endTime, tz);
   const todayKey = getLocalDateKey(new Date(effectiveNowMs), tz);
 
   const startDayMs = dateKeyToUtcMs(startDateKey);

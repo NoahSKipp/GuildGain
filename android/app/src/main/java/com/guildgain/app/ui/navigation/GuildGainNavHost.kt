@@ -1,5 +1,7 @@
 package com.guildgain.app.ui.navigation
 
+import com.guildgain.app.ui.components.LocalBottomBarInset
+import androidx.compose.runtime.CompositionLocalProvider
 import android.Manifest
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -253,127 +255,129 @@ fun GuildGainNavHost(
             }
         },
     ) { innerPadding ->
-        NavHost(
-            navController = navController,
-            startDestination = TabRoute.Home.route,
-            // The library's default 700 ms fade made every page's colours look late.
-            enterTransition = { EnterTransition.None },
-            exitTransition = { ExitTransition.None },
-            modifier = Modifier.padding(bottom = innerPadding.calculateBottomPadding()),
-        ) {
-            composable(TabRoute.Home.route) { entry ->
-                val deletedPostId by entry.savedStateHandle
-                    .getStateFlow<String?>("deletedPostId", null)
-                    .collectAsState()
-                HomeScreen(
-                    deletedPostId = deletedPostId,
-                    viewModel = homeViewModel,
-                    onCreateCompetition = {
-                        competitionsViewModel.selectTemplateForCreate(null)
-                        navController.navigate("competition-create")
-                    },
-                    onOpenCompetition = { id -> navController.navigate("competition/$id") },
-                    onOpenGuild = { id -> navController.navigate("guild/$id") },
-                    onOpenPost = { id -> navController.navigate("feed/$id") },
-                )
-            }
+        // No bottom padding: pages run behind the floating bar and pad their own lists.
+        CompositionLocalProvider(LocalBottomBarInset provides innerPadding.calculateBottomPadding()) {
+            NavHost(
+                navController = navController,
+                startDestination = TabRoute.Home.route,
+                // The library's default 700 ms fade made every page's colours look late.
+                enterTransition = { EnterTransition.None },
+                exitTransition = { ExitTransition.None },
+            ) {
+                composable(TabRoute.Home.route) { entry ->
+                    val deletedPostId by entry.savedStateHandle
+                        .getStateFlow<String?>("deletedPostId", null)
+                        .collectAsState()
+                    HomeScreen(
+                        deletedPostId = deletedPostId,
+                        viewModel = homeViewModel,
+                        onCreateCompetition = {
+                            competitionsViewModel.selectTemplateForCreate(null)
+                            navController.navigate("competition-create")
+                        },
+                        onOpenCompetition = { id -> navController.navigate("competition/$id") },
+                        onOpenGuild = { id -> navController.navigate("guild/$id") },
+                        onOpenPost = { id -> navController.navigate("feed/$id") },
+                    )
+                }
 
-            composable("feed/{postId}") { entry ->
-                val appSettings by homeViewModel.appSettings.collectAsState()
-                val user by homeViewModel.user.collectAsState()
-                FeedPostScreen(
-                    postId = entry.arguments?.getString("postId").orEmpty(),
-                    onBack = { navController.popBackStack() },
-                    onDeleted = { id ->
-                        navController.previousBackStackEntry?.savedStateHandle?.set("deletedPostId", id)
-                        navController.popBackStack()
-                    },
-                    currentUserId = user?.id,
-                    unitSystem = appSettings.unitSystem,
-                )
-            }
+                composable("feed/{postId}") { entry ->
+                    val appSettings by homeViewModel.appSettings.collectAsState()
+                    val user by homeViewModel.user.collectAsState()
+                    FeedPostScreen(
+                        postId = entry.arguments?.getString("postId").orEmpty(),
+                        onBack = { navController.popBackStack() },
+                        onDeleted = { id ->
+                            navController.previousBackStackEntry?.savedStateHandle?.set("deletedPostId", id)
+                            navController.popBackStack()
+                        },
+                        currentUserId = user?.id,
+                        unitSystem = appSettings.unitSystem,
+                    )
+                }
 
-            composable(TabRoute.Competitions.route) {
-                CompetitionsScreen(
-                    viewModel = competitionsViewModel,
-                    unitSystem = homeViewModel.appSettings.collectAsState().value.unitSystem,
-                    onOpenCompetition = { id -> navController.navigate("competition/$id") },
-                    onCreateCompetition = { navController.navigate("competition-create") },
-                )
-            }
+                composable(TabRoute.Competitions.route) {
+                    CompetitionsScreen(
+                        viewModel = competitionsViewModel,
+                        unitSystem = homeViewModel.appSettings.collectAsState().value.unitSystem,
+                        onOpenCompetition = { id -> navController.navigate("competition/$id") },
+                        onCreateCompetition = { navController.navigate("competition-create") },
+                    )
+                }
 
-            composable("competition-create") {
-                CreateCompetitionScreen(
-                    viewModel = competitionsViewModel,
-                    onBack = { navController.popBackStack() },
-                    onCreated = { id ->
-                        homeViewModel.refresh(syncHealth = false)
-                        navController.navigate("competition/$id") {
-                            popUpTo("competition-create") { inclusive = true }
-                            launchSingleTop = true
-                        }
-                    },
-                )
-            }
+                composable("competition-create") {
+                    CreateCompetitionScreen(
+                        viewModel = competitionsViewModel,
+                        onBack = { navController.popBackStack() },
+                        onCreated = { id ->
+                            homeViewModel.refresh(syncHealth = false)
+                            navController.navigate("competition/$id") {
+                                popUpTo("competition-create") { inclusive = true }
+                                launchSingleTop = true
+                            }
+                        },
+                    )
+                }
 
-            composable("competition/{competitionId}") { entry ->
-                val competitionId = entry.arguments?.getString("competitionId") ?: return@composable
-                CompetitionDetailScreen(
-                    competitionId = competitionId,
-                    viewModel = competitionsViewModel,
-                    onBack = { navController.popBackStack() },
-                    onDeleted = {
-                        homeViewModel.refresh(syncHealth = false)
-                        navController.popBackStack()
-                    },
-                )
-            }
+                composable("competition/{competitionId}") { entry ->
+                    val competitionId = entry.arguments?.getString("competitionId") ?: return@composable
+                    CompetitionDetailScreen(
+                        competitionId = competitionId,
+                        viewModel = competitionsViewModel,
+                        onBack = { navController.popBackStack() },
+                        onDeleted = {
+                            homeViewModel.refresh(syncHealth = false)
+                            navController.popBackStack()
+                        },
+                    )
+                }
 
-            composable(TabRoute.Guilds.route) {
-                GuildsScreen(
-                    viewModel = guildsViewModel,
-                    onOpenGuild = { id -> navController.navigate("guild/$id") },
-                    onOpenRecap = { id -> recapViewModel.open(id) },
-                )
-            }
+                composable(TabRoute.Guilds.route) {
+                    GuildsScreen(
+                        viewModel = guildsViewModel,
+                        onOpenGuild = { id -> navController.navigate("guild/$id") },
+                        onOpenRecap = { id -> recapViewModel.open(id) },
+                    )
+                }
 
-            composable("guild/{guildId}") { entry ->
-                val guildId = entry.arguments?.getString("guildId") ?: return@composable
-                GuildDetailScreen(
-                    guildId = guildId,
-                    viewModel = guildsViewModel,
-                    onBack = { navController.popBackStack() },
-                    onOpenRecap = { recapViewModel.open(guildId) },
-                    onDeleted = {
-                        competitionsViewModel.refreshAll()
-                        homeViewModel.refresh(syncHealth = false)
-                        navController.popBackStack()
-                    },
-                )
-            }
+                composable("guild/{guildId}") { entry ->
+                    val guildId = entry.arguments?.getString("guildId") ?: return@composable
+                    GuildDetailScreen(
+                        guildId = guildId,
+                        viewModel = guildsViewModel,
+                        onBack = { navController.popBackStack() },
+                        onOpenRecap = { recapViewModel.open(guildId) },
+                        onDeleted = {
+                            competitionsViewModel.refreshAll()
+                            homeViewModel.refresh(syncHealth = false)
+                            navController.popBackStack()
+                        },
+                    )
+                }
 
-            composable(TabRoute.Profile.route) {
-                val profileViewModel: ProfileViewModel = hiltViewModel()
-                ProfileScreen(
-                    viewModel = profileViewModel,
-                    onOpenSettings = { navController.navigate("settings") },
-                    onOpenPost = { id -> navController.navigate("feed/$id") },
-                    onOpenCompetition = { id -> navController.navigate("competition/$id") },
-                    onOpenRecap = { id, date -> recapViewModel.open(id, date) },
-                )
-            }
+                composable(TabRoute.Profile.route) {
+                    val profileViewModel: ProfileViewModel = hiltViewModel()
+                    ProfileScreen(
+                        viewModel = profileViewModel,
+                        onOpenSettings = { navController.navigate("settings") },
+                        onOpenPost = { id -> navController.navigate("feed/$id") },
+                        onOpenCompetition = { id -> navController.navigate("competition/$id") },
+                        onOpenRecap = { id, date -> recapViewModel.open(id, date) },
+                    )
+                }
 
-            composable("settings") {
-                val settingsViewModel: SettingsViewModel = hiltViewModel()
-                SettingsScreen(
-                    viewModel = settingsViewModel,
-                    onBack = { navController.popBackStack() },
-                    onSignOut = { authViewModel.signOut() },
-                    onSwitchServer = {
-                        authViewModel.signOut()
-                        authViewModel.changeServer()
-                    },
-                )
+                composable("settings") {
+                    val settingsViewModel: SettingsViewModel = hiltViewModel()
+                    SettingsScreen(
+                        viewModel = settingsViewModel,
+                        onBack = { navController.popBackStack() },
+                        onSignOut = { authViewModel.signOut() },
+                        onSwitchServer = {
+                            authViewModel.signOut()
+                            authViewModel.changeServer()
+                        },
+                    )
+                }
             }
         }
     }

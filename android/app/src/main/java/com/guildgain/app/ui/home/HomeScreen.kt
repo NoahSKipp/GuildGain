@@ -1,5 +1,6 @@
 package com.guildgain.app.ui.home
 
+import com.guildgain.app.ui.components.LocalBottomBarInset
 import com.guildgain.app.ui.components.cardBorder
 import androidx.compose.runtime.saveable.rememberSaveable
 import com.guildgain.app.ui.feed.FeedViewModel
@@ -155,7 +156,7 @@ fun HomeScreen(
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        snackbarHost = { SnackbarHost(snackbarHostState) },
+        snackbarHost = { SnackbarHost(snackbarHostState, Modifier.padding(bottom = LocalBottomBarInset.current)) },
     ) { innerPadding ->
         PullToRefreshBox(
             isRefreshing = if (showFeed) feed.refreshing else isRefreshing,
@@ -199,7 +200,7 @@ fun HomeScreen(
                         // Keeps scrolled content from showing through behind the clock.
                         drawRect(barColor, size = Size(size.width, statusBar.getTop(this).toFloat()))
                     },
-                    contentPadding = PaddingValues(bottom = 16.dp),
+                    contentPadding = PaddingValues(bottom = 16.dp + LocalBottomBarInset.current),
                 ) {
                     item {
                         Column {

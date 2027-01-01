@@ -1,5 +1,6 @@
 package com.guildgain.app.ui.guilds
 
+import com.guildgain.app.ui.components.LocalBottomBarInset
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -79,7 +80,7 @@ fun GuildsScreen(
                 HeaderButton(Icons.Rounded.Add, "Create guild") { showCreateDialog = true }
             }
         },
-        snackbarHost = { SnackbarHost(snackbarHostState) },
+        snackbarHost = { SnackbarHost(snackbarHostState, Modifier.padding(bottom = LocalBottomBarInset.current)) },
     ) { innerPadding ->
         Column(
             modifier = Modifier
@@ -96,7 +97,7 @@ fun GuildsScreen(
             if (selectedTab == 0) {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
+                    contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 8.dp + LocalBottomBarInset.current),
                 ) {
                     if (guilds.isEmpty()) {
                         item {
@@ -127,7 +128,7 @@ fun GuildsScreen(
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
+                    contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 12.dp + LocalBottomBarInset.current),
                 ) {
                     item {
                         OutlinedTextField(

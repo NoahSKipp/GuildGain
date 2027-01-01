@@ -7,9 +7,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
@@ -105,103 +107,114 @@ fun RecapDialog(viewModel: RecapViewModel, onStartToday: () -> Unit) {
         },
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
-        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            val date = state.window
-            if (checking && date != null) {
-                CheckOffPage(
-                    date = LocalDate.parse(date.localDate).format(DATE),
-                    items = state.due,
-                    unitSystem = state.unitSystem,
-                    logging = state.logging,
-                    error = state.error,
-                    onDone = viewModel::checkOff,
-                    onSkip = viewModel::skipCheck,
-                )
-                return@Surface
-            }
-            if (posting && date != null) {
-                PostYesterdayPage(
-                    window = date,
-                    items = state.unposted,
-                    unitSystem = state.unitSystem,
-                    onPosted = viewModel::posted,
-                    onDone = viewModel::skipPosting,
-                )
-                return@Surface
-            }
-            Column(modifier = Modifier.systemBarsPadding().padding(horizontal = 12.dp)) {
-                // The day plays from 6am (0) to its result (1) as the recap opens, and again on Replay.
-                val day = remember { Animatable(0f) }
-                val stamped = remember { mutableSetOf<String>() }
-                val scope = rememberCoroutineScope()
-                suspend fun play() {
-                    stamped.clear()
-                    day.snapTo(0f)
-                    day.animateTo(1f, tween(REPLAY_MILLIS, easing = LinearEasing))
+        // A card over the open screen, which shows dimmed around it.
+        Box(
+            modifier = Modifier.fillMaxSize().systemBarsPadding().imePadding().padding(horizontal = 16.dp, vertical = 24.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Surface(
+                modifier = Modifier.fillMaxWidth().widthIn(max = 560.dp),
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.background,
+                border = cardBorder(),
+            ) {
+                val date = state.window
+                if (checking && date != null) {
+                    CheckOffPage(
+                        date = LocalDate.parse(date.localDate).format(DATE),
+                        items = state.due,
+                        unitSystem = state.unitSystem,
+                        logging = state.logging,
+                        error = state.error,
+                        onDone = viewModel::checkOff,
+                        onSkip = viewModel::skipCheck,
+                    )
+                    return@Surface
                 }
-                val loaded = state.recaps.isNotEmpty()
-                LaunchedEffect(loaded) { if (loaded) play() }
-                val position = remember { { day.value } }
-                val pager = rememberPagerState { state.recaps.size }
-                LaunchedEffect(pager.currentPage) { viewModel.showPage(pager.currentPage) }
-                val recap = state.recaps.getOrNull(pager.currentPage)
+                if (posting && date != null) {
+                    PostYesterdayPage(
+                        window = date,
+                        items = state.unposted,
+                        unitSystem = state.unitSystem,
+                        onPosted = viewModel::posted,
+                        onDone = viewModel::skipPosting,
+                    )
+                    return@Surface
+                }
+                Column(modifier = Modifier.fillMaxHeight(0.9f).padding(start = 12.dp, end = 12.dp, top = 8.dp)) {
+                    // The day plays from 6am (0) to its result (1) as the recap opens, and again on Replay.
+                    val day = remember { Animatable(0f) }
+                    val stamped = remember { mutableSetOf<String>() }
+                    val scope = rememberCoroutineScope()
+                    suspend fun play() {
+                        stamped.clear()
+                        day.snapTo(0f)
+                        day.animateTo(1f, tween(REPLAY_MILLIS, easing = LinearEasing))
+                    }
+                    val loaded = state.recaps.isNotEmpty()
+                    LaunchedEffect(loaded) { if (loaded) play() }
+                    val position = remember { { day.value } }
+                    val pager = rememberPagerState { state.recaps.size }
+                    LaunchedEffect(pager.currentPage) { viewModel.showPage(pager.currentPage) }
+                    val recap = state.recaps.getOrNull(pager.currentPage)
 
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(modifier = Modifier.weight(1f).padding(vertical = 8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(modifier = Modifier.weight(1f).padding(vertical = 8.dp)) {
+                            Text(
+                                listOfNotNull(
+                                    "Yesterday".takeIf { state.isYesterday },
+                                    recap?.let { LocalDate.parse(it.localDate).format(DATE) },
+                                ).joinToString(" · "),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Text(
+                                recap?.guild?.name ?: "Daily recap",
+                                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                            )
+                        }
+                        TextButton(shape = MaterialTheme.shapes.small, onClick = { scope.launch { play() } }) {
+                            Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Text("Replay")
+                        }
+                        IconButton(onClick = viewModel::dismiss) { Icon(Icons.Rounded.Close, "Close") }
+                    }
+                    // While the roast sheet is up, errors show there instead.
+                    state.error?.takeIf { state.roasting == null }?.let {
+                        Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(vertical = 8.dp))
+                    }
+                    if (state.recaps.size > 1) {
                         Text(
-                            listOfNotNull(
-                                "Yesterday".takeIf { state.isYesterday },
-                                recap?.let { LocalDate.parse(it.localDate).format(DATE) },
-                            ).joinToString(" · "),
-                            style = MaterialTheme.typography.labelLarge,
+                            "Guild ${pager.currentPage + 1} of ${state.recaps.size} · swipe for more",
+                            style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        Text(
-                            recap?.guild?.name ?: "Daily recap",
-                            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                    }
+
+                    HorizontalPager(state = pager, modifier = Modifier.weight(1f)) { page ->
+                        val shown = state.recaps.getOrNull(page) ?: return@HorizontalPager
+                        RecapPage(
+                            recap = shown,
+                            window = state.window ?: return@HorizontalPager,
+                            myUserId = state.myUserId,
+                            canRoast = state.isYesterday,
+                            unitSystem = state.unitSystem,
+                            position = position,
+                            stamped = stamped,
+                            onRoast = viewModel::startRoast,
+                            onDeleteRoast = viewModel::deleteRoast,
                         )
                     }
-                    TextButton(shape = MaterialTheme.shapes.small, onClick = { scope.launch { play() } }) {
-                        Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Text("Replay")
-                    }
-                    IconButton(onClick = viewModel::dismiss) { Icon(Icons.Rounded.Close, "Close") }
-                }
-                // While the roast sheet is up, errors show there instead.
-                state.error?.takeIf { state.roasting == null }?.let {
-                    Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(vertical = 8.dp))
-                }
-                if (state.recaps.size > 1) {
-                    Text(
-                        "Guild ${pager.currentPage + 1} of ${state.recaps.size} · swipe for more",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
 
-                HorizontalPager(state = pager, modifier = Modifier.weight(1f)) { page ->
-                    val shown = state.recaps.getOrNull(page) ?: return@HorizontalPager
-                    RecapPage(
-                        recap = shown,
-                        window = state.window ?: return@HorizontalPager,
-                        myUserId = state.myUserId,
-                        canRoast = state.isYesterday,
-                        unitSystem = state.unitSystem,
-                        position = position,
-                        stamped = stamped,
-                        onRoast = viewModel::startRoast,
-                        onDeleteRoast = viewModel::deleteRoast,
-                    )
+                    Button(
+                        shape = MaterialTheme.shapes.small,
+                        onClick = {
+                            viewModel.dismiss()
+                            onStartToday()
+                        },
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                    ) { Text("Start today's sets", fontWeight = FontWeight.Bold) }
                 }
-
-                Button(
-                    shape = MaterialTheme.shapes.small,
-                    onClick = {
-                        viewModel.dismiss()
-                        onStartToday()
-                    },
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                ) { Text("Start today's sets", fontWeight = FontWeight.Bold) }
             }
         }
         state.roasting?.let { target ->

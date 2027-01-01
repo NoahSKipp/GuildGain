@@ -1,17 +1,29 @@
 package com.guildgain.app.ui.components
 
 import android.text.format.DateFormat
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -51,11 +63,21 @@ fun nextDayStart(zone: ZoneId, viewer: ZoneId, now: Instant): ZonedDateTime =
 fun challengeDayText(zone: ZoneId, viewer: ZoneId, now: Instant, clock: DateTimeFormatter): String {
     val start = nextDayStart(zone, viewer, now)
     val sameDay = start.toInstant() == nextDayStart(viewer, viewer, now).toInstant()
-    return if (sameDay) {
-        "Days start at midnight your time"
-    } else {
-        "Days start at ${start.format(clock)} your time · runs on ${zoneLabel(zone, now)}"
-    }
+    val time = if (sameDay) "midnight" else start.format(clock)
+    return "Days start at $time your time · runs on ${zoneLabel(zone, now)}"
+}
+
+/** Zones whose city, region or offset matches [query], the phone's own first. */
+fun searchZones(query: String, own: ZoneId, now: Instant): List<ZoneId> {
+    val words = query.trim().lowercase(Locale.US).split(' ').filter { it.isNotEmpty() }
+    return ZoneId.getAvailableZoneIds()
+        .filter { it == "UTC" || ('/' in it && !it.startsWith("Etc/") && !it.startsWith("SystemV/") && !it.startsWith("US/")) }
+        .map(ZoneId::of)
+        .filter { zone ->
+            val text = "${zone.id.replace('_', ' ').replace('/', ' ')} ${zoneLabel(zone, now)}".lowercase(Locale.US)
+            words.all { it in text }
+        }
+        .sortedWith(compareBy({ it.id != own.id }, { zoneLabel(it, now) }, { it.id }))
 }
 
 @Composable
@@ -65,7 +87,20 @@ fun rememberClock(): DateTimeFormatter {
 }
 
 @Composable
-fun ChallengeDayNote(timezone: String?, modifier: Modifier = Modifier) {
+fun ChallengeDayNote(timezone: String?, modifier: Modifier = Modifier, onChange: ((String) -> Unit)? = null) {
+    val zone = challengeZone(timezone)
+    DayNote(
+        text = challengeDayText(zone, ZoneId.systemDefault(), Instant.now(), rememberClock()),
+        zone = zone,
+        modifier = modifier,
+        onChange = onChange,
+    )
+}
+
+/** A line about when days start, with a button to pick another timezone when [onChange] is given. */
+@Composable
+fun DayNote(text: String, zone: ZoneId, modifier: Modifier = Modifier, onChange: ((String) -> Unit)? = null) {
+    var picking by remember { mutableStateOf(false) }
     Row(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -78,9 +113,69 @@ fun ChallengeDayNote(timezone: String?, modifier: Modifier = Modifier) {
             modifier = Modifier.size(16.dp),
         )
         Text(
-            text = challengeDayText(challengeZone(timezone), ZoneId.systemDefault(), Instant.now(), rememberClock()),
+            text = text,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f),
+        )
+        if (onChange != null) {
+            TextButton(onClick = { picking = true }) { Text("Change") }
+        }
+    }
+    if (picking && onChange != null) {
+        TimezoneDialog(
+            selected = zone,
+            onPick = {
+                picking = false
+                if (it != zone) onChange(it.id)
+            },
+            onDismiss = { picking = false },
         )
     }
+}
+
+@Composable
+private fun TimezoneDialog(selected: ZoneId, onPick: (ZoneId) -> Unit, onDismiss: () -> Unit) {
+    var query by remember { mutableStateOf("") }
+    val now = remember { Instant.now() }
+    val own = remember { ZoneId.systemDefault() }
+    val zones = remember(query) { searchZones(query, own, now) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Challenge timezone") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    "Each day starts at midnight there, for everyone. Days already logged are recounted.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    label = { Text("Search city") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                LazyColumn(modifier = Modifier.fillMaxWidth().height(260.dp)) {
+                    items(zones, key = { it.id }) { zone ->
+                        Text(
+                            text = zoneLabel(zone, now) + if (zone.id == own.id) " · your phone" else "",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = if (zone.id == selected.id) {
+                                MaterialTheme.colorScheme.secondary
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onPick(zone) }
+                                .padding(vertical = 12.dp),
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }

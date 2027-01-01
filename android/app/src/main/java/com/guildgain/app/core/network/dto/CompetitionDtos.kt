@@ -42,6 +42,9 @@ data class CompetitionRulesConfigDto(
 )
 
 @Serializable
+data class TimezoneRequestDto(val timezone: String)
+
+@Serializable
 data class ScheduleCheckpointDto(
     val periodNumber: Int,
     val label: String,

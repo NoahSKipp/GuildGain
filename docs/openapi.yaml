@@ -416,6 +416,26 @@ paths:
         "200":
           description: Cancelled
 
+  /api/v1/competitions/{competitionId}/timezone:
+    patch:
+      summary: Change the timezone a challenge counts its days in (creator or guild manager)
+      parameters:
+        - $ref: "#/components/parameters/CompetitionId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [timezone]
+              properties:
+                timezone:
+                  type: string
+                  example: Europe/Berlin
+      responses:
+        "200":
+          description: Changed, and every participant's days recounted
+
   /api/v1/activities/sync:
     post:
       summary: Batch-sync Health Connect records with deduplication by externalRecordId

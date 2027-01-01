@@ -19,6 +19,7 @@ import {
   getCurrentPeriodForUser,
   loadRuleLogs,
   previewCompetitionXp,
+  recalculateParticipantProgress,
   refreshActiveCompetitionRulesIfNeeded,
   type CompetitionSchedulerHooks,
 } from '../services/competition-service.js';
@@ -29,6 +30,7 @@ import {
 } from '../services/guild-permissions.js';
 import {
   competitionRulesConfigSchema,
+  keepWallClock,
   parseRulesConfig,
   previewCompetitionSchedule,
 } from '../services/rules-engine.js';
@@ -772,6 +774,70 @@ export const competitionRoutes: FastifyPluginAsync<CompetitionRoutesOptions> = a
     });
 
     return { status: 'CANCELLED' };
+  });
+
+  /** Changes the zone a challenge counts its days in, and recounts everyone's days. */
+  fastify.patch('/api/v1/competitions/:competitionId/timezone', async (request, reply) => {
+    const params = competitionParamSchema.safeParse(request.params);
+    if (!params.success) return reply.code(400).send({ error: 'Invalid competitionId' });
+    const timezone = (request.body as { timezone?: unknown } | null)?.timezone;
+    const valid = competitionRulesConfigSchema.shape.timezone.safeParse(timezone);
+    if (typeof timezone !== 'string' || !timezone.trim() || !valid.success) {
+      return reply.code(400).send({ error: 'Bad Request', message: 'Unknown timezone' });
+    }
+
+    const competition = await opts.prisma.competition.findUnique({
+      where: { id: params.data.competitionId },
+      include: { participants: { select: { userId: true } } },
+    });
+    if (!competition) return reply.code(404).send({ error: 'Not Found' });
+
+    let allowed = competition.creatorId === request.user.id || request.user.isAdmin;
+    if (!allowed && competition.guildId) {
+      const access = await getMemberEffectivePermissions(opts.prisma, competition.guildId, request.user.id);
+      allowed = Boolean(access && hasGuildPermission(access.resolved, 'MANAGE_COMPETITIONS'));
+    }
+    if (!allowed) {
+      return reply.code(403).send({
+        error: 'Forbidden',
+        message: 'Only the challenge creator or a guild manager can change its timezone',
+      });
+    }
+    if (competition.status !== 'ACTIVE' && competition.status !== 'UPCOMING') {
+      return reply.code(409).send({ error: 'Conflict', message: 'This challenge is already over' });
+    }
+
+    const rules = parseRulesConfig(competition.rulesConfig) ?? competitionRulesConfigSchema.parse({});
+    const next = valid.data;
+    if (next !== rules.timezone) {
+      // One that has not begun still begins at the same time of day, in the new zone.
+      const shift = (date: Date) =>
+        competition.status === 'UPCOMING' ? keepWallClock(date, rules.timezone, next) : date;
+      await opts.prisma.$transaction(async (tx) => {
+        await tx.competition.update({
+          where: { id: competition.id },
+          data: {
+            rulesConfig: { ...rules, timezone: next } as Prisma.InputJsonValue,
+            startTime: shift(competition.startTime),
+            endTime: shift(competition.endTime),
+          },
+        });
+        if (competition.guildId) {
+          await tx.guildEvent.create({
+            data: {
+              guildId: competition.guildId,
+              actorUserId: request.user.id,
+              eventType: 'COMPETITION_TIMEZONE_CHANGED',
+              summary: `${request.user.username} moved challenge "${competition.name}" to ${next} time.`,
+            },
+          });
+        }
+      });
+      for (const { userId } of competition.participants) {
+        await recalculateParticipantProgress(opts.prisma, null, userId, [competition.metricType]);
+      }
+    }
+    return { id: competition.id, timezone: next };
   });
 
   fastify.delete('/api/v1/competitions/:competitionId', async (request, reply) => {

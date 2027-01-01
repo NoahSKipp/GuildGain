@@ -384,7 +384,14 @@ fun CompetitionDetailScreen(
                 }
             }
 
-            item { ChallengeDayNote(comp.rulesConfig?.timezone) }
+            item {
+                val canChange = (comp.canDelete || (viewerId != null && comp.creatorId == viewerId)) &&
+                    (comp.status == "ACTIVE" || comp.status == "UPCOMING")
+                ChallengeDayNote(
+                    timezone = comp.rulesConfig?.timezone,
+                    onChange = if (canChange) { { viewModel.setTimezone(comp.id, it) } } else null,
+                )
+            }
 
             item {
                 val goal = comp.targetValue?.let { "goal ${formatMetricValue(it, comp.metricType, comp.unitLabel)}" } ?: "open goal"

@@ -39,7 +39,7 @@ function today() {
   return { localDate: iso(0).slice(0, 10), dayStart: iso(-12 * HOUR), dayEnd: iso(12 * HOUR) };
 }
 
-function call(who: Member, method: 'GET' | 'POST' | 'DELETE', url: string, payload?: object) {
+function call(who: Member, method: 'GET' | 'POST' | 'PATCH' | 'DELETE', url: string, payload?: object) {
   return app.inject({ method, url, payload, headers: { authorization: `Bearer ${who.token}` } });
 }
 
@@ -722,5 +722,60 @@ describe('repeat work is not paid for twice', () => {
     const res = await app.inject({ method: 'GET', url: '/uploads/avatars/cache-check.png' });
     expect(res.statusCode).toBe(200);
     expect(res.headers['cache-control']).toBe('public, max-age=31536000, immutable');
+  });
+});
+
+describe('challenge timezone', () => {
+  const rules = (timezone: string) => ({
+    timezone,
+    cadence: 'DAILY',
+    progression: { type: 'FIXED', baseTarget: 1 },
+  });
+  const patch = (who: Member, id: string, timezone: unknown) =>
+    call(who, 'PATCH', `/api/v1/competitions/${id}/timezone`, { timezone });
+
+  it('recounts the days already logged', async () => {
+    // A metric no other test logs, since unattached logs count in every challenge.
+    const id = await createChallenge({
+      metricType: 'STEPS', winCondition: 'DAILY_QUOTA_STREAK', rulesConfig: rules('UTC'),
+    });
+    // Two logs on one UTC day that fall on two days further west.
+    const day = new Date(Date.now() - 24 * HOUR).toISOString().slice(0, 10);
+    await log(owner, id, 1, { metricType: 'STEPS', recordedAt: `${day}T01:00:00.000Z` });
+    await log(owner, id, 1, { metricType: 'STEPS', recordedAt: `${day}T12:00:00.000Z` });
+    const cleared = async () => {
+      const body = (await call(owner, 'GET', `/api/v1/competitions/${id}`)).json();
+      return body.participants.find((p: { userId: string }) => p.userId === owner.id).completedPeriods;
+    };
+    expect(await cleared()).toBe(1);
+    const res = await patch(owner, id, 'America/Bogota');
+    expect(res.statusCode, res.body).toBe(200);
+    const row = await prisma.competitionParticipant.findFirstOrThrow({ where: { competitionId: id, userId: owner.id } });
+    expect(row.completedPeriods).toBe(2);
+    expect(await cleared()).toBe(2);
+  });
+
+  it('keeps the start time of day of one that has not begun', async () => {
+    const id = await createChallenge({
+      winCondition: 'DAILY_QUOTA_STREAK',
+      rulesConfig: rules('America/Bogota'),
+      startTime: '2099-01-10T05:00:00.000Z',
+      endTime: '2099-01-20T05:00:00.000Z',
+    });
+    expect((await patch(owner, id, 'Europe/Berlin')).statusCode).toBe(200);
+    const row = await prisma.competition.findUniqueOrThrow({ where: { id } });
+    expect(row.startTime.toISOString()).toBe('2099-01-09T23:00:00.000Z');
+    expect(row.endTime.toISOString()).toBe('2099-01-19T23:00:00.000Z');
+  });
+
+  it('works on a challenge without rules, and refuses strangers, other players and nonsense', async () => {
+    const id = await createChallenge();
+    expect((await patch(mate, id, 'Europe/Berlin')).statusCode).toBe(403);
+    expect((await patch(outsider, id, 'Europe/Berlin')).statusCode).toBe(403);
+    for (const bad of ['Nowhere/Town', '', null, undefined, 5]) {
+      expect((await patch(owner, id, bad)).statusCode).toBe(400);
+    }
+    expect((await patch(owner, id, 'Europe/Berlin')).statusCode).toBe(200);
+    expect((await call(owner, 'GET', `/api/v1/competitions/${id}`)).json().rulesConfig.timezone).toBe('Europe/Berlin');
   });
 });

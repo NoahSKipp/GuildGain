@@ -2,6 +2,7 @@ package com.guildgain.app
 
 import com.guildgain.app.ui.components.challengeDayText
 import com.guildgain.app.ui.components.challengeZone
+import com.guildgain.app.ui.components.searchZones
 import com.guildgain.app.ui.components.zoneLabel
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -26,9 +27,23 @@ class DayStartTest {
     }
 
     @Test
-    fun sameClockNeedsNoZone() {
-        assertEquals("Days start at midnight your time", text(berlin, "Europe/Berlin"))
-        assertEquals("Days start at midnight your time", text(berlin, "Europe/Paris"))
+    fun sameClockStillNamesTheZone() {
+        assertEquals("Days start at midnight your time · runs on Berlin (GMT+1)", text(berlin, "Europe/Berlin"))
+        assertEquals("Days start at midnight your time · runs on Berlin (GMT+1)", text(berlin, "Europe/Paris"))
+    }
+
+    @Test
+    fun germanChallengeSeenFromColombia() {
+        val now = Instant.parse("2027-01-01T00:42:00Z")
+        assertEquals("Days start at 6:00 PM your time · runs on Berlin (GMT+1)", text(berlin, "America/Bogota", now))
+    }
+
+    @Test
+    fun searchFindsCitiesAndPutsThePhoneFirst() {
+        val bogota = ZoneId.of("America/Bogota")
+        assertEquals(bogota, searchZones("", bogota, winter).first())
+        assertEquals(listOf(berlin), searchZones("berlin", bogota, winter))
+        assertEquals(listOf(ZoneId.of("America/New_York")), searchZones("new york", bogota, winter))
     }
 
     @Test

@@ -146,6 +146,18 @@ class CompetitionsViewModel @Inject constructor(
         }
     }
 
+    fun setTimezone(competitionId: String, timezone: String) {
+        viewModelScope.launch {
+            repository.setCompetitionTimezone(competitionId, timezone)
+                .onSuccess {
+                    _message.value = "Timezone changed"
+                    loadDetail(competitionId)
+                    refreshLists()
+                }
+                .onFailure { _message.value = it.toUserErrorMessage("Unable to change the timezone") }
+        }
+    }
+
     fun deleteCompetition(competitionId: String, onDeleted: () -> Unit) {
         viewModelScope.launch {
             repository.deleteCompetition(competitionId)

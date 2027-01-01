@@ -103,7 +103,7 @@ internal fun CheckOffPage(
             onClick = { onDone(ticked.toMap()) },
             enabled = !logging && !incomplete,
             modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-        ) { Text(if (logging) "Logging…" else "See the recap", fontWeight = FontWeight.Bold) }
+        ) { Text(if (logging) "Logging…" else "Continue", fontWeight = FontWeight.Bold) }
     }
 }
 

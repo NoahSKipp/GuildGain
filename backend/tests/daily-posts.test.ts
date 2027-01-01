@@ -225,6 +225,19 @@ describe('finishing a challenge day', () => {
     expect(res.json()).toMatchObject({ localDate: yesterday.localDate, sessionCount: 1 });
   });
 
+  it('yesterday can be finished at any time today', async () => {
+    const id = await createChallenge();
+    await log(owner, id, 2, { recordedAt: iso(-30 * HOUR) });
+    const yesterday = {
+      localDate: iso(-32 * HOUR).slice(0, 10),
+      dayStart: iso(-44 * HOUR),
+      dayEnd: iso(-20 * HOUR),
+    };
+    const res = await finish(owner, id, {}, yesterday);
+    expect(res.statusCode, res.body).toBe(201);
+    expect(res.json()).toMatchObject({ localDate: yesterday.localDate, sessionCount: 1 });
+  });
+
   it('rejects bad requests', async () => {
     const id = await createChallenge();
     expect((await finish(owner, id)).statusCode).toBe(409);
@@ -234,7 +247,8 @@ describe('finishing a challenge day', () => {
 
     const long = { ...today(), dayStart: iso(-24 * HOUR), dayEnd: iso(24 * HOUR) };
     expect((await finish(owner, id, {}, long)).statusCode).toBe(400);
-    const stale = { ...today(), dayStart: iso(-26 * HOUR), dayEnd: iso(-2 * HOUR) };
+    // The day before yesterday.
+    const stale = { localDate: iso(-38 * HOUR).slice(0, 10), dayStart: iso(-50 * HOUR), dayEnd: iso(-26 * HOUR) };
     expect((await finish(owner, id, {}, stale)).statusCode).toBe(400);
     expect((await finish(owner, id, { imageUrl: 'https://example.test/x.png' })).statusCode).toBe(400);
     const wrongDate = { ...today(), localDate: '2020-01-01' };

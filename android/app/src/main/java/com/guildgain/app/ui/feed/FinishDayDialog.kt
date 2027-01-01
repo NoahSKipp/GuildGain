@@ -104,6 +104,7 @@ fun FinishDayDialog(
     onPost: (text: String, photo: Uri?) -> Unit,
     onDismiss: () -> Unit,
     unitSystem: UnitSystem = UnitSystem.METRIC,
+    title: String = "Done for today",
 ) {
     var text by rememberSaveable { mutableStateOf("") }
     var photo by rememberSaveable { mutableStateOf<Uri?>(null) }
@@ -133,7 +134,7 @@ fun FinishDayDialog(
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
-                    "Done for today",
+                    title,
                     style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
                 )
                 Text(

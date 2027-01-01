@@ -96,8 +96,13 @@ fun RecapDialog(viewModel: RecapViewModel, onStartToday: () -> Unit) {
     if (!state.visible) return
 
     val checking = state.due.isNotEmpty()
+    val posting = !checking && state.unposted.isNotEmpty()
     Dialog(
-        onDismissRequest = if (checking) viewModel::skipCheck else viewModel::dismiss,
+        onDismissRequest = when {
+            checking -> viewModel::skipCheck
+            posting -> viewModel::skipPosting
+            else -> viewModel::dismiss
+        },
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -111,6 +116,16 @@ fun RecapDialog(viewModel: RecapViewModel, onStartToday: () -> Unit) {
                     error = state.error,
                     onDone = viewModel::checkOff,
                     onSkip = viewModel::skipCheck,
+                )
+                return@Surface
+            }
+            if (posting && date != null) {
+                PostYesterdayPage(
+                    window = date,
+                    items = state.unposted,
+                    unitSystem = state.unitSystem,
+                    onPosted = viewModel::posted,
+                    onDone = viewModel::skipPosting,
                 )
                 return@Surface
             }

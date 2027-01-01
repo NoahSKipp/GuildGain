@@ -75,9 +75,8 @@ class FinishDayViewModel @Inject constructor(
         if (_ui.value?.optional == true) _ui.value = null
     }
 
-    fun open(competitionId: String, optional: Boolean = false) {
+    fun open(competitionId: String, optional: Boolean = false, window: DayWindowDto = dayWindow()) {
         statusFor = competitionId
-        val window = dayWindow()
         viewModelScope.launch {
             repository.getDayStatus(competitionId, window)
                 .onSuccess {
@@ -88,7 +87,7 @@ class FinishDayViewModel @Inject constructor(
         }
     }
 
-    fun post(text: String, photo: Uri?) {
+    fun post(text: String, photo: Uri?, onPosted: () -> Unit = {}) {
         val current = _ui.value ?: return
         if (current.sending) return
         _ui.value = current.copy(sending = true, error = null)
@@ -108,6 +107,7 @@ class FinishDayViewModel @Inject constructor(
                     if (statusFor == current.competitionId) {
                         _status.value = current.status.copy(finished = true, canFinish = false)
                     }
+                    onPosted()
                 }
                 .onFailure {
                     if (it.isRefusal()) {

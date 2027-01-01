@@ -581,6 +581,7 @@ paths:
   /api/v1/competitions/{competitionId}/finish-day:
     post:
       summary: Publish one post for the current user's day on a challenge
+      description: A day can be finished until the end of the following day.
       parameters:
         - name: competitionId
           in: path

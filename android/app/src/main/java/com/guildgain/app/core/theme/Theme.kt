@@ -95,8 +95,8 @@ fun GuildGainTheme(
 ) {
     val base = if (darkTheme) DarkColors else LightColors
     val context = LocalContext.current
-    // Material You: take only the accent colours from the phone's wallpaper palette (Android 12+),
-    // keeping GuildGain's own surfaces so the layout stays consistent.
+    // Material You: take only the primary colours from the phone's wallpaper palette (Android 12+),
+    // keeping GuildGain's own surfaces and its orange (secondary).
     val colorScheme = if (useSystemAccent && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         val dynamic = if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         base.copy(
@@ -104,8 +104,6 @@ fun GuildGainTheme(
             onPrimary = dynamic.onPrimary,
             primaryContainer = dynamic.primaryContainer,
             onPrimaryContainer = dynamic.onPrimaryContainer,
-            secondary = dynamic.secondary,
-            onSecondary = dynamic.onSecondary,
         )
     } else {
         base

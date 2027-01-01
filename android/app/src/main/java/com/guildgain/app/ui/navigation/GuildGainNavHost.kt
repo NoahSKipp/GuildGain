@@ -11,6 +11,10 @@ import com.guildgain.app.ui.feed.FeedPostScreen
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
@@ -191,9 +195,12 @@ fun GuildGainNavHost(
         bottomBar = {
             if (showBottomBar) {
                 Column {
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                    // Thinner than the library's 80 dp; the phone's own gesture area comes on top.
+                    val systemBar = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
                     NavigationBar(
-                        containerColor = MaterialTheme.colorScheme.background,
+                        modifier = Modifier.height(64.dp + systemBar),
+                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
                         tonalElevation = 0.dp,
                     ) {
                         bottomTabs.forEach { tab ->
@@ -218,11 +225,11 @@ fun GuildGainNavHost(
                                 },
                                 label = { Text(tab.label, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium) },
                                 colors = NavigationBarItemDefaults.colors(
-                                    selectedIconColor = MaterialTheme.colorScheme.onSurface,
-                                    selectedTextColor = MaterialTheme.colorScheme.onSurface,
+                                    selectedIconColor = MaterialTheme.colorScheme.secondary,
+                                    selectedTextColor = MaterialTheme.colorScheme.secondary,
                                     indicatorColor = Color.Transparent,
-                                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    unselectedIconColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
+                                    unselectedTextColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
                                 ),
                             )
                         }

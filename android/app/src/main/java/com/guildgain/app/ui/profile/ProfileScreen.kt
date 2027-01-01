@@ -88,7 +88,10 @@ fun ProfileScreen(
     val unreadCount by viewModel.unreadCount.collectAsState()
     var showNotifications by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
-    LaunchedEffect(Unit) { viewModel.refreshNotifications() }
+    LaunchedEffect(Unit) {
+        viewModel.refresh()
+        viewModel.refreshNotifications()
+    }
 
     val weekStartsOn = appSettings.weekStartsOn
 

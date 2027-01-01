@@ -342,7 +342,7 @@ fun SettingsScreen(
             item {
                 SettingsSectionCard(
                     title = "Challenge reminders",
-                    subtitle = "Repeated nudges from 6 pm until you are done, and before a challenge ends.",
+                    subtitle = "At 11:00, 11:30, 11:45 and 11:55 pm, for quotas not met yet.",
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),

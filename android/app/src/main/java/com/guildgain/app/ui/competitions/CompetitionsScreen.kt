@@ -102,7 +102,7 @@ fun CompetitionsScreen(
                     1 -> "UPCOMING"
                     else -> "COMPLETED"
                 }
-                val filtered = competitions.filter { it.status == targetStatus }
+                val filtered = competitions.filter { (if (isInTiebreaker(it)) "ACTIVE" else it.status) == targetStatus }
 
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
@@ -215,7 +215,7 @@ private fun CompetitionListRow(comp: CompetitionSummaryDto, units: UnitSystem, o
                 MaterialTheme.colorScheme.onSurfaceVariant
             },
         )
-        if (comp.status == "COMPLETED") {
+        if (comp.status == "COMPLETED" && !isInTiebreaker(comp)) {
             Text(
                 if (comp.myXpAwarded > 0) "+${comp.myXpAwarded} XP" else "no XP",
                 style = MaterialTheme.typography.labelSmall,

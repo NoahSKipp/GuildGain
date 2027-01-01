@@ -32,6 +32,9 @@ class MainActivity : ComponentActivity() {
     /** The post a tapped phone notification is about. */
     private var pendingPostId by mutableStateOf<String?>(null)
 
+    /** The challenge a tapped phone notification is about. */
+    private var pendingCompetitionId by mutableStateOf<String?>(null)
+
     /** The guild whose recap a tapped roast notification is about. */
     private var pendingRecapGuildId by mutableStateOf<String?>(null)
     private var pendingRecapDate by mutableStateOf<String?>(null)
@@ -43,6 +46,7 @@ class MainActivity : ComponentActivity() {
         // Not after a rotation or restore: the post was already opened then.
         if (savedInstanceState == null) {
             pendingPostId = extractPostId(intent)
+            pendingCompetitionId = extractCompetitionId(intent)
             pendingRecapGuildId = extractRecapGuildId(intent)
             pendingRecapDate = intent?.getStringExtra(PhoneNotifications.EXTRA_RECAP_DATE)
         }
@@ -74,6 +78,8 @@ class MainActivity : ComponentActivity() {
                     onInviteConsumed = { pendingInviteCode = null },
                     pendingPostId = pendingPostId,
                     onPostConsumed = { pendingPostId = null },
+                    pendingCompetitionId = pendingCompetitionId,
+                    onCompetitionConsumed = { pendingCompetitionId = null },
                     pendingRecapGuildId = pendingRecapGuildId,
                     pendingRecapDate = pendingRecapDate,
                     onRecapConsumed = { pendingRecapGuildId = null },
@@ -87,6 +93,7 @@ class MainActivity : ComponentActivity() {
         setIntent(intent)
         extractInviteCode(intent)?.let { pendingInviteCode = it }
         extractPostId(intent)?.let { pendingPostId = it }
+        extractCompetitionId(intent)?.let { pendingCompetitionId = it }
         extractRecapGuildId(intent)?.let {
             pendingRecapGuildId = it
             pendingRecapDate = intent.getStringExtra(PhoneNotifications.EXTRA_RECAP_DATE)
@@ -95,6 +102,9 @@ class MainActivity : ComponentActivity() {
 
     private fun extractPostId(intent: Intent?): String? =
         validPostId(intent?.getStringExtra(PhoneNotifications.EXTRA_POST_ID))
+
+    private fun extractCompetitionId(intent: Intent?): String? =
+        validPostId(intent?.getStringExtra(PhoneNotifications.EXTRA_COMPETITION_ID))
 
     private fun extractRecapGuildId(intent: Intent?): String? =
         validPostId(intent?.getStringExtra(PhoneNotifications.EXTRA_GUILD_ID))

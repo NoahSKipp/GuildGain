@@ -39,6 +39,7 @@ data class CreateCompetitionFormInput(
     val penaltyText: String = "",
     val stakeAmountText: String = "",
     val stakeCurrency: String = "EUR",
+    val tiebreakerEnabled: Boolean = false,
 )
 
 sealed interface CreateCompetitionFormResult {
@@ -197,6 +198,7 @@ fun buildCreateCompetitionRequest(input: CreateCompetitionFormInput): CreateComp
             penaltyText = if (input.stakeType == "CUSTOM") input.penaltyText.trim().ifBlank { null } else null,
             stakeAmount = if (input.stakeType == "MONEY") stakeAmount else null,
             stakeCurrency = if (input.stakeType == "MONEY") input.stakeCurrency.trim().ifBlank { "EUR" } else null,
+            tiebreakerEnabled = input.tiebreakerEnabled,
         ),
     )
 }

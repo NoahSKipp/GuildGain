@@ -129,6 +129,7 @@ data class CompetitionSummaryDto(
     val penaltyText: String? = null,
     val stakeAmount: Double? = null,
     val stakeCurrency: String? = null,
+    val tiebreakerPhase: String? = null,
 )
 
 @Serializable
@@ -159,6 +160,7 @@ data class CreateCompetitionRequestDto(
     val penaltyText: String? = null,
     val stakeAmount: Double? = null,
     val stakeCurrency: String? = null,
+    val tiebreakerEnabled: Boolean = false,
 )
 
 @Serializable
@@ -323,6 +325,8 @@ data class CompetitionDetailDto(
     val myStakeAccepted: Boolean = false,
     val pendingSuggestionCount: Int = 0,
     val settlement: List<SettlementLineDto> = emptyList(),
+    val tiebreakerEnabled: Boolean = false,
+    val tiebreaker: TiebreakerDto? = null,
 )
 
 @Serializable

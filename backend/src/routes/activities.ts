@@ -226,9 +226,10 @@ export const activityRoutes: FastifyPluginAsync<ActivityRoutesOptions> = async (
     if (data.competitionId) {
       const comp = await opts.prisma.competition.findUnique({
         where: { id: data.competitionId },
-        select: { id: true, photoPolicy: true },
+        select: { id: true, photoPolicy: true, status: true },
       });
-      if (comp && comp.photoPolicy !== 'NONE') {
+      // Logs for a tiebreaker come after the challenge, when its photos are closed.
+      if (comp && comp.photoPolicy !== 'NONE' && comp.status !== 'COMPLETED') {
         if (comp.photoPolicy === 'EVERY_LOG') {
           const photo = data.progressPhotoId
             ? await opts.prisma.progressPhoto.findFirst({

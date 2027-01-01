@@ -9,6 +9,7 @@ import {
   type PrismaClient,
 } from '@prisma/client';
 import type { FastifyPluginAsync } from 'fastify';
+import type { Redis } from 'ioredis';
 import { z } from 'zod';
 import {
   blankOrNullToNull,
@@ -36,6 +37,12 @@ import {
 } from '../services/rules-engine.js';
 import { preserveDailyPosts } from '../services/daily-post-service.js';
 import { computeMoneySettlement, winnerIds } from '../services/stakes.js';
+import {
+  actOnTiebreaker,
+  ruleSchema,
+  tiebreakerView,
+} from '../services/tiebreaker-service.js';
+import { createNotification } from '../services/stakes.js';
 import { getPhotoStatus } from '../services/photo-policy.js';
 import {
   calculateXpPool,
@@ -45,6 +52,7 @@ import {
 
 export interface CompetitionRoutesOptions {
   prisma: PrismaClient;
+  redis?: Redis | null;
   schedulerHooks?: CompetitionSchedulerHooks;
 }
 
@@ -75,6 +83,7 @@ const createCompetitionSchema = z.object({
   penaltyText: blankOrNullToNull(z.string().trim().max(200)),
   stakeAmount: z.number().positive().max(100000).nullable().optional(),
   stakeCurrency: blankOrNullToNull(z.string().trim().min(1).max(8)),
+  tiebreakerEnabled: nullToUndefined(z.boolean().default(false)),
 });
 
 const joinBodySchema = z
@@ -135,6 +144,7 @@ export const competitionRoutes: FastifyPluginAsync<CompetitionRoutesOptions> = a
       },
       include: {
         guild: { select: { id: true, name: true } },
+        tiebreaker: { select: { phase: true } },
         participants: {
           include: {
             user: {
@@ -194,6 +204,7 @@ export const competitionRoutes: FastifyPluginAsync<CompetitionRoutesOptions> = a
           stakeAmount: c.stakeAmount,
           stakeCurrency: c.stakeCurrency,
           winnerUserId: c.winnerUserId,
+          tiebreakerPhase: c.tiebreaker?.phase ?? null,
           participantCount: c.participants.length,
           joined: Boolean(myEntry),
           myCurrentValue: myEntry?.currentValue ?? 0,
@@ -375,6 +386,7 @@ export const competitionRoutes: FastifyPluginAsync<CompetitionRoutesOptions> = a
           penaltyText: stakeType === 'XP_ONLY' ? null : (data.penaltyText ?? null),
           stakeAmount: stakeType === 'MONEY' ? (data.stakeAmount ?? null) : null,
           stakeCurrency: stakeType === 'MONEY' ? (data.stakeCurrency ?? 'EUR') : null,
+          tiebreakerEnabled: data.tiebreakerEnabled ?? false,
         },
       });
 
@@ -439,6 +451,7 @@ export const competitionRoutes: FastifyPluginAsync<CompetitionRoutesOptions> = a
       penaltyText: created.competition.penaltyText,
       stakeAmount: created.competition.stakeAmount,
       stakeCurrency: created.competition.stakeCurrency,
+      tiebreakerEnabled: created.competition.tiebreakerEnabled,
       participantCount: created.participantCount,
       joined: true,
     });
@@ -452,6 +465,7 @@ export const competitionRoutes: FastifyPluginAsync<CompetitionRoutesOptions> = a
       where: { id: parsed.data.competitionId },
       include: {
         guild: { select: { id: true, name: true } },
+        tiebreaker: { include: { options: true, votes: true } },
         participants: {
           include: {
             user: {
@@ -618,6 +632,10 @@ export const competitionRoutes: FastifyPluginAsync<CompetitionRoutesOptions> = a
       myStakeAccepted: Boolean(me?.stakeAcceptedAt),
       pendingSuggestionCount,
       settlement,
+      tiebreakerEnabled: competition.tiebreakerEnabled,
+      tiebreaker: competition.tiebreaker
+        ? await tiebreakerView(opts.prisma, competition, competition.tiebreaker, request.user.id)
+        : null,
       id: competition.id,
       templateId: competition.templateId,
       guildId: competition.guildId,
@@ -841,6 +859,96 @@ export const competitionRoutes: FastifyPluginAsync<CompetitionRoutesOptions> = a
       }
     }
     return { id: competition.id, timezone: next };
+  });
+
+  /** Turns the tiebreaker for a shared 1st place on or off, and tells the other players. */
+  fastify.patch('/api/v1/competitions/:competitionId/tiebreaker', async (request, reply) => {
+    const params = competitionParamSchema.safeParse(request.params);
+    const body = z.object({ enabled: z.boolean() }).safeParse(request.body);
+    if (!params.success || !body.success) return reply.code(400).send({ error: 'Bad Request' });
+    const { enabled } = body.data;
+
+    const competition = await opts.prisma.competition.findUnique({
+      where: { id: params.data.competitionId },
+      include: { participants: { select: { userId: true } } },
+    });
+    if (!competition) return reply.code(404).send({ error: 'Not Found' });
+    let allowed = competition.creatorId === request.user.id || request.user.isAdmin;
+    if (!allowed && competition.guildId) {
+      const access = await getMemberEffectivePermissions(opts.prisma, competition.guildId, request.user.id);
+      allowed = Boolean(access && hasGuildPermission(access.resolved, 'MANAGE_COMPETITIONS'));
+    }
+    if (!allowed) {
+      return reply.code(403).send({
+        error: 'Forbidden',
+        message: 'Only the challenge creator or a guild manager can change this',
+      });
+    }
+
+    await opts.prisma.$transaction(async (tx) => {
+      const changed = await tx.competition.updateMany({
+        where: {
+          id: competition.id,
+          status: { in: ['ACTIVE', 'UPCOMING'] },
+          tiebreakerEnabled: !enabled,
+        },
+        data: { tiebreakerEnabled: enabled },
+      });
+      if (changed.count === 0) return;
+      for (const { userId } of competition.participants) {
+        if (userId === request.user.id) continue;
+        await createNotification(tx, {
+          userId,
+          type: 'TIEBREAKER',
+          title: competition.name,
+          body: enabled
+            ? 'Tiebreakers are now on: if 1st place is tied at the end, the tied players can vote to play it off.'
+            : 'Tiebreakers are now off: a tie for 1st place is split evenly.',
+          data: { competitionId: competition.id },
+        });
+      }
+    });
+    const now = await opts.prisma.competition.findUniqueOrThrow({ where: { id: competition.id } });
+    if (now.tiebreakerEnabled !== enabled) {
+      return reply.code(409).send({ error: 'Conflict', message: 'This challenge is already over' });
+    }
+    return { id: competition.id, tiebreakerEnabled: enabled };
+  });
+
+  // The phase and round say which question is being answered, so a late tap cannot answer the next one.
+  const answerSchema = z.object({
+    phase: z.enum(['CONSENT', 'VOTE', 'JUDGE']),
+    round: z.number().int().min(1),
+    choices: z.array(z.string().max(64)).min(1).max(60),
+  });
+
+  fastify.post('/api/v1/competitions/:competitionId/tiebreaker/vote', async (request, reply) => {
+    const params = competitionParamSchema.safeParse(request.params);
+    const body = answerSchema.safeParse(request.body);
+    if (!params.success || !body.success) {
+      return reply.code(400).send({ error: 'Bad Request', message: 'Pick at least one option' });
+    }
+    const result = await actOnTiebreaker(opts.prisma, opts.redis ?? null, params.data.competitionId, request.user.id, body.data);
+    return 'error' in result ? reply.code(result.code).send({ error: result.error, message: result.error }) : result;
+  });
+
+  fastify.post('/api/v1/competitions/:competitionId/tiebreaker/suggestion', async (request, reply) => {
+    const params = competitionParamSchema.safeParse(request.params);
+    if (!params.success) return reply.code(400).send({ error: 'Invalid competitionId' });
+    const raw = (request.body as { rule?: unknown } | null)?.rule ?? null;
+    const rule = raw === null ? null : ruleSchema.safeParse(raw);
+    if (rule && !rule.success) {
+      return reply.code(400).send({
+        error: 'Validation Error',
+        message: 'Check the suggestion: something is missing or out of range',
+        details: rule.error.flatten(),
+      });
+    }
+    const result = await actOnTiebreaker(opts.prisma, opts.redis ?? null, params.data.competitionId, request.user.id, {
+      phase: 'SUGGEST',
+      rule: rule?.data ?? null,
+    });
+    return 'error' in result ? reply.code(result.code).send({ error: result.error, message: result.error }) : result;
   });
 
   fastify.delete('/api/v1/competitions/:competitionId', async (request, reply) => {

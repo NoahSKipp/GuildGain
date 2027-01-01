@@ -37,6 +37,13 @@ class CompetitionRowTest {
     }
 
     @Test
+    fun `a tie still being played for`() {
+        val tied = comp(status = "COMPLETED").copy(tiebreakerPhase = "VOTE")
+        assertEquals("Sunday Striders · tiebreaker on", row(tied).meta)
+        assertEquals("Sunday Striders · ended Dec 22", row(tied.copy(tiebreakerPhase = "DONE")).meta)
+    }
+
+    @Test
     fun `ends today`() {
         assertEquals("Sunday Striders · ends today", row(comp(end = "2026-12-20T23:00:00Z")).meta)
     }

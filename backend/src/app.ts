@@ -154,6 +154,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   await app.register(templateRoutes, { prisma });
   await app.register(competitionRoutes, {
     prisma,
+    redis,
     schedulerHooks: scheduler
       ? { scheduleLifecycle: scheduler.scheduleCompetitionLifecycle }
       : undefined,

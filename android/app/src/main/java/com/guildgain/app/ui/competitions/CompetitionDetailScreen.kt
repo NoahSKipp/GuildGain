@@ -178,6 +178,10 @@ fun CompetitionDetailScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(28.dp),
         ) {
+            comp.tiebreaker?.let { tiebreaker ->
+                item { TiebreakerPanel(comp, tiebreaker, viewerId.orEmpty(), viewModel) }
+            }
+
             if (analytics != null && h2h != null && leftParticipant != null && rightParticipant != null) {
                 item {
                     HeadToHeadMatchupCard(
@@ -387,10 +391,18 @@ fun CompetitionDetailScreen(
             item {
                 val canChange = (comp.canDelete || (viewerId != null && comp.creatorId == viewerId)) &&
                     (comp.status == "ACTIVE" || comp.status == "UPCOMING")
-                ChallengeDayNote(
-                    timezone = comp.rulesConfig?.timezone,
-                    onChange = if (canChange) { { viewModel.setTimezone(comp.id, it) } } else null,
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    ChallengeDayNote(
+                        timezone = comp.rulesConfig?.timezone,
+                        onChange = if (canChange) { { viewModel.setTimezone(comp.id, it) } } else null,
+                    )
+                    if (comp.status == "ACTIVE" || comp.status == "UPCOMING") {
+                        TiebreakerSwitch(
+                            enabled = comp.tiebreakerEnabled,
+                            onChange = if (canChange) { { viewModel.setTiebreakerEnabled(comp.id, it) } } else null,
+                        )
+                    }
+                }
             }
 
             item {

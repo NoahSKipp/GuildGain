@@ -262,6 +262,8 @@ export function rankAndDistributeXp(params: {
   targetValue?: number | null;
   metricType: MetricType;
   participants: ParticipantScore[];
+  /** Who came out of a tiebreaker on top; the others they were tied with share the next place. */
+  tiebreakWinners?: string[];
 }): RankedParticipantPayout[] {
   const { poolXp, winCondition, targetValue, metricType, participants } = params;
   const minThreshold = METRIC_MIN_THRESHOLDS[metricType];
@@ -290,9 +292,17 @@ export function rankAndDistributeXp(params: {
 
   // Sort leaderboard order
   const sorted = [...enriched].sort((a, b) => compareParticipantsForCondition(a, b, winCondition));
+  const ranks = sharedRanks(sorted, winCondition);
+  const winners = new Set(params.tiebreakWinners);
+  const tied = ranks.filter((rank) => rank === 1).length;
+  const won = sorted.slice(0, tied).filter((p) => winners.has(p.userId)).length;
+  if (won > 0 && won < tied) {
+    const top = sorted.slice(0, tied);
+    sorted.splice(0, tied, ...top.filter((p) => winners.has(p.userId)), ...top.filter((p) => !winners.has(p.userId)));
+    ranks.fill(won + 1, won, tied);
+  }
 
   // Assign standard competition ranks (1, 1, 3...)
-  const ranks = sharedRanks(sorted, winCondition);
   const results: RankedParticipantPayout[] = sorted.map((p, i) => ({
     ...p,
     finalRank: ranks[i]!,

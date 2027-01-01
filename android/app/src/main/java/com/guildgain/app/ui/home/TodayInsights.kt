@@ -259,7 +259,17 @@ fun computeCompetitionStandingInsight(
     val unitLabel = detail?.unitLabel ?: detail?.rulesConfig?.unitLabel ?: comp.unitLabel
     fun fmt(value: Double): String = formatMetricValue(value, comp.metricType, unitLabel, unitSystem)
 
+    // Days cleared decide a daily-quota challenge; extra reps do not, so totals say nothing about the gap.
+    val byDays = comp.winCondition == "DAILY_QUOTA_STREAK" && me != null && first != null && first.completedPeriods > 0
+    fun daysAhead(ahead: Int) = if (ahead == 1) "1 day" else "$ahead days"
+
     val gapLabel = when {
+        byDays && rank == 1 && second != null -> {
+            val lead = me!!.completedPeriods - second.completedPeriods
+            if (lead > 0) "Lead +${daysAhead(lead)}" else "Tied with ${second.username}"
+        }
+        byDays && rank != null && rank > 1 ->
+            "${daysAhead((first!!.completedPeriods - me!!.completedPeriods).coerceAtLeast(0))} behind ${first.username}"
         rank == 1 && second != null -> {
             val lead = myValue - second.currentValue
             if (lead > 0.0) {

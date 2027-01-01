@@ -154,6 +154,7 @@ fun CreateCompetitionScreen(
     var penaltyText by remember { mutableStateOf("") }
     var stakeAmountText by remember { mutableStateOf("") }
     var stakeCurrency by remember { mutableStateOf("EUR") }
+    var tiebreakerEnabled by remember { mutableStateOf(false) }
 
     val parsedTarget = targetText.trim().toDoubleOrNull()
     val parsedDuration = durationHoursText.trim().toIntOrNull() ?: 168
@@ -204,6 +205,7 @@ fun CreateCompetitionScreen(
         penaltyText = penaltyText,
         stakeAmountText = stakeAmountText,
         stakeCurrency = stakeCurrency,
+        tiebreakerEnabled = tiebreakerEnabled,
     )
 
     val builtRules = remember(
@@ -735,6 +737,9 @@ fun CreateCompetitionScreen(
                 stakeCurrency = stakeCurrency,
                 onStakeCurrencyChange = { stakeCurrency = it },
             )
+            HairlineSectionCard {
+                TiebreakerSwitch(tiebreakerEnabled, Modifier.padding(14.dp)) { tiebreakerEnabled = it }
+            }
 
             xpPreview?.let { preview ->
                 HairlineSectionCard {

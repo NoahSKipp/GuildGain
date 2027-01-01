@@ -416,6 +416,100 @@ paths:
         "200":
           description: Cancelled
 
+  /api/v1/competitions/{competitionId}/timezone:
+    patch:
+      summary: Change the timezone a challenge counts its days in (creator or guild manager)
+      parameters:
+        - $ref: "#/components/parameters/CompetitionId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [timezone]
+              properties:
+                timezone:
+                  type: string
+                  example: Europe/Berlin
+      responses:
+        "200":
+          description: Changed, and every participant's days recounted
+
+  /api/v1/competitions/{competitionId}/tiebreaker:
+    patch:
+      summary: Turn the tiebreaker for a shared 1st place on or off (creator or guild manager)
+      parameters:
+        - $ref: "#/components/parameters/CompetitionId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [enabled]
+              properties:
+                enabled:
+                  type: boolean
+      responses:
+        "200":
+          description: Changed, and the other participants notified
+        "409":
+          description: The challenge is already over
+
+  /api/v1/competitions/{competitionId}/tiebreaker/vote:
+    post:
+      summary: Answer the open tiebreaker question (tied players only; can be changed until it closes)
+      parameters:
+        - $ref: "#/components/parameters/CompetitionId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [phase, round, choices]
+              properties:
+                phase:
+                  type: string
+                  enum: [CONSENT, VOTE, JUDGE]
+                round:
+                  type: integer
+                choices:
+                  description: YES or NO for CONSENT, accepted option ids for VOTE, one player id for JUDGE
+                  type: array
+                  items:
+                    type: string
+      responses:
+        "200":
+          description: The phase and round the tiebreaker is in now
+        "409":
+          description: The tiebreaker has moved on to another question
+
+  /api/v1/competitions/{competitionId}/tiebreaker/suggestion:
+    post:
+      summary: Suggest how to settle the tie, or skip with a null rule (tied players only)
+      parameters:
+        - $ref: "#/components/parameters/CompetitionId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                rule:
+                  type: object
+                  nullable: true
+                  required: [type]
+                  properties:
+                    type:
+                      type: string
+                      enum: [MOST, FIRST_TO, LONGEST, SUDDEN_DEATH, CUSTOM]
+      responses:
+        "200":
+          description: The phase and round the tiebreaker is in now
+
   /api/v1/activities/sync:
     post:
       summary: Batch-sync Health Connect records with deduplication by externalRecordId

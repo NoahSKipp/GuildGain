@@ -146,6 +146,45 @@ class CompetitionsViewModel @Inject constructor(
         }
     }
 
+    fun setTimezone(competitionId: String, timezone: String) {
+        viewModelScope.launch {
+            repository.setCompetitionTimezone(competitionId, timezone)
+                .onSuccess {
+                    _message.value = "Timezone changed"
+                    loadDetail(competitionId)
+                    refreshLists()
+                }
+                .onFailure { _message.value = it.toUserErrorMessage("Unable to change the timezone") }
+        }
+    }
+
+    fun setTiebreakerEnabled(competitionId: String, enabled: Boolean) = changeTiebreaker(
+        competitionId,
+        if (enabled) "Tiebreaker on" else "Tiebreaker off",
+    ) { repository.setTiebreakerEnabled(competitionId, enabled) }
+
+    fun answerTiebreaker(competitionId: String, phase: String, round: Int, choices: List<String>) =
+        changeTiebreaker(competitionId, "Answer saved") {
+            repository.answerTiebreaker(competitionId, phase, round, choices)
+        }
+
+    /** Null means no idea of your own. */
+    fun suggestTiebreaker(competitionId: String, rule: com.guildgain.app.core.network.dto.TiebreakerRuleDto?) =
+        changeTiebreaker(competitionId, if (rule == null) "Skipped" else "Suggestion added") {
+            repository.suggestTiebreaker(competitionId, rule)
+        }
+
+    private fun changeTiebreaker(competitionId: String, done: String, change: suspend () -> Result<Unit>) {
+        viewModelScope.launch {
+            change()
+                .onSuccess { _message.value = done }
+                .onFailure { _message.value = it.toUserErrorMessage("Unable to save") }
+            // Also after a refusal: it usually means the tiebreaker has moved on.
+            loadDetail(competitionId)
+            refreshLists()
+        }
+    }
+
     fun deleteCompetition(competitionId: String, onDeleted: () -> Unit) {
         viewModelScope.launch {
             repository.deleteCompetition(competitionId)

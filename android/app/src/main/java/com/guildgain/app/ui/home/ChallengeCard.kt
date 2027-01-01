@@ -118,7 +118,8 @@ fun ChallengeCard(
     val tags = challengeTags(
         rank = me?.rank ?: competition.myRank,
         players = players,
-        timeLeft = period?.label ?: cardTimeLeft(competition.endTime),
+        // The same wording as Compete while a tied 1st place is being decided.
+        timeLeft = if (detail?.tiebreaker?.let { it.phase != "DONE" } == true) "tiebreaker on" else period?.label ?: cardTimeLeft(competition.endTime),
     )
 
     val duel = detail?.analytics?.headToHead?.takeIf { showsDuel(detail.analytics.mode == "HEAD_TO_HEAD", daily) }

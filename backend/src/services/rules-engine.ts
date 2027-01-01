@@ -164,6 +164,23 @@ export function formatDisqualificationSummary(
 // Building a formatter costs far more than using one, and this runs for every log.
 const dateFormatters = new Map<string, Intl.DateTimeFormat>();
 
+function zoneOffsetMs(date: Date, timeZone: string): number {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric',
+    hour: 'numeric', minute: 'numeric', second: 'numeric',
+  }).formatToParts(date);
+  const part = (type: string) => Number(parts.find((p) => p.type === type)!.value);
+  const wall = Date.UTC(part('year'), part('month') - 1, part('day'), part('hour'), part('minute'), part('second'));
+  return wall - Math.floor(date.getTime() / 1000) * 1000;
+}
+
+/** The moment when clocks in [to] read what clocks in [from] read at [date]. */
+export function keepWallClock(date: Date, from: string, to: string): Date {
+  const wall = date.getTime() + zoneOffsetMs(date, from);
+  const guess = new Date(wall - zoneOffsetMs(date, to));
+  return new Date(wall - zoneOffsetMs(guess, to)); // again, in case the offset changed in between
+}
+
 export function getLocalDateKey(date: Date, timeZone: string): string {
   let formatter = dateFormatters.get(timeZone);
   if (!formatter) {

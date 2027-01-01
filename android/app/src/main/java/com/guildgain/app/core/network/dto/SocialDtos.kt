@@ -125,6 +125,10 @@ data class NotificationDto(
     val recapDate: String?
         get() = if (type == "ROAST") text("localDate") else null
 
+    /** The challenge a stake or tiebreaker message is about. */
+    val competitionId: String?
+        get() = if (type == "TIEBREAKER" || type.startsWith("STAKE_")) text("competitionId") else null
+
     private fun text(key: String): String? = (data?.get(key) as? JsonPrimitive)?.takeIf { it.isString }?.content
 }
 

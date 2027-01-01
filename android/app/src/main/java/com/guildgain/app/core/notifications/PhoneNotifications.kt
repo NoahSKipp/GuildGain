@@ -18,6 +18,7 @@ import com.guildgain.app.core.network.dto.NotificationDto
 /** The notification shade side of the in-app notification list. */
 object PhoneNotifications {
     const val EXTRA_POST_ID = "com.guildgain.app.POST_ID"
+    const val EXTRA_COMPETITION_ID = "com.guildgain.app.COMPETITION_ID"
     const val EXTRA_GUILD_ID = "com.guildgain.app.GUILD_ID"
     const val EXTRA_RECAP_DATE = "com.guildgain.app.RECAP_DATE"
     private const val CHANNEL = "activity"
@@ -51,6 +52,7 @@ object PhoneNotifications {
         val open = Intent(context, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         notification.postId?.let { open.putExtra(EXTRA_POST_ID, it) }
+        notification.competitionId?.let { open.putExtra(EXTRA_COMPETITION_ID, it) }
         notification.recapGuildId?.let { open.putExtra(EXTRA_GUILD_ID, it) }
         notification.recapDate?.let { open.putExtra(EXTRA_RECAP_DATE, it) }
         val tap = PendingIntent.getActivity(

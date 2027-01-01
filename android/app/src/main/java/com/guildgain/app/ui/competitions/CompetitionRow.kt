@@ -21,7 +21,7 @@ fun competitionRow(c: CompetitionSummaryDto, units: UnitSystem, now: Instant, zo
     val today = now.atZone(zone).toLocalDate()
     val start = date(c.startTime)
     val end = date(c.endTime)
-    val timing = when (c.status) {
+    val timing = if (isInTiebreaker(c)) "tiebreaker on" else when (c.status) {
         "UPCOMING" -> start?.let {
             val n = ChronoUnit.DAYS.between(today, it)
             if (n <= 0) "starts today" else "starts in ${days(n)}"

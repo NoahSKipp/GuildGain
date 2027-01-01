@@ -1,4 +1,5 @@
-import { notifySettlement } from './stakes.js';
+import { payOut, tiedForFirst } from './payout.js';
+import { openTiebreaker } from './tiebreaker-service.js';
 import type { MetricType, PrismaClient, SportCategory, WinCondition } from '@prisma/client';
 import type { Redis } from 'ioredis';
 import { invalidateGuildLeaderboardCache } from '../lib/redis.js';
@@ -13,9 +14,7 @@ import {
 } from './rules-engine.js';
 import {
   calculateXpPool,
-  getLevelProgress,
   METRIC_MIN_THRESHOLDS,
-  rankAndDistributeXp,
 } from './xp-engine.js';
 
 export interface CompetitionSchedulerHooks {
@@ -298,7 +297,6 @@ export async function settleCompetition(
       },
       data: {
         status: 'COMPLETED',
-        settledAt: now,
       },
     });
 
@@ -403,108 +401,16 @@ export async function settleCompetition(
       averageWinningOutput: maxOutput > 0 ? maxOutput : null,
     });
 
-    const payouts = rankAndDistributeXp({
-      poolXp: poolResult.poolXp,
-      winCondition: competition.winCondition,
-      targetValue: cumulativeTarget ?? competition.targetValue,
-      metricType: competition.metricType,
-      participants: participantStates.map((p) => ({
-        userId: p.userId,
-        currentValue: p.currentValue,
-        goalCompletedAt: p.goalCompletedAt,
-        completedPeriods: p.completedPeriods,
-        missedPeriods: p.missedPeriods,
-        isEliminated: p.isEliminated,
-      })),
-    });
-
-    const winner =
-      payouts.find((p) => p.finalRank === 1 && p.isActive && !p.isEliminated) ?? null;
-    const winnerUserId = winner ? winner.userId : null;
-
-    await tx.competition.update({
-      where: { id: competitionId },
-      data: {
-        calculatedXpPool: poolResult.poolXp,
-        winnerUserId,
-      },
-    });
-
-    for (const payout of payouts) {
-      await tx.competitionParticipant.update({
-        where: {
-          competitionId_userId: {
-            competitionId,
-            userId: payout.userId,
-          },
-        },
-        data: {
-          finalRank: payout.finalRank,
-          xpAwarded: payout.xpAwarded,
-        },
-      });
-
-      if (payout.xpAwarded > 0) {
-        await tx.xpLedger.create({
-          data: {
-            userId: payout.userId,
-            competitionId,
-            amount: payout.xpAwarded,
-            reason: `Rank #${payout.finalRank} in ${competition.name}`,
-          },
-        });
-
-        const updatedUser = await tx.user.update({
-          where: { id: payout.userId },
-          data: {
-            totalXp: { increment: payout.xpAwarded },
-          },
-          select: { id: true, totalXp: true, level: true },
-        });
-
-        const nextLevel = getLevelProgress(updatedUser.totalXp).level;
-        if (nextLevel !== updatedUser.level) {
-          await tx.user.update({
-            where: { id: payout.userId },
-            data: { level: nextLevel },
-          });
-        }
+    const scored = { ...competition, participants: participantStates };
+    const targetValue = cumulativeTarget ?? competition.targetValue;
+    if (competition.tiebreakerEnabled) {
+      const tied = tiedForFirst(scored, poolResult.poolXp, targetValue);
+      if (tied.length > 1) {
+        await openTiebreaker(tx, scored, tied, poolResult.poolXp, targetValue, now);
+        return { settled: true, poolXp: poolResult.poolXp, winnerUserId: null, guildId: competition.guildId };
       }
     }
-
-    if (competition.guildId) {
-      const winnerSummary = winnerUserId
-        ? payouts.find((p) => p.userId === winnerUserId)
-        : null;
-      await tx.guildEvent.create({
-        data: {
-          guildId: competition.guildId,
-          actorUserId: winnerUserId,
-          eventType: 'COMPETITION_COMPLETED',
-          summary:
-            poolResult.poolXp > 0 && winnerSummary
-              ? `"${competition.name}" finished — ${poolResult.poolXp} XP pool awarded!`
-              : `"${competition.name}" finished.`,
-          metadata: {
-            competitionId,
-            poolXp: poolResult.poolXp,
-            winnerUserId,
-          },
-        },
-      });
-    }
-
-    await notifySettlement(tx, {
-      id: competition.id,
-      name: competition.name,
-      stakeType: competition.stakeType,
-      stakeAmount: competition.stakeAmount,
-      stakeCurrency: competition.stakeCurrency,
-      prizeText: competition.prizeText,
-      penaltyText: competition.penaltyText,
-      winnerUserId,
-      participants: competition.participants,
-    });
+    const winnerUserId = await payOut(tx, scored, { poolXp: poolResult.poolXp, targetValue, now });
 
     return {
       settled: true,

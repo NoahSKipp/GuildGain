@@ -420,6 +420,22 @@ class GuildGainRepository @Inject constructor(
     suspend fun leaveCompetition(id: String): Result<Unit> = attempt { api.leaveCompetition(id) }
     suspend fun deleteCompetition(id: String): Result<Unit> = attempt { api.deleteCompetition(id) }
 
+    suspend fun setTiebreakerEnabled(id: String, enabled: Boolean): Result<Unit> = attempt {
+        api.setTiebreakerEnabled(id, com.guildgain.app.core.network.dto.TiebreakerToggleRequestDto(enabled))
+    }
+
+    suspend fun answerTiebreaker(id: String, phase: String, round: Int, choices: List<String>): Result<Unit> = attempt {
+        api.answerTiebreaker(id, com.guildgain.app.core.network.dto.TiebreakerVoteRequestDto(phase, round, choices))
+    }
+
+    suspend fun suggestTiebreaker(id: String, rule: com.guildgain.app.core.network.dto.TiebreakerRuleDto?): Result<Unit> = attempt {
+        api.suggestTiebreaker(id, com.guildgain.app.core.network.dto.TiebreakerSuggestionRequestDto(rule))
+    }
+
+    suspend fun setCompetitionTimezone(id: String, timezone: String): Result<Unit> = attempt {
+        api.setCompetitionTimezone(id, com.guildgain.app.core.network.dto.TimezoneRequestDto(timezone))
+    }
+
     // Guilds & Friends
     suspend fun refreshGuilds(): Result<List<GuildSummaryDto>> = attempt {
         val list = api.getGuilds().guilds

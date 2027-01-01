@@ -132,8 +132,8 @@ model User {
 
   ownedGuilds         Guild[]                  @relation("GuildOwner")
   guildMemberships    GuildMember[]
-  roastsWritten       GuildRoast[]          @relation("RoastAuthor")
-  roastsReceived      GuildRoast[]          @relation("RoastTarget")
+  roastsWritten       GuildRoast[]             @relation("RoastAuthor")
+  roastsReceived      GuildRoast[]             @relation("RoastTarget")
   sentFriendships     Friendship[]             @relation("FriendshipRequester")
   receivedFriendships Friendship[]             @relation("FriendshipAddressee")
   createdTemplates    CompetitionTemplate[]    @relation("TemplateCreator")
@@ -254,31 +254,32 @@ model CompetitionTemplate {
 }
 
 model Competition {
-  id               String              @id @default(uuid()) @db.Uuid
-  templateId       String?             @map("template_id") @db.Uuid
-  guildId          String?             @map("guild_id") @db.Uuid
-  creatorId        String              @map("creator_id") @db.Uuid
-  name             String
-  description      String?
-  sportCategory    SportCategory       @map("sport_category")
-  metricType       MetricType          @map("metric_type")
-  winCondition     WinCondition        @map("win_condition")
-  targetValue      Float?              @map("target_value")
-  unitLabel        String?             @map("unit_label")
-  rulesConfig      Json?               @map("rules_config")
-  startTime        DateTime            @map("start_time")
-  endTime          DateTime            @map("end_time")
-  status           CompetitionStatus   @default(UPCOMING)
-  calculatedXpPool Int                 @default(0) @map("calculated_xp_pool")
-  winnerUserId     String?             @map("winner_user_id") @db.Uuid
-  settledAt        DateTime?           @map("settled_at")
-  createdAt        DateTime            @default(now()) @map("created_at")
-  photoPolicy      ProgressPhotoPolicy @default(NONE) @map("photo_policy")
-  stakeType        StakeType           @default(XP_ONLY) @map("stake_type")
-  prizeText        String?             @map("prize_text")
-  penaltyText      String?             @map("penalty_text")
-  stakeAmount      Float?              @map("stake_amount")
-  stakeCurrency    String?             @map("stake_currency")
+  id                String              @id @default(uuid()) @db.Uuid
+  templateId        String?             @map("template_id") @db.Uuid
+  guildId           String?             @map("guild_id") @db.Uuid
+  creatorId         String              @map("creator_id") @db.Uuid
+  name              String
+  description       String?
+  sportCategory     SportCategory       @map("sport_category")
+  metricType        MetricType          @map("metric_type")
+  winCondition      WinCondition        @map("win_condition")
+  targetValue       Float?              @map("target_value")
+  unitLabel         String?             @map("unit_label")
+  rulesConfig       Json?               @map("rules_config")
+  startTime         DateTime            @map("start_time")
+  endTime           DateTime            @map("end_time")
+  status            CompetitionStatus   @default(UPCOMING)
+  calculatedXpPool  Int                 @default(0) @map("calculated_xp_pool")
+  winnerUserId      String?             @map("winner_user_id") @db.Uuid
+  settledAt         DateTime?           @map("settled_at")
+  createdAt         DateTime            @default(now()) @map("created_at")
+  photoPolicy       ProgressPhotoPolicy @default(NONE) @map("photo_policy")
+  stakeType         StakeType           @default(XP_ONLY) @map("stake_type")
+  prizeText         String?             @map("prize_text")
+  penaltyText       String?             @map("penalty_text")
+  stakeAmount       Float?              @map("stake_amount")
+  stakeCurrency     String?             @map("stake_currency")
+  tiebreakerEnabled Boolean             @default(false) @map("tiebreaker_enabled")
 
   template       CompetitionTemplate?     @relation(fields: [templateId], references: [id], onDelete: SetNull)
   guild          Guild?                   @relation(fields: [guildId], references: [id], onDelete: Cascade)
@@ -289,6 +290,7 @@ model Competition {
   xpLedger       XpLedger[]
   progressPhotos ProgressPhoto[]
   suggestions    StakeSuggestion[]
+  tiebreaker     Tiebreaker?
 
   @@index([status, endTime])
   @@index([status, startTime])
@@ -389,15 +391,15 @@ model ProgressPhoto {
 }
 
 model GuildPost {
-  id              String   @id @default(uuid()) @db.Uuid
-  guildId         String   @map("guild_id") @db.Uuid
-  authorId        String   @map("author_id") @db.Uuid
+  id              String    @id @default(uuid()) @db.Uuid
+  guildId         String    @map("guild_id") @db.Uuid
+  authorId        String    @map("author_id") @db.Uuid
   text            String?
-  imageUrl        String?  @map("image_url")
-  competitionId   String?  @map("competition_id") @db.Uuid
-  progressPhotoId String?  @map("progress_photo_id") @db.Uuid
-  isVisible       Boolean  @default(true) @map("is_visible")
-  createdAt       DateTime @default(now()) @map("created_at")
+  imageUrl        String?   @map("image_url")
+  competitionId   String?   @map("competition_id") @db.Uuid
+  progressPhotoId String?   @map("progress_photo_id") @db.Uuid
+  isVisible       Boolean   @default(true) @map("is_visible")
+  createdAt       DateTime  @default(now()) @map("created_at")
   /// Set only on daily challenge posts: the author's local day and its bounds.
   localDate       String?   @map("local_date")
   dayStart        DateTime? @map("day_start")
@@ -411,9 +413,9 @@ model GuildPost {
   likes         PostLike[]
   comments      PostComment[]
 
+  @@unique([authorId, competitionId, localDate])
   @@index([guildId, createdAt])
   @@index([authorId])
-  @@unique([authorId, competitionId, localDate])
   @@map("guild_posts")
 }
 
@@ -458,6 +460,70 @@ model StakeSuggestion {
 
   @@index([competitionId, status])
   @@map("stake_suggestions")
+}
+
+enum TiebreakerPhase {
+  CONSENT
+  SUGGEST
+  VOTE
+  PLAY
+  JUDGE
+  DONE
+}
+
+/// Decides a shared 1st place. While it is not DONE, the challenge is over but nothing is paid out.
+model Tiebreaker {
+  id            String          @id @default(uuid()) @db.Uuid
+  competitionId String          @unique @map("competition_id") @db.Uuid
+  phase         TiebreakerPhase @default(CONSENT)
+  playerIds     String[]        @map("player_ids") @db.Uuid
+  /// 1 to 3: the vote is repeated when it ties.
+  round         Int             @default(1)
+  deadline      DateTime
+  playStart     DateTime?       @map("play_start")
+  rule          Json?
+  /// The goal the challenge was paid against, kept because payout waits.
+  targetValue   Float?          @map("target_value")
+  outcome       String?
+  winnerIds     String[]        @default([]) @map("winner_ids") @db.Uuid
+  createdAt     DateTime        @default(now()) @map("created_at")
+
+  competition Competition        @relation(fields: [competitionId], references: [id], onDelete: Cascade)
+  options     TiebreakerOption[]
+  votes       TiebreakerVote[]
+
+  @@index([phase, deadline])
+  @@map("tiebreakers")
+}
+
+model TiebreakerOption {
+  id           String   @id @default(uuid()) @db.Uuid
+  tiebreakerId String   @map("tiebreaker_id") @db.Uuid
+  /// Null for "split evenly", which is always offered.
+  userId       String?  @map("user_id") @db.Uuid
+  rule         Json
+  /// False once it dropped out of a re-vote.
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  tiebreaker Tiebreaker @relation(fields: [tiebreakerId], references: [id], onDelete: Cascade)
+
+  @@unique([tiebreakerId, userId])
+  @@map("tiebreaker_options")
+}
+
+model TiebreakerVote {
+  tiebreakerId String          @map("tiebreaker_id") @db.Uuid
+  phase        TiebreakerPhase
+  round        Int
+  userId       String          @map("user_id") @db.Uuid
+  /// YES/NO, SKIP, option ids or a player id, depending on the phase.
+  choices      String[]
+
+  tiebreaker Tiebreaker @relation(fields: [tiebreakerId], references: [id], onDelete: Cascade)
+
+  @@id([tiebreakerId, phase, round, userId])
+  @@map("tiebreaker_votes")
 }
 
 model Notification {

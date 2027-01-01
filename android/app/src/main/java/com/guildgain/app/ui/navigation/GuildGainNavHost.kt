@@ -84,6 +84,8 @@ fun GuildGainNavHost(
     onInviteConsumed: () -> Unit,
     pendingPostId: String?,
     onPostConsumed: () -> Unit,
+    pendingCompetitionId: String?,
+    onCompetitionConsumed: () -> Unit,
     pendingRecapGuildId: String?,
     pendingRecapDate: String?,
     onRecapConsumed: () -> Unit,
@@ -164,8 +166,17 @@ fun GuildGainNavHost(
         }
     }
 
+    LaunchedEffect(pendingCompetitionId, navBackStackEntry == null) {
+        if (pendingCompetitionId != null && navBackStackEntry != null) {
+            navController.navigate("competition/$pendingCompetitionId") { launchSingleTop = true }
+            onCompetitionConsumed()
+        }
+    }
+
     val recapViewModel: RecapViewModel = hiltViewModel()
-    val openingSomething by rememberUpdatedState(pendingPostId != null || pendingRecapGuildId != null)
+    val openingSomething by rememberUpdatedState(
+        pendingPostId != null || pendingCompetitionId != null || pendingRecapGuildId != null,
+    )
     val lifecycleOwner = LocalLifecycleOwner.current
     // Every return to the app, not only a fresh start: it can sit in memory overnight.
     LaunchedEffect(lifecycleOwner) {
@@ -343,6 +354,7 @@ fun GuildGainNavHost(
                     viewModel = profileViewModel,
                     onOpenSettings = { navController.navigate("settings") },
                     onOpenPost = { id -> navController.navigate("feed/$id") },
+                    onOpenCompetition = { id -> navController.navigate("competition/$id") },
                     onOpenRecap = { id, date -> recapViewModel.open(id, date) },
                 )
             }

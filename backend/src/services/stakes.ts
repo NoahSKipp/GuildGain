@@ -30,34 +30,49 @@ export interface StakeSettlementLine {
   currency: string;
 }
 
+/** Everyone who shares 1st place in a finished challenge; empty when nobody won. */
+export function winnerIds(competition: {
+  winnerUserId: string | null;
+  participants: Array<{ userId: string; finalRank: number | null; isEliminated: boolean }>;
+}): string[] {
+  if (!competition.winnerUserId) return [];
+  const shared = competition.participants
+    .filter((p) => p.finalRank === 1 && !p.isEliminated)
+    .map((p) => p.userId);
+  return shared.length > 0 ? shared : [competition.winnerUserId];
+}
+
 /**
  * MONEY stakes are agreed in-app but paid outside it. Every participant who accepted the stake
- * and is not the winner owes the winner `stakeAmount`.
+ * and did not win owes `stakeAmount`, split between the winners when several share 1st place.
  */
 export function computeMoneySettlement(input: {
   stakeType: string;
   stakeAmount: number | null;
   stakeCurrency: string | null;
-  winnerUserId: string | null;
+  winnerUserIds: string[];
   participants: Array<{ userId: string; stakeAcceptedAt: Date | null }>;
 }): StakeSettlementLine[] {
-  if (
-    input.stakeType !== 'MONEY' ||
-    !input.stakeAmount ||
-    input.stakeAmount <= 0 ||
-    !input.winnerUserId
-  ) {
+  const { winnerUserIds: winners } = input;
+  if (input.stakeType !== 'MONEY' || !input.stakeAmount || input.stakeAmount <= 0 || winners.length === 0) {
     return [];
   }
   const currency = input.stakeCurrency ?? 'EUR';
+  const cents = Math.round(input.stakeAmount * 100);
+  const share = Math.floor(cents / winners.length);
+  const spare = cents - share * winners.length;
   return input.participants
-    .filter((p) => p.userId !== input.winnerUserId && p.stakeAcceptedAt)
-    .map((p) => ({
-      fromUserId: p.userId,
-      toUserId: input.winnerUserId as string,
-      amount: input.stakeAmount as number,
-      currency,
-    }));
+    .filter((p) => !winners.includes(p.userId) && p.stakeAcceptedAt)
+    .flatMap((p, loser) =>
+      winners.map((toUserId, i) => ({
+        fromUserId: p.userId,
+        toUserId,
+        // The odd cents go to a different winner for each loser.
+        amount: (share + ((i + loser) % winners.length < spare ? 1 : 0)) / 100,
+        currency,
+      })),
+    )
+    .filter((line) => line.amount > 0);
 }
 
 export async function notifySettlement(
@@ -70,42 +85,49 @@ export async function notifySettlement(
     stakeCurrency: string | null;
     prizeText: string | null;
     penaltyText: string | null;
-    winnerUserId: string | null;
+    winnerUserIds: string[];
     participants: Array<{ userId: string; stakeAcceptedAt: Date | null }>;
   },
 ): Promise<void> {
-  if (competition.stakeType === 'XP_ONLY' || !competition.winnerUserId) return;
+  const winners = competition.winnerUserIds;
+  if (competition.stakeType === 'XP_ONLY' || winners.length === 0) return;
 
-  const winnerId = competition.winnerUserId;
+  const { name } = competition;
+  const money = competition.stakeType === 'MONEY';
+  const currency = competition.stakeCurrency ?? 'EUR';
   const lines = computeMoneySettlement(competition);
+  const tied = winners.length > 1;
+  const everyoneTied = tied && winners.length === competition.participants.length;
 
   for (const p of competition.participants) {
-    if (p.userId === winnerId) {
-      const body =
-        competition.stakeType === 'MONEY'
-          ? `You won "${competition.name}". ${lines.length} player(s) owe you ${competition.stakeAmount} ${competition.stakeCurrency ?? 'EUR'} each — settle outside the app.`
-          : `You won "${competition.name}"! Prize: ${competition.prizeText ?? 'bragging rights'}.`;
-      await createNotification(db, {
-        userId: p.userId,
-        type: 'STAKE_WON',
-        title: 'You won!',
-        body,
-        data: { competitionId: competition.id },
-      });
+    const won = winners.includes(p.userId);
+    let body: string;
+    if (won) {
+      const result = tied ? `You tied for 1st in "${name}" with ${winners.length - 1} other(s).` : `You won "${name}".`;
+      const owed = lines.filter((l) => l.toUserId === p.userId);
+      const total = Math.round(owed.reduce((sum, l) => sum + l.amount * 100, 0)) / 100;
+      if (everyoneTied) {
+        body = `${result} Nobody lost, so nobody owes anything.`;
+      } else if (money) {
+        body = owed.length > 0
+          ? `${result} ${owed.length} player(s) owe you ${total} ${currency} in total — settle outside the app.`
+          : `${result} Nobody owes anything.`;
+      } else {
+        body = `${result} Prize${tied ? ' to share' : ''}: ${competition.prizeText ?? 'bragging rights'}.`;
+      }
+    } else if (money) {
+      body = p.stakeAcceptedAt
+        ? `You lost "${name}". Pay ${competition.stakeAmount} ${currency} outside the app, ${tied ? `split between the ${winners.length} winners` : 'to the winner'}.`
+        : `"${name}" has finished.`;
     } else {
-      const body =
-        competition.stakeType === 'MONEY'
-          ? p.stakeAcceptedAt
-            ? `You lost "${competition.name}". Pay the winner ${competition.stakeAmount} ${competition.stakeCurrency ?? 'EUR'} outside the app.`
-            : `"${competition.name}" has finished.`
-          : `You lost "${competition.name}". Penalty: ${competition.penaltyText ?? 'none set'}.`;
-      await createNotification(db, {
-        userId: p.userId,
-        type: 'STAKE_LOST',
-        title: 'Challenge settled',
-        body,
-        data: { competitionId: competition.id },
-      });
+      body = `You lost "${name}". Penalty: ${competition.penaltyText ?? 'none set'}.`;
     }
+    await createNotification(db, {
+      userId: p.userId,
+      type: won ? 'STAKE_WON' : 'STAKE_LOST',
+      title: won ? (tied ? 'You tied for 1st!' : 'You won!') : 'Challenge settled',
+      body,
+      data: { competitionId: competition.id },
+    });
   }
 }

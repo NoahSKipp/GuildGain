@@ -8,6 +8,7 @@ import {
   settleCompetition,
   settleExpiredCompetitions,
 } from '../services/competition-service.js';
+import { advanceDueTiebreakers } from '../services/tiebreaker-service.js';
 
 export const COMPETITION_QUEUE_NAME = 'competition-lifecycle';
 
@@ -44,6 +45,7 @@ export async function startCompetitionScheduler(params: {
         case 'sweep': {
           const activated = await activateDueCompetitions(params.prisma);
           const settled = await settleExpiredCompetitions(params.prisma, params.redis);
+          await advanceDueTiebreakers(params.prisma, params.redis);
           if (activated > 0 || settled > 0) {
             params.logger.info({ activated, settled }, 'Competition lifecycle sweep completed');
           }

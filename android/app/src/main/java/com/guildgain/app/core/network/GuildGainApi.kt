@@ -232,6 +232,30 @@ interface GuildGainApi {
     @DELETE("api/v1/competitions/{competitionId}")
     suspend fun deleteCompetition(@Path("competitionId") competitionId: String)
 
+    @PATCH("api/v1/competitions/{competitionId}/timezone")
+    suspend fun setCompetitionTimezone(
+        @Path("competitionId") competitionId: String,
+        @Body request: com.guildgain.app.core.network.dto.TimezoneRequestDto,
+    )
+
+    @PATCH("api/v1/competitions/{competitionId}/tiebreaker")
+    suspend fun setTiebreakerEnabled(
+        @Path("competitionId") competitionId: String,
+        @Body request: com.guildgain.app.core.network.dto.TiebreakerToggleRequestDto,
+    )
+
+    @POST("api/v1/competitions/{competitionId}/tiebreaker/vote")
+    suspend fun answerTiebreaker(
+        @Path("competitionId") competitionId: String,
+        @Body request: com.guildgain.app.core.network.dto.TiebreakerVoteRequestDto,
+    )
+
+    @POST("api/v1/competitions/{competitionId}/tiebreaker/suggestion")
+    suspend fun suggestTiebreaker(
+        @Path("competitionId") competitionId: String,
+        @Body request: com.guildgain.app.core.network.dto.TiebreakerSuggestionRequestDto,
+    )
+
     @POST("api/v1/competitions/{competitionId}/join")
     suspend fun joinCompetition(
         @Path("competitionId") competitionId: String,

@@ -11,7 +11,15 @@ export interface BadgeDto {
 export async function computeUserBadges(prisma: PrismaClient, userId: string): Promise<BadgeDto[]> {
   const [user, winsCount, ownedGuildsCount, stepSum, volumeSum] = await Promise.all([
     prisma.user.findUnique({ where: { id: userId }, select: { totalXp: true, longestStreak: true } }),
-    prisma.competition.count({ where: { winnerUserId: userId, status: 'COMPLETED' } }),
+    prisma.competitionParticipant.count({
+      // A shared 1st place is a win for everyone in it.
+      where: {
+        userId,
+        finalRank: 1,
+        isEliminated: false,
+        competition: { status: 'COMPLETED', winnerUserId: { not: null } },
+      },
+    }),
     prisma.guild.count({ where: { ownerId: userId } }),
     prisma.activityLog.aggregate({
       where: { userId, metricType: 'STEPS' },

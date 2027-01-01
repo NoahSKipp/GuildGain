@@ -232,7 +232,10 @@ function areParticipantsTied(
   if (winCondition === 'LAST_STANDING') {
     if ((a.completedPeriods ?? 0) !== (b.completedPeriods ?? 0)) return false;
   } else if (winCondition === 'DAILY_QUOTA_STREAK') {
-    if ((a.completedPeriods ?? 0) !== (b.completedPeriods ?? 0)) return false;
+    const cleared = a.completedPeriods ?? 0;
+    if (cleared !== (b.completedPeriods ?? 0)) return false;
+    // Showing up is the whole contest: reps beyond the quota do not break a tie.
+    if (cleared > 0) return true;
   } else if (winCondition === 'FIRST_TO_GOAL') {
     const aFinished = a.goalCompletedAt != null;
     const bFinished = b.goalCompletedAt != null;
@@ -244,12 +247,23 @@ function areParticipantsTied(
   return Math.abs(a.currentValue - b.currentValue) < TIE_EPSILON;
 }
 
+/** Places for an already sorted table, shared on ties: 1, 1, 3. */
+export function sharedRanks(sorted: ParticipantScore[], winCondition: WinCondition): number[] {
+  const ranks: number[] = [];
+  sorted.forEach((p, i) => {
+    ranks.push(i > 0 && areParticipantsTied(sorted[i - 1]!, p, winCondition) ? ranks[i - 1]! : i + 1);
+  });
+  return ranks;
+}
+
 export function rankAndDistributeXp(params: {
   poolXp: number;
   winCondition: WinCondition;
   targetValue?: number | null;
   metricType: MetricType;
   participants: ParticipantScore[];
+  /** Who came out of a tiebreaker on top; the others they were tied with share the next place. */
+  tiebreakWinners?: string[];
 }): RankedParticipantPayout[] {
   const { poolXp, winCondition, targetValue, metricType, participants } = params;
   const minThreshold = METRIC_MIN_THRESHOLDS[metricType];
@@ -278,22 +292,22 @@ export function rankAndDistributeXp(params: {
 
   // Sort leaderboard order
   const sorted = [...enriched].sort((a, b) => compareParticipantsForCondition(a, b, winCondition));
+  const ranks = sharedRanks(sorted, winCondition);
+  const winners = new Set(params.tiebreakWinners);
+  const tied = ranks.filter((rank) => rank === 1).length;
+  const won = sorted.slice(0, tied).filter((p) => winners.has(p.userId)).length;
+  if (won > 0 && won < tied) {
+    const top = sorted.slice(0, tied);
+    sorted.splice(0, tied, ...top.filter((p) => winners.has(p.userId)), ...top.filter((p) => !winners.has(p.userId)));
+    ranks.fill(won + 1, won, tied);
+  }
 
   // Assign standard competition ranks (1, 1, 3...)
-  const results: RankedParticipantPayout[] = [];
-  for (let i = 0; i < sorted.length; i++) {
-    const current = sorted[i]!;
-    const prev = i > 0 ? sorted[i - 1]! : null;
-    const finalRank =
-      prev && areParticipantsTied(prev, current, winCondition)
-        ? results[i - 1]!.finalRank
-        : i + 1;
-    results.push({
-      ...current,
-      finalRank,
-      xpAwarded: 0,
-    });
-  }
+  const results: RankedParticipantPayout[] = sorted.map((p, i) => ({
+    ...p,
+    finalRank: ranks[i]!,
+    xpAwarded: 0,
+  }));
 
   const activeCount = results.filter((r) => r.isActive).length;
   const eligibleIndices = results

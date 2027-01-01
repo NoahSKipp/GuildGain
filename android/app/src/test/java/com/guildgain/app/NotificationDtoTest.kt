@@ -27,6 +27,14 @@ class NotificationDtoTest {
     }
 
     @Test
+    fun `a stake or tiebreaker points at its challenge`() {
+        val parsed = parse(""","data":{"competitionId":"c1"}""")
+        assertEquals("c1", parsed.copy(type = "TIEBREAKER").competitionId)
+        assertEquals("c1", parsed.copy(type = "STAKE_WON").competitionId)
+        assertNull(parsed.competitionId)
+    }
+
+    @Test
     fun `a roast points at its guild`() {
         val data = ""","data":{"guildId":"g1","localDate":"2026-12-30"}"""
         val roast = parse(data).copy(type = "ROAST")

@@ -29,7 +29,7 @@ describe('money settlement', () => {
       stakeType: 'MONEY',
       stakeAmount: 10,
       stakeCurrency: 'EUR',
-      winnerUserId: 'w',
+      winnerUserIds: ['w'],
       participants: [
         { userId: 'w', stakeAcceptedAt: accepted },
         { userId: 'a', stakeAcceptedAt: accepted },
@@ -41,7 +41,26 @@ describe('money settlement', () => {
 
   it('returns nothing for non-money stakes or no winner', () => {
     const base = { stakeAmount: 10, stakeCurrency: 'EUR', participants: [] };
-    expect(computeMoneySettlement({ ...base, stakeType: 'CUSTOM', winnerUserId: 'w' })).toEqual([]);
-    expect(computeMoneySettlement({ ...base, stakeType: 'MONEY', winnerUserId: null })).toEqual([]);
+    expect(computeMoneySettlement({ ...base, stakeType: 'CUSTOM', winnerUserIds: ['w'] })).toEqual([]);
+    expect(computeMoneySettlement({ ...base, stakeType: 'MONEY', winnerUserIds: [] })).toEqual([]);
+  });
+
+  it('splits what losers owe between tied winners, to the cent', () => {
+    const lines = computeMoneySettlement({
+      stakeType: 'MONEY', stakeAmount: 10, stakeCurrency: 'EUR', winnerUserIds: ['x', 'y', 'z'],
+      participants: ['x', 'y', 'z', 'a', 'b'].map((userId) => ({ userId, stakeAcceptedAt: accepted })),
+    });
+    for (const loser of ['a', 'b']) {
+      const paid = lines.filter((l) => l.fromUserId === loser).map((l) => l.amount);
+      expect([...paid].sort()).toEqual([3.33, 3.33, 3.34]);
+    }
+    expect(lines).toHaveLength(6);
+  });
+
+  it('leaves nobody owing when everyone tied', () => {
+    const everyone = ['x', 'y'].map((userId) => ({ userId, stakeAcceptedAt: accepted }));
+    expect(computeMoneySettlement({
+      stakeType: 'MONEY', stakeAmount: 10, stakeCurrency: 'EUR', winnerUserIds: ['x', 'y'], participants: everyone,
+    })).toEqual([]);
   });
 });

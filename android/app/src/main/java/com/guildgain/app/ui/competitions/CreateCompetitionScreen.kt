@@ -56,9 +56,11 @@ import com.guildgain.app.ui.components.XpPill
 import com.guildgain.app.ui.components.formatMetricValue
 import com.guildgain.app.ui.components.formatWinCondition
 import kotlinx.coroutines.launch
+import com.guildgain.app.ui.components.DayNote
+import com.guildgain.app.ui.components.zoneLabel
+import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
-import java.time.ZoneOffset
 import java.time.temporal.ChronoUnit
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -152,16 +154,17 @@ fun CreateCompetitionScreen(
     var penaltyText by remember { mutableStateOf("") }
     var stakeAmountText by remember { mutableStateOf("") }
     var stakeCurrency by remember { mutableStateOf("EUR") }
+    var tiebreakerEnabled by remember { mutableStateOf(false) }
 
     val parsedTarget = targetText.trim().toDoubleOrNull()
     val parsedDuration = durationHoursText.trim().toIntOrNull() ?: 168
     val showCadenceRules = usesCadenceRules(winCondition, cadence)
-    val deviceTimezone = remember { ZoneId.systemDefault().id }
+    var challengeTimezone by remember { mutableStateOf(ZoneId.systemDefault().id) }
 
-    val computedStartIso = remember(startDateText) {
+    val computedStartIso = remember(startDateText, challengeTimezone) {
         val trimmed = startDateText.trim()
         if (Regex("^\\d{4}-\\d{2}-\\d{2}$").matches(trimmed)) {
-            runCatching { LocalDate.parse(trimmed).atStartOfDay(ZoneOffset.UTC).toInstant().toString() }.getOrNull()
+            runCatching { LocalDate.parse(trimmed).atStartOfDay(ZoneId.of(challengeTimezone)).toInstant().toString() }.getOrNull()
         } else {
             null
         }
@@ -195,19 +198,20 @@ fun CreateCompetitionScreen(
         missCountMode = missCountMode,
         carryOverMode = carryOverMode,
         saveAsTemplate = saveAsTemplate,
-        timezone = deviceTimezone,
+        timezone = challengeTimezone,
         photoPolicy = photoPolicy,
         stakeType = stakeType,
         prizeText = prizeText,
         penaltyText = penaltyText,
         stakeAmountText = stakeAmountText,
         stakeCurrency = stakeCurrency,
+        tiebreakerEnabled = tiebreakerEnabled,
     )
 
     val builtRules = remember(
         cadence, winCondition, unitLabel, exerciseFilter, progType,
         baseTargetText, incrementText, graceText, dqEnabled, maxMissedDaysText,
-        missCountMode, carryOverMode, deviceTimezone,
+        missCountMode, carryOverMode, challengeTimezone,
     ) {
         buildRulesConfigForForm(currentFormInput)
     }
@@ -500,6 +504,12 @@ fun CreateCompetitionScreen(
                 )
             }
 
+            DayNote(
+                text = "Days start at midnight ${zoneLabel(ZoneId.of(challengeTimezone), Instant.now())} time for everyone.",
+                zone = ZoneId.of(challengeTimezone),
+                onChange = { challengeTimezone = it },
+            )
+
             if (!showCadenceRules) {
                 OutlinedTextField(
                     value = targetText,
@@ -727,6 +737,9 @@ fun CreateCompetitionScreen(
                 stakeCurrency = stakeCurrency,
                 onStakeCurrencyChange = { stakeCurrency = it },
             )
+            HairlineSectionCard {
+                TiebreakerSwitch(tiebreakerEnabled, Modifier.padding(14.dp)) { tiebreakerEnabled = it }
+            }
 
             xpPreview?.let { preview ->
                 HairlineSectionCard {

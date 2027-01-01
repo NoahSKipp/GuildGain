@@ -176,6 +176,22 @@ class TodayInsightsTest {
         assertEquals("1 pushups left for Day 1 of 365", insight.headline)
         assertFalse(insight.secondaryMetricValue!!.contains("184"))
         assertFalse(insight.secondaryMetricValue!!.contains("reps/day"))
+
+        // Extra reps never put anyone ahead; only cleared days do.
+        fun gap(mine: Int, theirs: Int, myRank: Int, theirRank: Int) = computeCompetitionStandingInsight(
+            comp,
+            detail.copy(
+                participants = listOf(
+                    CompetitionParticipantDto("noah", "noah", "Noah Skipp", null, 8, 3.0, myRank, completedPeriods = mine),
+                    CompetitionParticipantDto("maya", "maya", "Maya Chen", null, 9, 500.0, theirRank, completedPeriods = theirs),
+                ),
+            ),
+            "noah",
+            fixedNow,
+        ).gapLabel
+        assertEquals("Tied with maya", gap(2, 2, 1, 1))
+        assertEquals("Lead +1 day", gap(3, 2, 1, 2))
+        assertEquals("2 days behind maya", gap(1, 3, 2, 1))
     }
 
     @Test

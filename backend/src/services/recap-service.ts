@@ -1,10 +1,11 @@
 import type { ActivityLog, Competition, GuildRoast, PrismaClient, User } from '@prisma/client';
-import { countedSessions, dayGoal, personSelect, type Goal } from './daily-post-service.js';
+import { countedSessions, dayGoal, personSelect, scheduleOf, type Goal } from './daily-post-service.js';
 import {
   evaluateParticipantLogs,
-  generatePeriodSchedule,
   parseRulesConfig,
 } from './rules-engine.js';
+import { calendarFor, isPersonal, zoneFor, type Calendar } from './calendar-service.js';
+import { addDays, offsetMinutes, startOfDate } from './day-service.js';
 import { normalizeUserPreferences } from './user-preferences.js';
 
 export interface DayWindow {
@@ -25,6 +26,11 @@ interface Member {
   sessions: Array<{ value: number; recordedAt: string | null }>;
   tags: Tag[];
   roasts: Roast[];
+  /** Their day has not ended where they are, and it is not done yet. */
+  stillGoing: boolean;
+  canRoast: boolean;
+  utcOffsetMinutes: number;
+  dayEndsAt: string;
 }
 
 export interface Roast {
@@ -49,8 +55,16 @@ const HOUR = 3_600_000;
 /** How many days back a streak is counted, the recap's own day included. */
 const STREAK_DAYS = 30;
 const DAILY_TOTAL = /^hc:(day|agg):/;
+/** A missed day can be roasted until the next one is certainly over. */
+export const ROAST_WINDOW_MS = 25 * HOUR;
 
-type Entrant = { joinedAt: Date; goalCompletedAt: Date | null; user: Person };
+type Entrant = {
+  joinedAt: Date;
+  goalCompletedAt: Date | null;
+  closedThrough: string | null;
+  skippedDates: string[];
+  user: Person & { timezone: string | null };
+};
 type Entered = Competition & { participants: Entrant[] };
 
 /** Everything needed to work out any day in a range, loaded once. */
@@ -65,7 +79,13 @@ async function loadHistory(prisma: PrismaClient, guildId: string, from: Date, to
     include: {
       participants: {
         where: { user: { guildMemberships: { some: { guildId } } } },
-        select: { joinedAt: true, goalCompletedAt: true, user: { select: personSelect } },
+        select: {
+          joinedAt: true,
+          goalCompletedAt: true,
+          closedThrough: true,
+          skippedDates: true,
+          user: { select: { ...personSelect, timezone: true } },
+        },
       },
     },
     orderBy: [{ startTime: 'asc' }, { id: 'asc' }],
@@ -75,7 +95,8 @@ async function loadHistory(prisma: PrismaClient, guildId: string, from: Date, to
   const earliest = competitions.reduce((min, c) => (c.startTime < min ? c.startTime : min), from);
   const logs = userIds.length
     ? await prisma.activityLog.findMany({
-        where: { userId: { in: userIds }, recordedAt: { gte: earliest, lt: to } },
+        // Logs dated within the range can carry instants a little past it.
+        where: { userId: { in: userIds }, recordedAt: { gte: earliest, lt: new Date(to.getTime() + 26 * HOUR) } },
         orderBy: { recordedAt: 'asc' },
       })
     : [];
@@ -91,12 +112,7 @@ async function loadHistory(prisma: PrismaClient, guildId: string, from: Date, to
 function isRestDay(competition: Competition, localDate: string): boolean {
   const rules = parseRulesConfig(competition.rulesConfig);
   if (rules?.cadence !== 'DAILY' || !rules.activeDaysOfWeek?.length) return false;
-  return !generatePeriodSchedule(
-    competition.startTime,
-    competition.endTime,
-    rules,
-    competition.targetValue,
-  ).some((p) => p.startDateKey === localDate);
+  return !scheduleOf(competition, rules).some((p) => p.startDateKey === localDate);
 }
 
 /** A challenge settled early, such as a race that has been won, ends there. */
@@ -111,7 +127,12 @@ function weekendFactor(competition: Competition, localDate: string): number {
   return weekend && multiplier ? multiplier : 1;
 }
 
-function isKnockedOut(competition: Competition, logs: ActivityLog[], noon: Date): boolean {
+function isKnockedOut(
+  competition: Competition,
+  logs: ActivityLog[],
+  noon: Date,
+  calendar?: Calendar,
+): boolean {
   const rules = parseRulesConfig(competition.rulesConfig);
   if (competition.winCondition !== 'LAST_STANDING' && !rules?.eliminateOnMiss) return false;
   return evaluateParticipantLogs({
@@ -124,6 +145,7 @@ function isKnockedOut(competition: Competition, logs: ActivityLog[], noon: Date)
     endTime: competition.endTime,
     rules,
     now: noon,
+    calendar,
   }).isEliminated;
 }
 
@@ -133,11 +155,13 @@ function memberDay(
   logs: ActivityLog[],
   goal: Goal | null,
   window: DayWindow,
+  clock: Clock,
 ): Member {
   const onDay = logs.filter(
     (l) =>
-      l.recordedAt >= window.dayStart &&
-      l.recordedAt < window.dayEnd &&
+      (l.localDate
+        ? l.localDate === window.localDate
+        : l.recordedAt >= window.dayStart && l.recordedAt < window.dayEnd) &&
       (l.competitionId == null || l.competitionId === competition.id),
   );
   const records = new Map(onDay.map((l) => [l.id, l.externalRecordId]));
@@ -159,7 +183,7 @@ function memberDay(
       if (running >= daily) break;
       if (s.recordedAt == null) continue;
       running += s.amount;
-      if (running >= daily && Date.parse(s.recordedAt) - window.dayStart.getTime() >= 21 * HOUR) {
+      if (running >= daily && Date.parse(s.recordedAt) - clock.dayStart.getTime() >= 21 * HOUR) {
         tags.push('CUTTING_IT_CLOSE');
       }
     }
@@ -173,6 +197,10 @@ function memberDay(
     sessions: counted.map((s) => ({ value: s.amount, recordedAt: s.recordedAt })),
     tags,
     roasts: [],
+    stillGoing: clock.open && status !== 'DONE',
+    canRoast: false,
+    utcOffsetMinutes: clock.offset,
+    dayEndsAt: clock.dayEnd.toISOString(),
   };
 }
 
@@ -188,23 +216,52 @@ function tagFirstIn(members: Member[]): void {
   first?.member.tags.unshift('FIRST_IN');
 }
 
+interface Clock {
+  dayStart: Date;
+  dayEnd: Date;
+  open: boolean;
+  offset: number;
+}
+
+/** When the date starts and ends for one member; the viewer's window where their zone is unknown. */
+function clockOf(zone: string | null, window: DayWindow, now: Date): Clock {
+  const dayStart = zone ? startOfDate(window.localDate, zone) : window.dayStart;
+  const dayEnd = zone ? startOfDate(addDays(window.localDate, 1), zone) : window.dayEnd;
+  const offset = zone
+    ? offsetMinutes(now, zone)
+    : Math.round((Date.parse(window.localDate) - window.dayStart.getTime()) / 60_000);
+  return { dayStart, dayEnd, open: now < dayEnd, offset };
+}
+
 /** Who was up for what on one local day, and how each of them did. */
-function challengesOn(history: History, window: DayWindow): Challenge[] {
+function challengesOn(history: History, window: DayWindow, now: Date): Challenge[] {
   const noon = new Date(window.dayStart.getTime() + 12 * HOUR);
   const challenges: Challenge[] = [];
   for (const competition of history.competitions) {
-    // Like a late start, an end before midday does not make it a day of the challenge.
-    if (competition.startTime >= window.dayEnd || endOf(competition) < noon) continue;
+    const personal = isPersonal(competition);
+    if (personal) {
+      if (window.localDate < competition.startDate! || window.localDate > competition.endDate!) continue;
+      // Like a late start, an end before midday does not make it a day of the challenge.
+    } else if (competition.startTime >= window.dayEnd || endOf(competition) < noon) continue;
     if (isRestDay(competition, window.localDate)) continue;
     const goal = dayGoal(competition, window.localDate);
     const members: Member[] = [];
-    for (const { joinedAt, goalCompletedAt, user } of competition.participants) {
-      if (joinedAt > noon || competition.startTime > noon) continue;
+    for (const entrant of competition.participants) {
+      const { joinedAt, goalCompletedAt } = entrant;
+      const { timezone, ...user } = entrant.user;
+      if (entrant.skippedDates.includes(window.localDate)) continue;
+      const clock = clockOf(personal ? zoneFor(competition, timezone) : timezone, window, now);
+      const theirNoon = personal ? new Date(clock.dayStart.getTime() + 12 * HOUR) : noon;
+      if (joinedAt > theirNoon || competition.startTime > theirNoon) continue;
       // Already over the line: there is nothing left for them to do.
       if (goal?.period === 'CHALLENGE' && goalCompletedAt && goalCompletedAt < window.dayStart) continue;
       const logs = history.logsByUser.get(user.id) ?? [];
-      if (isKnockedOut(competition, logs, noon)) continue;
-      members.push(memberDay(competition, user, logs, goal, window));
+      const calendar = personal
+        ? calendarFor(competition, { closedThrough: null, skippedDates: entrant.skippedDates }, timezone, theirNoon)
+        : undefined;
+      if (isKnockedOut(competition, logs, theirNoon, calendar)) continue;
+      if (entrant.closedThrough && entrant.closedThrough >= window.localDate) clock.open = false;
+      members.push(memberDay(competition, user, logs, goal, window, clock));
     }
     if (members.length === 0) continue;
     tagFirstIn(members);
@@ -224,20 +281,25 @@ function challengesOn(history: History, window: DayWindow): Challenge[] {
   return challenges;
 }
 
-/** How many people got through everything they were listed for. */
-function scoreOf(challenges: Challenge[]): { done: number; total: number } {
+/** How many people got through everything they were listed for; those still at it wait. */
+function scoreOf(challenges: Challenge[]): { done: number; total: number; pending: number } {
   const done = new Map<string, boolean>();
+  const pending = new Set<string>();
   for (const { members } of challenges) {
-    for (const m of members) done.set(m.user.id, (done.get(m.user.id) ?? true) && m.status === 'DONE');
+    for (const m of members) {
+      done.set(m.user.id, (done.get(m.user.id) ?? true) && m.status === 'DONE');
+      if (m.stillGoing) pending.add(m.user.id);
+    }
   }
-  return { done: [...done.values()].filter(Boolean).length, total: done.size };
+  for (const id of pending) done.delete(id);
+  return { done: [...done.values()].filter(Boolean).length, total: done.size, pending: pending.size };
 }
 
 /**
  * Consecutive days on which everyone listed did it, ending on the given day, or on the
  * day before when it was missed. Days with nobody listed neither count nor break it.
  */
-function streakOn(history: History, window: DayWindow): { days: number; broken: boolean } {
+function streakOn(history: History, window: DayWindow, now: Date): { days: number; broken: boolean } {
   let days = 0;
   let broken = false;
   for (let back = 0; back < STREAK_DAYS; back++) {
@@ -247,7 +309,7 @@ function streakOn(history: History, window: DayWindow): { days: number; broken: 
         localDate: new Date(Date.parse(window.localDate) - shift).toISOString().slice(0, 10),
         dayStart: new Date(window.dayStart.getTime() - shift),
         dayEnd: new Date(window.dayEnd.getTime() - shift),
-      }),
+      }, now),
     );
     if (score.total === 0) continue;
     if (score.done === score.total) days++;
@@ -300,7 +362,7 @@ export async function missedDay(
   userId: string,
 ): Promise<boolean> {
   const history = await loadHistory(prisma, guildId, window.dayStart, window.dayEnd);
-  return challengesOn(history, window).some((c) =>
+  return challengesOn(history, window, new Date()).some((c) =>
     c.members.some((m) => m.user.id === userId && m.status !== 'DONE'),
   );
 }
@@ -320,14 +382,23 @@ export async function buildRecap(
   const history = hidden
     ? { competitions: [], logsByUser: new Map<string, ActivityLog[]>() }
     : await loadHistory(prisma, guildId, from, window.dayEnd);
-  const challenges = challengesOn(history, window);
+  const now = new Date();
+  const challenges = challengesOn(history, window, now);
+  for (const { members } of challenges) {
+    for (const m of members) {
+      const end = Date.parse(m.dayEndsAt);
+      m.canRoast =
+        !m.stillGoing && m.status !== 'DONE' && m.user.id !== viewerId &&
+        now.getTime() >= end && now.getTime() < end + ROAST_WINDOW_MS;
+    }
+  }
   await addRoasts(prisma, challenges, guildId, window.localDate, viewerId);
   return {
     localDate: window.localDate,
     guild,
     hidden,
     score: scoreOf(challenges),
-    streak: streakOn(history, window),
+    streak: streakOn(history, window, now),
     challenges,
   };
 }

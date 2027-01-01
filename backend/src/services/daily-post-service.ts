@@ -10,6 +10,8 @@ import {
 } from '@prisma/client';
 import {
   generatePeriodSchedule,
+  scheduleBetween,
+  type CompetitionRulesConfig,
   logMatchesExercise,
   parseRulesConfig,
   type MetricWeightConfig,
@@ -113,18 +115,20 @@ function pointsFor(log: ActivityLog, weights: MetricWeightConfig[], competitionI
 }
 
 /** The quota of the period the day falls in, or else the target of the whole challenge. */
+/** The challenge's periods by date: its own dates where it has them. */
+export function scheduleOf(competition: Competition, rules: CompetitionRulesConfig) {
+  return competition.startDate && competition.endDate
+    ? scheduleBetween(competition.startDate, competition.endDate, rules, competition.targetValue)
+    : generatePeriodSchedule(competition.startTime, competition.endTime, rules, competition.targetValue);
+}
+
 export function dayGoal(competition: Competition, localDate: string): Goal | null {
   const rules = parseRulesConfig(competition.rulesConfig);
   if (!rules || rules.cadence === 'NONE') {
     const target = competition.targetValue;
     return target && target > 0 ? { value: target, period: 'CHALLENGE' } : null;
   }
-  const current = generatePeriodSchedule(
-    competition.startTime,
-    competition.endTime,
-    rules,
-    competition.targetValue,
-  ).find((p) => p.startDateKey <= localDate && localDate <= p.endDateKey);
+  const current = scheduleOf(competition, rules).find((p) => p.startDateKey <= localDate && localDate <= p.endDateKey);
   if (!current || current.target <= 0) return null;
   const period = rules.cadence === 'DAILY' ? 'DAY' : rules.cadence === 'WEEKLY' ? 'WEEK' : 'PERIOD';
   return { value: current.target, period };

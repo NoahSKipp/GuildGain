@@ -411,7 +411,8 @@ export const competitionRoutes: FastifyPluginAsync<CompetitionRoutesOptions> = a
             competitionId: competition.id,
             userId: u.id,
             stakeAcceptedAt: u.id === request.user.id && stakeType !== 'XP_ONLY' ? now : null,
-            skippedDates: missedBeforeJoining(competition, u.timezone, now),
+            // Dates over before the challenge even began; one deliberately backdated keeps its past.
+            skippedDates: missedBeforeJoining(competition, u.timezone, startTime < now ? startTime : now),
           },
         });
       }

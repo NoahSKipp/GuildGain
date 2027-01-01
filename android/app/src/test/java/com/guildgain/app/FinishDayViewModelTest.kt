@@ -1,12 +1,15 @@
 package com.guildgain.app
 
 import android.net.Uri
+import com.guildgain.app.core.network.dto.CompetitionDetailDto
+import com.guildgain.app.core.network.dto.CurrentPeriodDto
 import com.guildgain.app.core.network.dto.DayStatusDto
 import com.guildgain.app.core.network.dto.FeedPostDto
 import com.guildgain.app.data.repository.GuildGainRepository
 import com.guildgain.app.ui.feed.FinishDayViewModel
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -107,6 +110,34 @@ class FinishDayViewModelTest {
         viewModel.post("", photo)
 
         assertNotNull(viewModel.ui.value?.error)
+    }
+
+    private fun day(done: Double) = mockk<CompetitionDetailDto> {
+        every { currentPeriod } returns CurrentPeriodDto(1, 365, "Day 1", 10.0, 10.0, done)
+    }
+
+    private fun offered(done: Double, reachedBefore: Boolean = false): FinishDayViewModel {
+        coEvery { repository.getCompetitionDetail("run") } returns Result.success(day(done))
+        return FinishDayViewModel(repository).apply { offerAfterLog("run", reachedBefore, "me") }
+    }
+
+    @Test
+    fun `the log that reaches today's target offers a post that can be put off`() = runTest {
+        val viewModel = offered(done = 10.0)
+
+        assertTrue(viewModel.ui.value!!.optional)
+        viewModel.dismiss()
+        assertNull(viewModel.ui.value)
+    }
+
+    @Test
+    fun `a log short of the target offers nothing`() = runTest {
+        assertNull(offered(done = 4.0).ui.value)
+    }
+
+    @Test
+    fun `extra logs after the target was already reached offer nothing`() = runTest {
+        assertNull(offered(done = 15.0, reachedBefore = true).ui.value)
     }
 
     @Test

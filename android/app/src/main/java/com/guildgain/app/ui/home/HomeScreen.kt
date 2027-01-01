@@ -10,6 +10,7 @@ import com.guildgain.app.ui.feed.FinishDayDialog
 import com.guildgain.app.ui.feed.FinishDayViewModel
 import com.guildgain.app.ui.feed.FinishState
 import com.guildgain.app.ui.feed.finishState
+import com.guildgain.app.ui.feed.targetReached
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -390,6 +391,7 @@ fun HomeScreen(
             unitLabel = comp?.unitLabel,
             ui = ui,
             onPost = finishViewModel::post,
+            onDismiss = finishViewModel::dismiss,
             unitSystem = appSettings.unitSystem,
         )
     }
@@ -401,7 +403,10 @@ fun HomeScreen(
             unitSystem = appSettings.unitSystem,
             onDismiss = { showStrengthSheet = false },
             onSubmit = { exercise, sets, reps, weightKg ->
-                viewModel.logStrengthVolume(exercise, sets, reps, weightKg, competitionId = activeStrengthId)
+                val reached = targetReached(featuredDetail?.takeIf { it.id == activeStrengthId }, user?.id)
+                viewModel.logStrengthVolume(exercise, sets, reps, weightKg, competitionId = activeStrengthId) {
+                    activeStrengthId?.let { finishViewModel.offerAfterLog(it, reached, user?.id) }
+                }
             },
         )
     }
@@ -416,11 +421,13 @@ fun HomeScreen(
             defaultValue = defaultVal,
             onDismiss = { quickLogTarget = null },
             onSubmit = { exerciseName, value ->
+                val reached = targetReached(detail, user?.id)
                 viewModel.logCompetitionMetric(
                     competitionId = comp.id,
                     metricType = comp.metricType,
                     value = value,
                     exerciseName = exerciseName,
+                    onLogged = { finishViewModel.offerAfterLog(comp.id, reached, user?.id) },
                 )
             },
         )

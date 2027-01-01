@@ -91,7 +91,10 @@ fun formatTotals(
 
 fun formatSessionCount(count: Int): String = if (count == 1) "1 session" else "$count sessions"
 
-/** Shown after Finish. It has no close button and Back does nothing: posting is the way out. */
+/**
+ * Shown after Finish. Swiping and Back do nothing: posting is the way out, except when the app
+ * offered the post itself, which adds "Not now".
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FinishDayDialog(
@@ -99,6 +102,7 @@ fun FinishDayDialog(
     unitLabel: String?,
     ui: FinishUi,
     onPost: (text: String, photo: Uri?) -> Unit,
+    onDismiss: () -> Unit,
     unitSystem: UnitSystem = UnitSystem.METRIC,
 ) {
     var text by rememberSaveable { mutableStateOf("") }
@@ -186,6 +190,11 @@ fun FinishDayDialog(
                     },
                     fontWeight = FontWeight.Bold,
                 )
+            }
+            if (ui.optional) {
+                TextButton(onClick = onDismiss, enabled = !ui.sending, modifier = Modifier.fillMaxWidth()) {
+                    Text("Not now")
+                }
             }
         }
     }

@@ -49,6 +49,7 @@ import com.guildgain.app.ui.components.TitledSection
 import com.guildgain.app.ui.feed.FinishButton
 import com.guildgain.app.ui.feed.FinishDayDialog
 import com.guildgain.app.ui.feed.FinishDayViewModel
+import com.guildgain.app.ui.feed.targetReached
 import com.guildgain.app.ui.feed.finishState
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.guildgain.app.core.theme.AmberGold
@@ -115,6 +116,7 @@ fun CompetitionDetailScreen(
             unitLabel = detail?.unitLabel,
             ui = ui,
             onPost = finishViewModel::post,
+            onDismiss = finishViewModel::dismiss,
         )
     }
 
@@ -581,11 +583,15 @@ fun CompetitionDetailScreen(
 
     val comp = detail
     if (showLogSheet && comp != null) {
+        // Taken before the log, so only the one that reaches the target offers a post.
+        val viewerId = comp.analytics?.viewerUserId?.takeIf { it.isNotBlank() }
+        val reached = targetReached(comp, viewerId)
+        val offerPost = { finishViewModel.offerAfterLog(competitionId, reached, viewerId) }
         if (comp.metricType == "VOLUME_KG") {
             ManualStrengthLogSheet(
                 onDismiss = { showLogSheet = false },
                 onSubmit = { exercise, sets, reps, weightKg ->
-                    viewModel.logVolumeForCompetition(competitionId, exercise, sets, reps, weightKg)
+                    viewModel.logVolumeForCompetition(competitionId, exercise, sets, reps, weightKg, offerPost)
                 },
             )
         } else {
@@ -601,6 +607,7 @@ fun CompetitionDetailScreen(
                         metricType = comp.metricType,
                         value = value,
                         exerciseName = exerciseName,
+                        onLogged = offerPost,
                     )
                 },
             )

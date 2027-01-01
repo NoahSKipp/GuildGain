@@ -323,7 +323,7 @@ fun SettingsScreen(
             item {
                 SettingsSectionCard(
                     title = "Daily recap",
-                    subtitle = "How your guild did yesterday, on the first open of the day.",
+                    subtitle = "How your guild did yesterday, on the first open of the day, with an 8 am notification.",
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -342,7 +342,7 @@ fun SettingsScreen(
             item {
                 SettingsSectionCard(
                     title = "Challenge reminders",
-                    subtitle = "At 11:00, 11:30, 11:45 and 11:55 pm, for quotas not met yet.",
+                    subtitle = "At 6, 9, 11, 11:30, 11:45 and 11:55 pm, for quotas not met yet.",
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),

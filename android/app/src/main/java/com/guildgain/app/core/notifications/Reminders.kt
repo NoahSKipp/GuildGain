@@ -6,8 +6,10 @@ import com.guildgain.app.ui.components.formatMetricValue
 import java.time.LocalDateTime
 import java.time.LocalTime
 
-/** The last hour before midnight, closer together as it runs out, each with its heading. */
+/** The evening, closer together as midnight nears, each with its heading. */
 private val DAILY_REMINDERS = mapOf(
+    LocalTime.of(18, 0) to "Still to do today",
+    LocalTime.of(21, 0) to "3 hours left",
     LocalTime.of(23, 0) to "Did you finish these today?",
     LocalTime.of(23, 30) to "30 minutes left",
     LocalTime.of(23, 45) to "15 minutes left",
@@ -22,9 +24,18 @@ fun dailySlot(now: LocalDateTime): ReminderSlot? =
     DAILY_REMINDERS.entries.lastOrNull { now.toLocalTime() >= it.key }
         ?.let { ReminderSlot("${now.toLocalDate()}|${it.key}", it.value) }
 
-fun nextReminder(now: LocalDateTime): LocalDateTime =
-    DAILY_REMINDERS.keys.firstOrNull { it > now.toLocalTime() }?.let { now.toLocalDate().atTime(it) }
-        ?: now.toLocalDate().plusDays(1).atTime(DAILY_REMINDERS.keys.first())
+private val RECAP_TIME = LocalTime.of(8, 0)
+
+/** "Yesterday's recap is ready", once in the morning; too late to say it after noon. */
+fun recapSlot(now: LocalDateTime): ReminderSlot? =
+    ReminderSlot("${now.toLocalDate()}|recap", "Yesterday's recap is ready")
+        .takeIf { now.toLocalTime() >= RECAP_TIME && now.toLocalTime() < LocalTime.NOON }
+
+fun nextReminder(now: LocalDateTime): LocalDateTime {
+    val times = listOf(RECAP_TIME) + DAILY_REMINDERS.keys
+    return times.firstOrNull { it > now.toLocalTime() }?.let { now.toLocalDate().atTime(it) }
+        ?: now.toLocalDate().plusDays(1).atTime(times.first())
+}
 
 /** How far today's quota is from done, or null when there is nothing to remind about. */
 fun reminderDetail(challenge: CompetitionSummaryDto, unitSystem: UnitSystem = UnitSystem.METRIC): String? {

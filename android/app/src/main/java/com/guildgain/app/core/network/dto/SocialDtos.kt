@@ -119,7 +119,7 @@ data class NotificationDto(
 
     /** The guild whose recap a roast belongs to. */
     val recapGuildId: String?
-        get() = if (type == "ROAST") text("guildId") else null
+        get() = if (type == "ROAST" || type == "RECAP") text("guildId") else null
 
     /** The day that roast was about, on the roaster's calendar. */
     val recapDate: String?

@@ -60,7 +60,7 @@ object PhoneNotifications {
         if (!allowed(context)) return
         val manager = NotificationManagerCompat.from(context)
         // Reminders pop up on screen, and can be silenced apart from everything else.
-        val reminder = notification.type == "REMINDER"
+        val reminder = notification.type == "REMINDER" || notification.type == "RECAP"
         val channel = if (reminder) REMINDER_CHANNEL else CHANNEL
         manager.createNotificationChannel(
             NotificationChannel(

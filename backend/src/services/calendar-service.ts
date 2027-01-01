@@ -1,4 +1,4 @@
-import type { PrismaClient } from '@prisma/client';
+import type { Prisma, PrismaClient } from '@prisma/client';
 import { addDays, dateIn, startOfDate } from './day-service.js';
 import { lastDateKey, parseRulesConfig } from './rules-engine.js';
 
@@ -97,3 +97,35 @@ export async function refreshBounds(prisma: PrismaClient, competitionId: string,
     },
   });
 }
+
+type Db = Pick<Prisma.TransactionClient, 'competitionParticipant'>;
+
+interface Seat {
+  userId: string;
+  closedThrough: string | null;
+  skippedDates: string[];
+  user: { timezone: string | null };
+}
+
+const isSeat = (p: object): p is Seat =>
+  'skippedDates' in p && 'user' in p && typeof p.user === 'object' && p.user !== null && 'timezone' in p.user;
+
+/** Each participant's calendar; empty for a challenge on a shared clock. */
+export async function calendarsOf(
+  db: Db,
+  c: Dated & { id: string; participants?: ReadonlyArray<object> },
+  now = new Date(),
+): Promise<Map<string, Calendar>> {
+  if (!isPersonal(c)) return new Map();
+  // Use the participants already loaded when they carry what a calendar needs.
+  const loaded = c.participants;
+  const rows = loaded?.every(isSeat) ? loaded : await db.competitionParticipant.findMany({
+    where: { competitionId: c.id },
+    select: { userId: true, closedThrough: true, skippedDates: true, user: { select: { timezone: true } } },
+  });
+  return new Map(rows.map((p) => [p.userId, calendarFor(c, p, p.user.timezone, now)]));
+}
+
+/** A log dated on the last day can carry an instant a little past the end. */
+export const logsUntil = (c: { startDate: string | null; endTime: Date }): Date =>
+  isPersonal(c) ? new Date(c.endTime.getTime() + 26 * 3_600_000) : c.endTime;

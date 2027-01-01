@@ -49,7 +49,7 @@ import {
   compareParticipantsForCondition,
   sharedRanks,
 } from '../services/xp-engine.js';
-import { missedBeforeJoining, personalDates, refreshBounds } from '../services/calendar-service.js';
+import { calendarsOf, logsUntil, missedBeforeJoining, personalDates, refreshBounds } from '../services/calendar-service.js';
 
 export interface CompetitionRoutesOptions {
   prisma: PrismaClient;
@@ -149,7 +149,7 @@ export const competitionRoutes: FastifyPluginAsync<CompetitionRoutesOptions> = a
         participants: {
           include: {
             user: {
-              select: { id: true, displayName: true, username: true, avatarUrl: true },
+              select: { id: true, displayName: true, username: true, avatarUrl: true, timezone: true },
             },
           },
         },
@@ -516,7 +516,7 @@ export const competitionRoutes: FastifyPluginAsync<CompetitionRoutesOptions> = a
         ? await opts.prisma.activityLog.findMany({
             where: {
               userId: { in: participantIds },
-              recordedAt: { gte: competition.startTime, lte: competition.endTime },
+              recordedAt: { gte: competition.startTime, lte: logsUntil(competition) },
               OR: [{ competitionId: null }, { competitionId: competition.id }],
             },
             select: {
@@ -527,6 +527,7 @@ export const competitionRoutes: FastifyPluginAsync<CompetitionRoutesOptions> = a
               source: true,
               metadata: true,
               recordedAt: true,
+              localDate: true,
               competitionId: true,
             },
           })
@@ -589,6 +590,7 @@ export const competitionRoutes: FastifyPluginAsync<CompetitionRoutesOptions> = a
     }));
 
     const analytics = computeCompetitionAnalytics({
+      calendars: await calendarsOf(opts.prisma, competition),
       competition: {
         id: competition.id,
         metricType: competition.metricType,

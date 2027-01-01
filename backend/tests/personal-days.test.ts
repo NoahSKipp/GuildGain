@@ -3,8 +3,10 @@ import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
 import { loadEnv } from '../src/config/env.js';
+import { calendarFor } from '../src/services/calendar-service.js';
 import { settleIfDue } from '../src/services/competition-service.js';
 import { addDays, dateIn, startOfDate } from '../src/services/day-service.js';
+import { competitionRulesConfigSchema, evaluateParticipantLogs } from '../src/services/rules-engine.js';
 import { invalidateServerSettingsCache } from '../src/services/server-settings-service.js';
 import { recordTimezone } from '../src/services/timezone-service.js';
 
@@ -170,5 +172,65 @@ describe("each participant's calendar", () => {
     expect((await row(id)).status).toBe('ACTIVE');
     await settleIfDue(prisma, null, id, (await row(id)).endTime);
     expect((await row(id)).status).toBe('COMPLETED');
+  });
+});
+
+const rules = competitionRulesConfigSchema.parse({ cadence: 'DAILY', timezone: 'UTC', progression: { type: 'FIXED', baseTarget: 10 } });
+const NY = 'America/New_York';
+const evaluate = (
+  zone: string, now: string,
+  { logs = [] as { localDate: string; recordedAt: Date }[], closedThrough = null as string | null, skippedDates = [] as string[] } = {},
+) => {
+  const c = {
+    startDate: '2027-01-04', endDate: '2027-01-10', rulesConfig: rules,
+    startTime: new Date('2027-01-04T00:00:00Z'), endTime: new Date('2027-01-11T05:00:00Z'),
+  };
+  return evaluateParticipantLogs({
+    logs: logs.map((l) => ({ ...l, metricType: 'REPS' as const, value: 10, competitionId: null })),
+    competitionId: 'c', metricType: 'REPS', winCondition: 'DAILY_QUOTA_STREAK', targetValue: null,
+    startTime: c.startTime, endTime: c.endTime, rules, now: new Date(now),
+    calendar: calendarFor(c, { closedThrough, skippedDates }, zone, new Date(now)),
+  });
+};
+
+describe('days on each calendar', () => {
+  const lateLog = { localDate: '2027-01-04', recordedAt: new Date('2027-01-05T03:00:00Z') };
+
+  it('fills the quota of the date the player was living', () => {
+    expect(evaluate(NY, '2027-01-05T03:00:00Z', { logs: [lateLog] }))
+      .toMatchObject({ completedPeriods: 1, currentPeriodValue: 10, currentPeriodNumber: 1 });
+  });
+
+  it('only misses a day once it is over where the player is', () => {
+    expect(evaluate(NY, '2027-01-05T03:00:00Z').missedPeriods).toBe(0);
+    expect(evaluate('UTC', '2027-01-05T03:00:00Z').missedPeriods).toBe(1);
+  });
+
+  it('never counts a skipped date against anyone', () => {
+    expect(evaluate('UTC', '2027-01-06T03:00:00Z', { skippedDates: ['2027-01-04'] }).missedPeriods).toBe(1);
+  });
+
+  it('does not reopen a missed date after a flight west', () => {
+    const after = evaluate(NY, '2027-01-05T03:00:00Z', { closedThrough: '2027-01-04' });
+    expect([after.missedPeriods, after.currentPeriodNumber]).toEqual([1, 2]);
+  });
+
+  it('finds a logged day by its date when finishing it', async () => {
+    const who = await register('hal');
+    const id = await challenge(who, {});
+    await call(who, 'POST', '/activities/manual', { metricType: 'REPS', value: 5, competitionId: id }, 'UTC');
+    const today = dateIn(new Date(), 'UTC');
+    // A window that misses the log's instant, as after changing zones.
+    const res = await call(who, 'GET',
+      `/competitions/${id}/day?localDate=${today}&dayStart=${day(-1).toISOString()}&dayEnd=${day(0).toISOString()}`);
+    expect(res.json().sessionCount, res.body).toBe(1);
+  });
+
+  it('counts a streak over local dates', async () => {
+    const who = await register('ivy');
+    for (const recordedAt of ['2027-01-05T00:30:00Z', '2027-01-05T23:30:00Z']) {
+      await call(who, 'POST', '/activities/manual', { metricType: 'REPS', value: 5, recordedAt }, NY);
+    }
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: who.id } })).currentStreak).toBe(2);
   });
 });

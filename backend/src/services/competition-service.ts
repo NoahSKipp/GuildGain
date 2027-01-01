@@ -1,3 +1,5 @@
+import { calendarsOf, logsUntil } from './calendar-service.js';
+import { logDate } from './day-service.js';
 import { payOut, tiedForFirst } from './payout.js';
 import { openTiebreaker } from './tiebreaker-service.js';
 import type { MetricType, PrismaClient, SportCategory, WinCondition } from '@prisma/client';
@@ -53,6 +55,8 @@ export async function loadRuleLogs(
     winCondition: WinCondition;
     startTime: Date;
     endTime: Date;
+    startDate: string | null;
+    endDate: string | null;
     rulesConfig: unknown;
     participants: Array<{ userId: string }>;
   }>,
@@ -76,7 +80,7 @@ export async function loadRuleLogs(
       userId: { in: [...userIds] },
       recordedAt: {
         gte: new Date(Math.min(...evaluated.map((c) => c.startTime.getTime()))),
-        lte: new Date(Math.max(...evaluated.map((c) => c.endTime.getTime()))),
+        lte: new Date(Math.max(...evaluated.map((c) => logsUntil(c).getTime()))),
       },
       OR: [{ competitionId: null }, { competitionId: { in: evaluated.map((c) => c.id) } }],
     },
@@ -85,6 +89,7 @@ export async function loadRuleLogs(
       metricType: true,
       value: true,
       recordedAt: true,
+      localDate: true,
       metadata: true,
       competitionId: true,
     },
@@ -101,6 +106,8 @@ export async function refreshActiveCompetitionRulesIfNeeded(
     targetValue: number | null;
     startTime: Date;
     endTime: Date;
+    startDate: string | null;
+    endDate: string | null;
     rulesConfig: unknown;
     participants: Array<{
       userId: string;
@@ -128,7 +135,7 @@ export async function refreshActiveCompetitionRulesIfNeeded(
     (await prisma.activityLog.findMany({
       where: {
         userId: { in: participantIds },
-        recordedAt: { gte: competition.startTime, lte: competition.endTime },
+        recordedAt: { gte: competition.startTime, lte: logsUntil(competition) },
         OR: [{ competitionId: null }, { competitionId: competition.id }],
       },
       select: {
@@ -136,6 +143,7 @@ export async function refreshActiveCompetitionRulesIfNeeded(
         metricType: true,
         value: true,
         recordedAt: true,
+        localDate: true,
         metadata: true,
         competitionId: true,
       },
@@ -151,6 +159,7 @@ export async function refreshActiveCompetitionRulesIfNeeded(
     }
   }
 
+  const calendars = await calendarsOf(prisma, competition, now);
   for (const participant of competition.participants) {
     const userLogs = logsByUser.get(participant.userId) ?? [];
     const evaluated = evaluateParticipantLogs({
@@ -164,6 +173,7 @@ export async function refreshActiveCompetitionRulesIfNeeded(
       rules,
       now,
       finalizeAllPeriods: false,
+      calendar: calendars.get(participant.userId),
     });
 
     const changed =
@@ -217,6 +227,8 @@ export async function getCurrentPeriodForUser(
     targetValue: number | null;
     startTime: Date;
     endTime: Date;
+    startDate: string | null;
+    endDate: string | null;
     rulesConfig: unknown;
   },
   userId: string | null,
@@ -233,18 +245,20 @@ export async function getCurrentPeriodForUser(
       : await prisma.activityLog.findMany({
         where: {
           userId,
-          recordedAt: { gte: competition.startTime, lte: competition.endTime },
+          recordedAt: { gte: competition.startTime, lte: logsUntil(competition) },
           OR: [{ competitionId: null }, { competitionId: competition.id }],
         },
         select: {
           metricType: true,
           value: true,
           recordedAt: true,
+          localDate: true,
           metadata: true,
           competitionId: true,
         },
       });
 
+  const calendars = await calendarsOf(prisma, competition, now);
   const evalResult = evaluateParticipantLogs({
     logs,
     competitionId: competition.id,
@@ -256,6 +270,7 @@ export async function getCurrentPeriodForUser(
     rules,
     now,
     finalizeAllPeriods: false,
+    calendar: userId ? calendars.get(userId) : undefined,
   });
 
   if (
@@ -319,18 +334,20 @@ export async function settleCompetition(
     let cumulativeTarget: number | null = competition.targetValue;
 
     if (shouldEvalRules) {
+      const calendars = await calendarsOf(tx, competition, competition.endTime);
       for (let i = 0; i < participantStates.length; i++) {
         const p = participantStates[i]!;
         const logs = await tx.activityLog.findMany({
           where: {
             userId: p.userId,
-            recordedAt: { gte: competition.startTime, lte: competition.endTime },
+            recordedAt: { gte: competition.startTime, lte: logsUntil(competition) },
             OR: [{ competitionId: null }, { competitionId: competition.id }],
           },
           select: {
             metricType: true,
             value: true,
             recordedAt: true,
+            localDate: true,
             metadata: true,
             competitionId: true,
           },
@@ -346,6 +363,7 @@ export async function settleCompetition(
           rules,
           now: competition.endTime,
           finalizeAllPeriods: true,
+          calendar: calendars.get(p.userId),
         });
         cumulativeTarget = evaluated.cumulativeTarget ?? cumulativeTarget;
 
@@ -515,18 +533,20 @@ export async function recalculateParticipantProgress(
     let isEliminated = false;
     let effectiveTargetForXp = comp.targetValue;
     let reachedGoal = false;
+    const calendar = (await calendarsOf(prisma, comp, now)).get(userId);
 
     if (usesRulesEvaluation(comp.winCondition, comp.rulesConfig)) {
       const logs = await prisma.activityLog.findMany({
         where: {
           userId,
-          recordedAt: { gte: comp.startTime, lte: comp.endTime },
+          recordedAt: { gte: comp.startTime, lte: logsUntil(comp) },
           OR: [{ competitionId: null }, { competitionId: comp.id }],
         },
         select: {
           metricType: true,
           value: true,
           recordedAt: true,
+          localDate: true,
           metadata: true,
           competitionId: true,
         },
@@ -542,6 +562,7 @@ export async function recalculateParticipantProgress(
         rules,
         now,
         finalizeAllPeriods: false,
+        calendar,
       });
       totalValue = evaluated.totalScore;
       completedPeriods = evaluated.completedPeriods;
@@ -552,6 +573,25 @@ export async function recalculateParticipantProgress(
         effectiveTargetForXp != null &&
         effectiveTargetForXp > 0 &&
         totalValue >= effectiveTargetForXp;
+    } else if (calendar) {
+      const logs = await prisma.activityLog.findMany({
+        where: {
+          userId,
+          metricType: comp.metricType,
+          recordedAt: { gte: comp.startTime, lte: logsUntil(comp) },
+          OR: [{ competitionId: null }, { competitionId: comp.id }],
+        },
+        select: { value: true, recordedAt: true, localDate: true },
+      });
+      const sum = logs
+        .filter((log) => {
+          const date = logDate(log, calendar.zone);
+          return date >= calendar.startDate && date <= calendar.endDate;
+        })
+        .reduce((total, log) => total + log.value, 0);
+      totalValue = Number(sum.toFixed(2));
+      reachedGoal =
+        comp.targetValue != null && comp.targetValue > 0 && totalValue >= comp.targetValue;
     } else {
       const agg = await prisma.activityLog.aggregate({
         where: {

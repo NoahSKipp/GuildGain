@@ -73,6 +73,12 @@ export const activityRoutes: FastifyPluginAsync<ActivityRoutesOptions> = async (
     let skippedDuplicates = 0;
     const touchedMetrics = new Set<MetricType>();
     let latestTimestamp: Date | null = null;
+    let latestDate = '';
+    // The streak counts the player's own dates.
+    const note = (localDate: string | null, at: Date) => {
+      const date = localDate ?? at.toISOString().slice(0, 10);
+      if (date > latestDate) latestDate = date;
+    };
 
     // One lookup for the whole batch: most of a background sync is records we already have.
     const loadKnown = async () =>
@@ -155,6 +161,7 @@ export const activityRoutes: FastifyPluginAsync<ActivityRoutesOptions> = async (
             },
           });
           known.set(item.externalRecordId, { id: existing.id, value: item.value });
+          note(healthDate(item.metadata?.localDate, recordedAt, request.user.timezone), recordedAt);
           touchedMetrics.add(item.metricType);
           if (!latestTimestamp || recordedAt > latestTimestamp) latestTimestamp = recordedAt;
           inserted++;
@@ -175,6 +182,7 @@ export const activityRoutes: FastifyPluginAsync<ActivityRoutesOptions> = async (
         recordedAt,
         localDate: healthDate(item.metadata?.localDate, recordedAt, request.user.timezone),
       });
+      note(healthDate(item.metadata?.localDate, recordedAt, request.user.timezone), recordedAt);
       touchedMetrics.add(item.metricType);
       if (!latestTimestamp || recordedAt > latestTimestamp) {
         latestTimestamp = recordedAt;
@@ -183,7 +191,7 @@ export const activityRoutes: FastifyPluginAsync<ActivityRoutesOptions> = async (
     await insertPending();
 
     if (latestTimestamp) {
-      await recordActivityStreak(opts.prisma, userId, latestTimestamp);
+      await recordActivityStreak(opts.prisma, userId, latestDate);
     }
 
     const updatedCompetitions = await recalculateParticipantProgress(
@@ -293,7 +301,11 @@ export const activityRoutes: FastifyPluginAsync<ActivityRoutesOptions> = async (
       },
     });
 
-    await recordActivityStreak(opts.prisma, request.user.id, recordedAt);
+    await recordActivityStreak(
+      opts.prisma,
+      request.user.id,
+      created.localDate ?? recordedAt.toISOString().slice(0, 10),
+    );
     const updatedCompetitions = await recalculateParticipantProgress(
       opts.prisma,
       opts.redis,

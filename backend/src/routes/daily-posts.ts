@@ -314,6 +314,7 @@ export const dailyPostRoutes: FastifyPluginAsync<DailyPostRoutesOptions> = async
         prisma,
         request.user.id,
         found.competition,
+        localDate,
         new Date(dayStart),
         new Date(dayEnd),
       ),
@@ -357,7 +358,7 @@ export const dailyPostRoutes: FastifyPluginAsync<DailyPostRoutesOptions> = async
     if (now < start.getTime() || now >= end.getTime() + FINISH_GRACE_MS) {
       return reply.code(400).send({ error: 'Bad Request', message: 'That day can no longer be finished.' });
     }
-    const sessions = await getDaySessions(prisma, userId, competition, start, end);
+    const sessions = await getDaySessions(prisma, userId, competition, localDate, start, end);
     if (sessions.length === 0) {
       return reply.code(409).send(NOTHING_LOGGED);
     }

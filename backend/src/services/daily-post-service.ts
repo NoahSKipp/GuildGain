@@ -1,3 +1,4 @@
+import { logsUntil } from './calendar-service.js';
 import {
   Prisma,
   type ActivityLog,
@@ -51,22 +52,26 @@ export async function getDaySessions(
   prisma: Db,
   userId: string,
   competition: Competition,
+  localDate: string,
   dayStart: Date,
   dayEnd: Date,
 ): Promise<DaySession[]> {
   const logs = await prisma.activityLog.findMany({
-    where: dayFilter(userId, competition.id, dayStart, dayEnd),
+    where: dayFilter(userId, competition.id, localDate, dayStart, dayEnd),
     orderBy: { recordedAt: 'asc' },
   });
   return countedSessions(logs, competition);
 }
 
 /** A member's logs on one day that could count towards a challenge. */
-function dayFilter(userId: string, competitionId: string, dayStart: Date, dayEnd: Date) {
+function dayFilter(userId: string, competitionId: string, localDate: string, dayStart: Date, dayEnd: Date) {
   return {
     userId,
-    recordedAt: { gte: dayStart, lt: dayEnd },
-    OR: [{ competitionId: null }, { competitionId }],
+    AND: [
+      // The date it was logged on; the phone's window only for logs older than dates.
+      { OR: [{ localDate }, { localDate: null, recordedAt: { gte: dayStart, lt: dayEnd } }] },
+      { OR: [{ competitionId: null }, { competitionId }] },
+    ],
   };
 }
 
@@ -76,7 +81,7 @@ export function countedSessions(logs: ActivityLog[], competition: Competition): 
     competition.winCondition === 'MULTI_METRIC_POINTS' ? (rules?.metricWeights ?? []) : [];
 
   const counted = logs.filter((log) => {
-    if (log.recordedAt < competition.startTime || log.recordedAt > competition.endTime) return false;
+    if (log.recordedAt < competition.startTime || log.recordedAt > logsUntil(competition)) return false;
     if (weights.length > 0) {
       return weights.some(
         (w) =>
@@ -148,6 +153,7 @@ async function liveDay(prisma: Db, post: GuildPost, competition: Competition): P
     prisma,
     post.authorId,
     competition,
+    post.localDate!,
     post.dayStart!,
     post.dayEnd!,
   );
@@ -241,7 +247,7 @@ async function loadDays(prisma: PrismaClient, posts: GuildPost[]): Promise<(Day 
     ? await prisma.activityLog.findMany({
         where: {
           OR: live.map((post) =>
-            dayFilter(post.authorId, post.competitionId!, post.dayStart!, post.dayEnd!),
+            dayFilter(post.authorId, post.competitionId!, post.localDate!, post.dayStart!, post.dayEnd!),
           ),
         },
         orderBy: { recordedAt: 'asc' },
@@ -255,8 +261,9 @@ async function loadDays(prisma: PrismaClient, posts: GuildPost[]): Promise<(Day 
     const ofThatDay = logs.filter(
       (log) =>
         log.userId === post.authorId &&
-        log.recordedAt >= post.dayStart! &&
-        log.recordedAt < post.dayEnd! &&
+        (log.localDate
+          ? log.localDate === post.localDate
+          : log.recordedAt >= post.dayStart! && log.recordedAt < post.dayEnd!) &&
         (log.competitionId === null || log.competitionId === competition.id),
     );
     return describeDay(post, competition, countedSessions(ofThatDay, competition));

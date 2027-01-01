@@ -5,9 +5,12 @@ import com.guildgain.app.core.network.dto.CurrentPeriodDto
 import com.guildgain.app.core.network.dto.DayStatusDto
 import com.guildgain.app.core.notifications.dailySlot
 import com.guildgain.app.core.notifications.endingStage
+import com.guildgain.app.core.notifications.isCompleted
 import com.guildgain.app.core.notifications.reminderDetail
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.Instant
 import java.time.LocalDateTime
@@ -43,14 +46,19 @@ class ReminderTest {
     }
 
     @Test
-    fun `a logged day not yet finished asks for the post`() {
-        assertEquals("ready to finish and post", reminderDetail(challenge(100.0), logged))
+    fun `nothing to say once the quota is met or the day is finished`() {
+        assertNull(reminderDetail(challenge(100.0), null))
+        assertNull(reminderDetail(challenge(40.0), logged.copy(finished = true, canFinish = false)))
     }
 
     @Test
-    fun `nothing to say once finished, or once the quota is met with no post to make`() {
-        assertNull(reminderDetail(challenge(40.0), logged.copy(finished = true, canFinish = false)))
-        assertNull(reminderDetail(challenge(100.0), null))
+    fun `completed means the period quota, or else the overall target`() {
+        assertTrue(isCompleted(challenge(100.0, label = "Week 1")))
+        assertFalse(isCompleted(challenge(40.0)))
+        val total = challenge(0.0).copy(currentPeriod = null, targetValue = 500.0)
+        assertFalse(isCompleted(total.copy(myCurrentValue = 499.0)))
+        assertTrue(isCompleted(total.copy(myCurrentValue = 500.0)))
+        assertFalse(isCompleted(total.copy(targetValue = null, myCurrentValue = 900.0)))
     }
 
     @Test

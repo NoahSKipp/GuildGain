@@ -70,7 +70,7 @@ class NotificationCheckWorker @AssistedInject constructor(
 
         ending.forEach { (challenge, stage) ->
             val day = status(challenge)
-            if (challenge.joined && day?.finished != true) {
+            if (challenge.joined && !challenge.myIsEliminated && !isCompleted(challenge) && day?.finished != true) {
                 val detail = reminderDetail(challenge, day, unitSystem) ?: "log anything you haven't yet"
                 val left = if (stage.toMinutes() > 60) "${stage.toHours()} hours" else "${stage.toMinutes()} minutes"
                 post("reminder-${challenge.id}", "${challenge.name} ends within $left", detail, challenge.id)

@@ -27,7 +27,13 @@ fun endingStage(challenge: CompetitionSummaryDto, now: Instant): Duration? {
     return ENDING_NOTICES.firstOrNull { left <= it }
 }
 
-/** What is left to do today for one challenge, or null when there is nothing to remind about. */
+/** This period's quota is met, or for a challenge without one, its overall target. */
+fun isCompleted(challenge: CompetitionSummaryDto): Boolean =
+    challenge.currentPeriod?.let { it.myValue >= it.effectiveTarget }
+        ?: challenge.targetValue?.let { challenge.myCurrentValue >= it }
+        ?: false
+
+/** How far today's quota is from done, or null when there is nothing to remind about. */
 fun reminderDetail(
     challenge: CompetitionSummaryDto,
     day: DayStatusDto?,
@@ -35,10 +41,8 @@ fun reminderDetail(
 ): String? {
     if (!challenge.joined || challenge.myIsEliminated || day?.finished == true) return null
     // Only a daily quota is due tonight; weekly ones label their period differently.
-    val quota = challenge.currentPeriod?.takeIf { it.label.startsWith("Day") }
-    if (quota != null && quota.myValue < quota.effectiveTarget) {
-        fun format(value: Double) = formatMetricValue(value, challenge.metricType, challenge.unitLabel, unitSystem)
-        return "${format(quota.myValue).substringBefore(' ')} of ${format(quota.effectiveTarget)}"
-    }
-    return if (day?.canFinish == true) "ready to finish and post" else null
+    val quota = challenge.currentPeriod?.takeIf { it.label.startsWith("Day") } ?: return null
+    if (isCompleted(challenge)) return null
+    fun format(value: Double) = formatMetricValue(value, challenge.metricType, challenge.unitLabel, unitSystem)
+    return "${format(quota.myValue).substringBefore(' ')} of ${format(quota.effectiveTarget)}"
 }

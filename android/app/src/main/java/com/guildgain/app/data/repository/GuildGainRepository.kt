@@ -273,6 +273,11 @@ class GuildGainRepository @Inject constructor(
         refreshProgress()
     }
 
+    /** Straight from the server, leaving the cached lists alone. */
+    suspend fun activeCompetitions(): Result<List<CompetitionSummaryDto>> = attempt {
+        api.getCompetitions(status = "ACTIVE").competitions
+    }
+
     // Competitions & Templates. Screens reload their lists after a change, so these do not.
     suspend fun refreshCompetitions(status: String? = null): Result<List<CompetitionSummaryDto>> = attempt {
         val list = api.getCompetitions(status = status).competitions

@@ -24,6 +24,7 @@ object PhoneNotifications {
     private const val CHANNEL = "activity"
     private const val PREFS = "phone_notifications"
     private const val SHOWN_UP_TO = "shown_up_to"
+    private const val REMINDED = "reminded"
 
     fun allowed(context: Context): Boolean =
         (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
@@ -35,6 +36,16 @@ object PhoneNotifications {
 
     fun remember(context: Context, shownUpTo: String) {
         prefs(context).edit().putString(SHOWN_UP_TO, shownUpTo).apply()
+    }
+
+    fun reminded(context: Context, key: String): Boolean =
+        prefs(context).getStringSet(REMINDED, null)?.contains(key) == true
+
+    /** Keys start with their date; older days are dropped as new ones are added. */
+    fun markReminded(context: Context, key: String) {
+        val day = key.substringBefore('|')
+        val kept = prefs(context).getStringSet(REMINDED, null).orEmpty().filter { it.startsWith(day) }
+        prefs(context).edit().putStringSet(REMINDED, (kept + key).toSet()).apply()
     }
 
     /** On sign out: the next account must not inherit this one's notifications. */

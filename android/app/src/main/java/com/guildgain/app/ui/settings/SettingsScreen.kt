@@ -339,6 +339,25 @@ fun SettingsScreen(
                 }
             }
 
+            item {
+                SettingsSectionCard(
+                    title = "Challenge reminders",
+                    subtitle = "A nudge at 8 pm, at 11 pm, and an hour before a challenge ends.",
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("Remind me", modifier = Modifier.weight(1f))
+                        Switch(
+                            checked = settings.challengeReminders,
+                            onCheckedChange = { viewModel.setChallengeReminders(it) },
+                        )
+                    }
+                }
+            }
+
             // 3. Appearance
             item {
                 SettingsSectionCard(

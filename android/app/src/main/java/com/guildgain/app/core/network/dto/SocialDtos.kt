@@ -127,7 +127,7 @@ data class NotificationDto(
 
     /** The challenge a stake or tiebreaker message is about. */
     val competitionId: String?
-        get() = if (type == "TIEBREAKER" || type.startsWith("STAKE_")) text("competitionId") else null
+        get() = if (type == "TIEBREAKER" || type == "REMINDER" || type.startsWith("STAKE_")) text("competitionId") else null
 
     private fun text(key: String): String? = (data?.get(key) as? JsonPrimitive)?.takeIf { it.isString }?.content
 }

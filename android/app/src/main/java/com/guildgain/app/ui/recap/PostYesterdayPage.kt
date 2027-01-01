@@ -66,7 +66,12 @@ internal fun PostYesterdayPage(
                         }
                         OutlinedButton(
                             shape = MaterialTheme.shapes.small,
-                            onClick = { finishViewModel.open(item.challenge.id, optional = true, window = window) },
+                            onClick = {
+                                // A day with nothing left to post drops off the list.
+                                finishViewModel.open(item.challenge.id, optional = true, window = window) {
+                                    onPosted(item.challenge.id)
+                                }
+                            },
                         ) { Text("Post") }
                     }
                 }

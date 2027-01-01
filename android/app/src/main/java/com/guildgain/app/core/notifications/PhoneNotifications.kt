@@ -25,7 +25,7 @@ object PhoneNotifications {
     private const val REMINDER_CHANNEL = "reminders"
     private const val PREFS = "phone_notifications"
     private const val SHOWN_UP_TO = "shown_up_to"
-    private const val REMINDED = "reminded"
+    private const val LAST_REMINDER = "last_reminder"
 
     fun allowed(context: Context): Boolean =
         (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
@@ -39,14 +39,11 @@ object PhoneNotifications {
         prefs(context).edit().putString(SHOWN_UP_TO, shownUpTo).apply()
     }
 
-    fun reminded(context: Context, key: String): Boolean =
-        prefs(context).getStringSet(REMINDED, null)?.contains(key) == true
+    /** Reminders only move forward, so the last one shown is all there is to remember. */
+    fun reminded(context: Context, key: String): Boolean = prefs(context).getString(LAST_REMINDER, null) == key
 
-    /** Keys start with their date; older days are dropped as new ones are added. */
     fun markReminded(context: Context, key: String) {
-        val day = key.substringBefore('|')
-        val kept = prefs(context).getStringSet(REMINDED, null).orEmpty().filter { it.startsWith(day) }
-        prefs(context).edit().putStringSet(REMINDED, (kept + key).toSet()).apply()
+        prefs(context).edit().putString(LAST_REMINDER, key).apply()
     }
 
     /** On sign out: the next account must not inherit this one's notifications. */
@@ -90,7 +87,6 @@ object PhoneNotifications {
             .setContentText(notification.body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(notification.body))
             .setContentIntent(tap)
-            .setPriority(if (reminder) NotificationCompat.PRIORITY_HIGH else NotificationCompat.PRIORITY_DEFAULT)
             .setAutoCancel(true)
             .build()
         try {

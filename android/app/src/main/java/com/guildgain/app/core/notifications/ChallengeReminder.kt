@@ -7,6 +7,9 @@ import com.guildgain.app.core.prefs.AppSettingsStore
 import com.guildgain.app.data.repository.GuildGainRepository
 import com.guildgain.app.ui.feed.dayWindow
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.buildJsonObject
@@ -32,16 +35,22 @@ class ChallengeReminder @Inject constructor(
         if (!settingsStore.settings.value.challengeReminders) return@withLock
         if (!authManager.isAuthenticated || !PhoneNotifications.allowed(context)) return@withLock
         val slot = dailySlot(LocalDateTime.now()) ?: return@withLock
-        if (PhoneNotifications.reminded(context, slot)) return@withLock
+        if (PhoneNotifications.reminded(context, slot.key)) return@withLock
         val challenges = repository.activeCompetitions().getOrNull() ?: return@withLock
 
         val unitSystem = settingsStore.settings.value.unitSystem
         val window = dayWindow()
-        val open = challenges.mapNotNull { challenge ->
-            // Only those still short need asking whether the day was finished anyway.
-            if (reminderDetail(challenge, null, unitSystem) == null) return@mapNotNull null
-            val day = challenge.guildId?.let { repository.getDayStatus(challenge.id, window).getOrNull() }
-            reminderDetail(challenge, day, unitSystem)?.let { challenge to it }
+        // All at once: the alarm's receiver has only seconds.
+        val open = coroutineScope {
+            challenges.map { challenge ->
+                async {
+                    val detail = reminderDetail(challenge, unitSystem) ?: return@async null
+                    // Only those still short need asking whether the day was finished anyway.
+                    val finished = challenge.guildId != null &&
+                        repository.getDayStatus(challenge.id, window).getOrNull()?.finished == true
+                    if (finished) null else challenge to detail
+                }
+            }.awaitAll().filterNotNull()
         }
         if (!authManager.isAuthenticated) return@withLock
         if (open.isEmpty()) {
@@ -54,21 +63,14 @@ class ChallengeReminder @Inject constructor(
                 NotificationDto(
                     ID,
                     "REMINDER",
-                    title(slot.substringAfter('|')),
+                    slot.title,
                     open.joinToString("\n") { (challenge, detail) -> "${challenge.name}: $detail" },
                     createdAt = Instant.now().toString(),
                     data = only?.let { buildJsonObject { put("competitionId", it) } },
                 ),
             )
         }
-        PhoneNotifications.markReminded(context, slot)
-    }
-
-    private fun title(time: String): String = when (time) {
-        "23:30" -> "30 minutes left"
-        "23:45" -> "15 minutes left"
-        "23:55" -> "5 minutes left!"
-        else -> "Did you finish these today?"
+        PhoneNotifications.markReminded(context, slot.key)
     }
 
     private companion object {

@@ -85,7 +85,7 @@ class RecapViewModel @Inject constructor(
                     }
                 }.awaitAll()
             }
-            val unposted = unpostedItems(recaps, window)
+            val unposted = unpostedItems(recaps, window, userId)
             if (_state.value.visible) return@launch
             markOnDismiss = userId to today
             _state.value = RecapUiState(
@@ -115,17 +115,17 @@ class RecapViewModel @Inject constructor(
         _state.update { it.copy(logging = true, error = null) }
         viewModelScope.launch {
             var saved = false
+            var error: String? = null
             for (request in requests) {
                 val failure = repository.logManualActivity(request).exceptionOrNull()
                 if (failure != null) {
-                    _state.update {
-                        it.copy(logging = false, error = failure.toUserErrorMessage("Couldn't log that."))
-                    }
-                    return@launch
+                    error = failure.toUserErrorMessage("Couldn't log that.")
+                    break
                 }
                 saved = true
                 _state.update { state -> state.copy(due = state.due.filter { it.challenge.id != request.competitionId }) }
             }
+            // Whatever did save counts, even if something after it failed.
             // If the reload fails, the recap from before is still worth showing.
             val fresh = if (saved) {
                 coroutineScope {
@@ -135,8 +135,16 @@ class RecapViewModel @Inject constructor(
                 current.recaps
             }
             // A day with nothing logged before can be posted now.
-            val unposted = if (saved) unpostedItems(current.recaps, window) else current.unposted
-            _state.update { it.copy(recaps = fresh, due = emptyList(), unposted = unposted, logging = false) }
+            val unposted = if (saved) unpostedItems(current.recaps, window, current.myUserId) else current.unposted
+            _state.update {
+                it.copy(
+                    recaps = fresh,
+                    due = if (error == null) emptyList() else it.due,
+                    unposted = unposted,
+                    logging = false,
+                    error = error,
+                )
+            }
         }
     }
 
@@ -144,9 +152,10 @@ class RecapViewModel @Inject constructor(
     fun skipCheck() = _state.update { if (it.logging) it else it.copy(due = emptyList(), error = null) }
 
     /** Challenges with sessions that day which the member never finished. The server decides. */
-    private suspend fun unpostedItems(recaps: List<RecapDto>, window: DayWindowDto): List<UnpostedItem> =
+    private suspend fun unpostedItems(recaps: List<RecapDto>, window: DayWindowDto, userId: String?): List<UnpostedItem> =
         coroutineScope {
-            recaps.flatMap { it.challenges }.distinctBy { it.id }.map { challenge ->
+            val mine = recaps.flatMap { it.challenges }.filter { c -> c.members.any { it.user.id == userId } }
+            mine.distinctBy { it.id }.map { challenge ->
                 async {
                     repository.getDayStatus(challenge.id, window).getOrNull()
                         ?.takeIf { it.canFinish }

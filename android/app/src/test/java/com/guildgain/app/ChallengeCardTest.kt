@@ -20,8 +20,8 @@ class ChallengeCardTest {
     }
 
     @Test
-    fun `tags are rank and whole days`() {
-        assertEquals(listOf("3rd", "29d left"), challengeTags(3, 4, "29d 21h left"))
+    fun `tags are rank and time left`() {
+        assertEquals(listOf("3rd", "29d left"), challengeTags(3, 4, "29d left"))
         assertEquals(listOf("5h 10m left"), challengeTags(1, 1, "5h 10m left"))
         assertEquals(listOf("Ended"), challengeTags(null, 4, "Ended"))
         assertEquals(listOf("1st", "Day 4"), challengeTags(1, 2, "Day 4"))

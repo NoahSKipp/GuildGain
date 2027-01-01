@@ -238,6 +238,36 @@ class RecapViewModelTest {
     }
 
     @Test
+    fun `what saved before a failure still counts after skipping`() = runTest {
+        unfinished()
+        fun short(id: String) = RecapChallengeDto(
+            id, id, metricType = "REPS", goal = FeedGoalDto(100.0, "DAY"),
+            members = listOf(RecapMemberDto(PersonDto("me", "Alex", "alex"), "SHORT", 60.0)),
+        )
+        coEvery { repository.getRecap("g1", any()) } returns
+            Result.success(recap("g1").copy(challenges = listOf(short("c"), short("d"))))
+        coEvery { repository.getCompetitionDetail(any()) } returns Result.failure(IOException("no policy"))
+        coEvery { repository.getDayStatus("c", any()) } returns Result.success(open)
+        coEvery { repository.logManualActivity(any()) } returns Result.success(Unit)
+        coEvery { repository.logManualActivity(match { it.competitionId == "d" }) } returns
+            Result.failure(IOException("offline"))
+        val viewModel = model().apply { openIfDue() }
+
+        viewModel.checkOff(mapOf("c" to forty.getValue("c"), "d" to forty.getValue("c")))
+
+        assertEquals(listOf("d"), viewModel.state.value.due.map { it.challenge.id })
+        assertNotNull(viewModel.state.value.error)
+        coVerify(exactly = 2) { repository.getRecap("g1", any()) }
+    }
+
+    @Test
+    fun `only challenges you are in are asked about posting`() = runTest {
+        model().openIfDue()
+
+        coVerify(exactly = 0) { repository.getDayStatus(any(), any()) }
+    }
+
+    @Test
     fun `ticking nothing goes straight to the recap`() = runTest {
         unfinished()
         val viewModel = model().apply { openIfDue() }

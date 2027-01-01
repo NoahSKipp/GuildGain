@@ -141,6 +141,19 @@ class FinishDayViewModelTest {
     }
 
     @Test
+    fun `opening a day with nothing left to post says so`() = runTest {
+        coEvery { repository.getDayStatus("run", any()) } returns
+            Result.success(DayStatusDto(localDate = "2026-12-30", sessionCount = 1, finished = true, canFinish = false))
+        var told = false
+        val viewModel = FinishDayViewModel(repository)
+
+        viewModel.open("run", optional = true) { told = true }
+
+        assertTrue(told)
+        assertNull(viewModel.ui.value)
+    }
+
+    @Test
     fun `a burst of reloads asks the server once more, not once each`() = runTest {
         val viewModel = FinishDayViewModel(repository)
 

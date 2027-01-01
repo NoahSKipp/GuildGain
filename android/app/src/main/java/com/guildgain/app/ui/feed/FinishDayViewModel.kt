@@ -75,13 +75,23 @@ class FinishDayViewModel @Inject constructor(
         if (_ui.value?.optional == true) _ui.value = null
     }
 
-    fun open(competitionId: String, optional: Boolean = false, window: DayWindowDto = dayWindow()) {
+    /** [onNothingToPost] hears that the day is already posted, or has nothing in it. */
+    fun open(
+        competitionId: String,
+        optional: Boolean = false,
+        window: DayWindowDto = dayWindow(),
+        onNothingToPost: () -> Unit = {},
+    ) {
         statusFor = competitionId
         viewModelScope.launch {
             repository.getDayStatus(competitionId, window)
                 .onSuccess {
                     _status.value = it
-                    if (it.canFinish) _ui.value = FinishUi(competitionId, window, it, optional = optional)
+                    if (it.canFinish) {
+                        _ui.value = FinishUi(competitionId, window, it, optional = optional)
+                    } else {
+                        onNothingToPost()
+                    }
                 }
                 .onFailure { _message.value = it.toUserErrorMessage("Unable to finish right now") }
         }

@@ -1,6 +1,5 @@
 package com.guildgain.app.ui.feed
 
-import com.guildgain.app.ui.components.AppCard
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,12 +12,12 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -77,7 +76,7 @@ private fun Spinner() {
     }
 }
 
-/** One post, as an outlined card. */
+/** One post, as a band across the full width of the screen. */
 @Composable
 private fun FeedEntry(
     post: FeedPostDto,
@@ -85,20 +84,22 @@ private fun FeedEntry(
     onClick: () -> Unit,
     onToggleLike: () -> Unit,
 ) {
-    AppCard(
-        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp),
-        padding = 0.dp,
+    Surface(
         onClick = onClick,
+        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
     ) {
-        FeedPostBody(post, unitSystem, Modifier.padding(top = 14.dp))
-        // The full list of likers and the comments live on the post itself.
-        LikesAndComments(
-            post,
-            onToggleLike = onToggleLike,
-            onShowLikers = onClick,
-            onComments = onClick,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-        )
+        Column {
+            FeedPostBody(post, unitSystem, Modifier.padding(top = 14.dp))
+            // The full list of likers and the comments live on the post itself.
+            LikesAndComments(
+                post,
+                onToggleLike = onToggleLike,
+                onShowLikers = onClick,
+                onComments = onClick,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            )
+        }
     }
 }
 
@@ -136,10 +137,10 @@ internal fun FeedPostBody(post: FeedPostDto, unitSystem: UnitSystem, modifier: M
                 model = resolveAvatarUrl(it),
                 contentDescription = "Post photo",
                 contentScale = ContentScale.Crop,
-                modifier = inset.fillMaxWidth().heightIn(max = 360.dp).clip(MaterialTheme.shapes.small),
+                modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
             )
         }
-        ChallengeGraphic(post, unitSystem, inset.clip(MaterialTheme.shapes.small))
+        ChallengeGraphic(post, unitSystem)
     }
 }
 

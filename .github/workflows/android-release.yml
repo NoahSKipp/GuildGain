@@ -1,19 +1,49 @@
 name: Build & Attach Android APK Release
 
 on:
+  # Every merge that changes the app is released. Server changes are built by docker.yml.
+  push:
+    branches: [main]
+    paths:
+      - "android/**"
   workflow_dispatch:
     inputs:
       tag:
-        description: "Existing or new release tag (e.g. v0.1.0)"
-        required: true
+        description: "Release tag such as v0.8.0. Leave empty for the next version."
+        required: false
         type: string
 
 permissions:
   contents: write
 
+# One at a time, so two merges in a row cannot pick the same version.
+concurrency:
+  group: android-release
+  cancel-in-progress: false
+
 jobs:
-  build-apk:
+  version:
     runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.pick.outputs.tag }}
+      previous: ${{ steps.pick.outputs.previous }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Pick the version
+        id: pick
+        env:
+          REQUESTED: ${{ inputs.tag }}
+        run: .github/scripts/next-version.sh "$REQUESTED" >> "$GITHUB_OUTPUT"
+
+  build-apk:
+    needs: version
+    if: needs.version.outputs.tag != ''
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ needs.version.outputs.tag }}
+      PREVIOUS: ${{ needs.version.outputs.previous }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -54,7 +84,7 @@ jobs:
         working-directory: android
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          APP_VERSION_NAME: ${{ inputs.tag }}
+          APP_VERSION_NAME: ${{ env.TAG }}
           GIT_COMMIT_SHA: ${{ github.sha }}
         run: |
           VERSION_CLEAN="${APP_VERSION_NAME#v}"
@@ -66,14 +96,22 @@ jobs:
 
       - name: Prepare APK asset and release notes
         run: |
-          APK_NAME="GuildGain-${{ inputs.tag }}.apk"
+          APK_NAME="GuildGain-${TAG}.apk"
           cp android/app/build/outputs/apk/debug/app-debug.apk "$APK_NAME"
           APK_BYTES=$(stat -c%s "$APK_NAME")
           APK_SHA256=$(sha256sum "$APK_NAME" | awk '{print $1}')
           BUILD_CODE=$(git rev-list --count HEAD)
           SHORT_SHA="${GITHUB_SHA:0:7}"
-          cat <<EOF > release_notes.md
-          ## GuildGain ${{ inputs.tag }} — Self-Hosted Companion APK
+          {
+            echo "## What's new"
+            echo
+            git log --no-merges --reverse --format='%s' "${PREVIOUS:+$PREVIOUS..}HEAD" -- android backend |
+              grep -viE '^(docs|test|chore|ci|refactor)(\(.*\))?:' |
+              sed -E 's/^(feat|fix|ui|perf)(\([^)]*\))?: */- /; t; s/^/- /' | tail -n 60 || true
+            echo
+          } > release_notes.md
+          cat <<EOF >> release_notes.md
+          ## GuildGain ${TAG} — Self-Hosted Companion APK
 
           Download **\`${APK_NAME}\`** below to install GuildGain on Android 8.0+ (API 26+) without compiling from source.
 
@@ -95,13 +133,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          APK_NAME="GuildGain-${{ inputs.tag }}.apk"
-          if gh release view "${{ inputs.tag }}" >/dev/null 2>&1; then
-            gh release upload "${{ inputs.tag }}" "$APK_NAME" --clobber
-            gh release edit "${{ inputs.tag }}" --notes-file release_notes.md
+          APK_NAME="GuildGain-${TAG}.apk"
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" "$APK_NAME" --clobber
+            gh release edit "${TAG}" --notes-file release_notes.md
           else
-            gh release create "${{ inputs.tag }}" "$APK_NAME" \
-              --target main \
-              --title "GuildGain ${{ inputs.tag }}" \
+            gh release create "${TAG}" "$APK_NAME" \
+              --target "$GITHUB_SHA" \
+              --title "GuildGain ${TAG}" \
               --notes-file release_notes.md
           fi

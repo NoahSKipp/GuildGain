@@ -13,7 +13,6 @@
 
 Download the prebuilt **GuildGain** companion APK directly from GitHub Releases — no Android Studio or recompiling required:
 
-- **Direct Download (`v0.1.0`):** [`GuildGain-v0.1.0.apk`](https://github.com/NoahSKipp/GuildGain/releases/download/v0.1.0/GuildGain-v0.1.0.apk)
 - **All Releases:** [https://github.com/NoahSKipp/GuildGain/releases/latest](https://github.com/NoahSKipp/GuildGain/releases/latest)
 
 ### Install & Connect to Your Server

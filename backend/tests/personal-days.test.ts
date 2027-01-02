@@ -142,7 +142,11 @@ describe("each participant's calendar", () => {
     await call(creator, 'GET', '/activities/me', undefined, 'Pacific/Pago_Pago');
     await call(ahead, 'GET', '/activities/me', undefined, 'Pacific/Kiritimati');
     // The two are always at least a date apart.
-    const id = await challenge(creator, { invitedUserIds: [ahead.id] });
+    // Dates run from the creator's zone, as the app sends it.
+    const id = await challenge(creator, {
+      invitedUserIds: [ahead.id],
+      rulesConfig: { timezone: 'Pacific/Pago_Pago', cadence: 'DAILY', progression: { type: 'FIXED', baseTarget: 10 } },
+    });
     expect((await seat(id, ahead)).skippedDates).toContain((await row(id)).startDate);
     expect((await seat(id, creator)).skippedDates).toEqual([]);
   });

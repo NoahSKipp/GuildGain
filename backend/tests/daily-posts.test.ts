@@ -1,7 +1,9 @@
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { PrismaClient } from '@prisma/client';
+import { MetricType, PrismaClient } from '@prisma/client';
+import { recalculateParticipantProgress } from '../src/services/competition-service.js';
+import { dateIn } from '../src/services/day-service.js';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { settleCompetition } from '../src/services/competition-service.js';
@@ -76,6 +78,8 @@ async function log(
   value: number,
   extra: Record<string, unknown> = {},
 ) {
+  // A day already over needs the guild's approval, so such history is written straight in.
+  if (typeof extra.recordedAt === 'string') return seed(who, competitionId, value, extra);
   const res = await call(who, 'POST', '/api/v1/activities/manual', {
     competitionId,
     metricType: 'DISTANCE_KM',
@@ -83,6 +87,30 @@ async function log(
     ...extra,
   });
   expect(res.statusCode, res.body).toBeLessThan(300);
+}
+
+async function seed(
+  who: Member,
+  competitionId: string,
+  value: number,
+  extra: Record<string, unknown>,
+) {
+  const recordedAt = new Date(extra.recordedAt as string);
+  const metricType = (extra.metricType ?? 'DISTANCE_KM') as MetricType;
+  const { timezone } = await prisma.user.findUniqueOrThrow({ where: { id: who.id } });
+  await prisma.activityLog.create({
+    data: {
+      userId: who.id,
+      competitionId,
+      source: 'MANUAL',
+      externalRecordId: `seed:${crypto.randomUUID()}`,
+      metricType,
+      value,
+      recordedAt,
+      localDate: timezone ? dateIn(recordedAt, timezone) : null,
+    },
+  });
+  await recalculateParticipantProgress(prisma, null, who.id, [metricType]);
 }
 
 function dayStatus(who: Member, competitionId: string, window = today()) {

@@ -312,6 +312,8 @@ export async function settleCompetition(
       where: {
         id: competitionId,
         status: { in: ['ACTIVE', 'UPCOMING'] },
+        // Nothing is paid out while the guild is still voting on an entry.
+        logRequests: { none: { status: 'PENDING' } },
       },
       data: {
         status: 'COMPLETED',

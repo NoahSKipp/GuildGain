@@ -64,3 +64,29 @@ export async function getPhotoStatus(
     message: count > 0 ? `Photo for ${label} done.` : `Add a progress photo ${label} before logging.`,
   };
 }
+
+/** Why an entry cannot be taken for want of a photo, or null when it can. */
+export async function missingPhoto(
+  prisma: PrismaClient,
+  competitionId: string,
+  userId: string,
+  progressPhotoId: string | undefined,
+): Promise<string | null> {
+  const comp = await prisma.competition.findUnique({
+    where: { id: competitionId },
+    select: { id: true, photoPolicy: true, status: true },
+  });
+  // Logs for a tiebreaker come after the challenge, when its photos are closed.
+  if (!comp || comp.photoPolicy === 'NONE' || comp.status === 'COMPLETED') return null;
+  if (comp.photoPolicy !== 'EVERY_LOG') {
+    const status = await getPhotoStatus(prisma, comp, userId);
+    return status.satisfied ? null : status.message;
+  }
+  const photo = progressPhotoId
+    ? await prisma.progressPhoto.findFirst({
+        where: { id: progressPhotoId, userId, competitionId },
+        select: { id: true },
+      })
+    : null;
+  return photo ? null : 'This challenge requires a progress photo with every log.';
+}

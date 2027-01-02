@@ -152,6 +152,8 @@ model User {
   postComments        PostComment[]
   stakeSuggestions    StakeSuggestion[]
   notifications       Notification[]
+  logRequests         LogRequest[]
+  logVotes            LogVote[]
 
   @@map("users")
 }
@@ -296,6 +298,7 @@ model Competition {
   progressPhotos ProgressPhoto[]
   suggestions    StakeSuggestion[]
   tiebreaker     Tiebreaker?
+  logRequests    LogRequest[]
 
   @@index([status, endTime])
   @@index([status, startTime])
@@ -549,6 +552,53 @@ model Notification {
 
   @@index([userId, readAt, createdAt])
   @@map("notifications")
+}
+
+enum LogRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  WITHDRAWN
+}
+
+/// A manual entry for a day already over, waiting for the rest of the guild to approve it.
+model LogRequest {
+  id            String           @id @default(uuid()) @db.Uuid
+  userId        String           @map("user_id") @db.Uuid
+  competitionId String           @map("competition_id") @db.Uuid
+  metricType    MetricType       @map("metric_type")
+  value         Float
+  metadata      Json?
+  recordedAt    DateTime         @map("recorded_at")
+  localDate     String           @map("local_date")
+  note          String?
+  status        LogRequestStatus @default(PENDING)
+  /// The members asked when it was sent.
+  voterIds      String[]         @map("voter_ids") @db.Uuid
+  closesAt      DateTime         @map("closes_at")
+  createdAt     DateTime         @default(now()) @map("created_at")
+
+  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  competition Competition @relation(fields: [competitionId], references: [id], onDelete: Cascade)
+  votes       LogVote[]
+
+  @@index([status, closesAt])
+  @@index([competitionId, status])
+  @@index([userId, createdAt])
+  @@map("log_requests")
+}
+
+model LogVote {
+  requestId String   @map("request_id") @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  approve   Boolean
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  request LogRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  user    User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([requestId, userId])
+  @@map("log_votes")
 }
 
 /// One line a guild member wrote about another who missed a day.

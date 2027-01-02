@@ -37,6 +37,39 @@ export async function bridgeStreak(
   await prisma.user.update({ where: { id: userId }, data: { lastActivityDate: new Date(end) } });
 }
 
+/**
+ * A day approved after the fact. A later day may already have been logged, which restarted the
+ * count, so the run of logged days ending on the latest one is counted again.
+ */
+export async function recordLateStreak(
+  prisma: PrismaClient,
+  userId: string,
+  dateKey: string,
+): Promise<void> {
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { currentStreak: true, longestStreak: true, lastActivityDate: true },
+  });
+  if (!user) return;
+  if (!user.lastActivityDate || dateKey > toUtcDayKey(user.lastActivityDate)) {
+    await recordActivityStreak(prisma, userId, dateKey);
+    return;
+  }
+  const last = toUtcDayKey(user.lastActivityDate);
+  const logs = await prisma.activityLog.findMany({
+    where: { userId, recordedAt: { gte: new Date(Date.parse(last) - 366 * 86_400_000) } },
+    select: { localDate: true, recordedAt: true },
+  });
+  const logged = new Set(logs.map((l) => l.localDate ?? toUtcDayKey(l.recordedAt)));
+  let run = 0;
+  while (logged.has(addDays(last, -run))) run++;
+  if (run <= user.currentStreak) return;
+  await prisma.user.update({
+    where: { id: userId },
+    data: { currentStreak: run, longestStreak: Math.max(run, user.longestStreak) },
+  });
+}
+
 export async function recordActivityStreak(
   prisma: PrismaClient,
   userId: string,

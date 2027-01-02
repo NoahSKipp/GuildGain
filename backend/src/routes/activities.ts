@@ -3,16 +3,12 @@ import { MetricType, Prisma, type PrismaClient } from '@prisma/client';
 import type { FastifyPluginAsync } from 'fastify';
 import type { Redis } from 'ioredis';
 import { z } from 'zod';
-import {
-  blankOrNullToNull,
-  blankOrNullToUndefined,
-  nullToUndefined,
-} from '../lib/zod-helpers.js';
+import { entryMetadata, manualActivitySchema, NO_VALUE, resolveValue } from '../lib/manual-entry.js';
 import { recalculateParticipantProgress } from '../services/competition-service.js';
 import { addDays, dateIn } from '../services/day-service.js';
-import { getPhotoStatus } from '../services/photo-policy.js';
+import { needsApproval } from '../services/log-request-service.js';
+import { missingPhoto } from '../services/photo-policy.js';
 import { recordActivityStreak } from '../services/streak-service.js';
-import { calculateStrengthVolumeKg } from '../services/xp-engine.js';
 
 export interface ActivityRoutesOptions {
   prisma: PrismaClient;
@@ -29,18 +25,6 @@ const syncItemSchema = z.object({
 
 const syncBatchSchema = z.object({
   records: z.array(syncItemSchema).max(500),
-});
-
-const manualActivitySchema = z.object({
-  competitionId: blankOrNullToNull(z.string().uuid()),
-  metricType: z.nativeEnum(MetricType),
-  value: nullToUndefined(z.number().min(0).max(10_000_000).optional()),
-  exerciseName: blankOrNullToUndefined(z.string().trim().min(1).max(80)),
-  sets: nullToUndefined(z.number().int().min(1).max(100).optional()),
-  reps: nullToUndefined(z.number().int().min(1).max(500).optional()),
-  weightKg: nullToUndefined(z.number().min(0).max(2000).optional()),
-  recordedAt: blankOrNullToUndefined(z.string().datetime()),
-  progressPhotoId: blankOrNullToUndefined(z.string().uuid()),
 });
 
 const meActivitiesQuerySchema = z.object({
@@ -216,69 +200,40 @@ export const activityRoutes: FastifyPluginAsync<ActivityRoutesOptions> = async (
     }
 
     const data = parsed.data;
-    let resolvedValue = data.value ?? 0;
-
-    if (
-      data.metricType === 'VOLUME_KG' &&
-      data.sets !== undefined &&
-      data.reps !== undefined &&
-      data.weightKg !== undefined
-    ) {
-      resolvedValue = calculateStrengthVolumeKg(data.sets, data.reps, data.weightKg);
-    } else if (
-      data.metricType === 'REPS' &&
-      resolvedValue <= 0 &&
-      data.reps !== undefined
-    ) {
-      resolvedValue = (data.sets ?? 1) * data.reps;
-    }
-
+    const resolvedValue = resolveValue(data);
     if (resolvedValue <= 0) {
-      return reply.code(400).send({
-        error: 'Validation Error',
-        message: 'Provide a positive value, sets/reps for REPS, or sets/reps/weightKg for VOLUME_KG',
-      });
+      return reply.code(400).send(NO_VALUE);
     }
 
     if (data.competitionId) {
-      const comp = await opts.prisma.competition.findUnique({
-        where: { id: data.competitionId },
-        select: { id: true, photoPolicy: true, status: true },
-      });
-      // Logs for a tiebreaker come after the challenge, when its photos are closed.
-      if (comp && comp.photoPolicy !== 'NONE' && comp.status !== 'COMPLETED') {
-        if (comp.photoPolicy === 'EVERY_LOG') {
-          const photo = data.progressPhotoId
-            ? await opts.prisma.progressPhoto.findFirst({
-                where: {
-                  id: data.progressPhotoId,
-                  userId: request.user.id,
-                  competitionId: comp.id,
-                },
-                select: { id: true },
-              })
-            : null;
-          if (!photo) {
-            return reply.code(422).send({
-              error: 'Photo Required',
-              code: 'PHOTO_REQUIRED',
-              message: 'This challenge requires a progress photo with every log.',
-            });
-          }
-        } else {
-          const status = await getPhotoStatus(opts.prisma, comp, request.user.id);
-          if (!status.satisfied) {
-            return reply.code(422).send({
-              error: 'Photo Required',
-              code: 'PHOTO_REQUIRED',
-              message: status.message,
-            });
-          }
-        }
+      const message = await missingPhoto(
+        opts.prisma,
+        data.competitionId,
+        request.user.id,
+        data.progressPhotoId,
+      );
+      if (message) {
+        return reply.code(422).send({ error: 'Photo Required', code: 'PHOTO_REQUIRED', message });
       }
     }
 
     const recordedAt = data.recordedAt ? new Date(data.recordedAt) : new Date();
+    const late =
+      data.recordedAt != null &&
+      (await needsApproval(opts.prisma, {
+        userId: request.user.id,
+        userTimezone: request.user.timezone,
+        competitionId: data.competitionId ?? null,
+        metricType: data.metricType,
+        recordedAt,
+      }));
+    if (late) {
+      return reply.code(409).send({
+        error: 'Conflict',
+        code: 'APPROVAL_REQUIRED',
+        message: "An entry for a past day needs your guild's approval. Update the app to send it.",
+      });
+    }
     const externalRecordId = `manual:${crypto.randomUUID()}`;
 
     const created = await opts.prisma.activityLog.create({
@@ -289,13 +244,7 @@ export const activityRoutes: FastifyPluginAsync<ActivityRoutesOptions> = async (
         externalRecordId,
         metricType: data.metricType,
         value: resolvedValue,
-        metadata: {
-          ...(data.exerciseName ? { exerciseName: data.exerciseName } : {}),
-          ...(data.sets !== undefined ? { sets: data.sets } : {}),
-          ...(data.reps !== undefined ? { reps: data.reps } : {}),
-          ...(data.weightKg !== undefined ? { weightKg: data.weightKg } : {}),
-          ...(data.progressPhotoId ? { progressPhotoId: data.progressPhotoId } : {}),
-        },
+        metadata: entryMetadata(data),
         recordedAt,
         localDate: request.user.timezone ? dateIn(recordedAt, request.user.timezone) : null,
       },

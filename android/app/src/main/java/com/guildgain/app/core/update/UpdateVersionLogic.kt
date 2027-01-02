@@ -100,3 +100,9 @@ fun isUpdateNewer(
 
     return false
 }
+
+/** What to tell someone when GitHub turns an update check down. */
+fun updateCheckError(httpCode: Int): String = when (httpCode) {
+    403, 429 -> "GitHub is limiting update checks on this network. Try again in an hour."
+    else -> "Couldn't check for updates (GitHub error $httpCode)"
+}

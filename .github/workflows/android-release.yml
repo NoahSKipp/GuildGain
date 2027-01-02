@@ -129,16 +129,21 @@ jobs:
           > **Note:** Built with GitHub Actions from \`main\` and signed with the project's stable key (APK Signature Scheme v2) for sideloading, so releases install over each other on personal/homelab devices.
           EOF
 
+      # The app reads this instead of GitHub's API, which limits calls per network.
+      # It has the same shape as the API's answer.
+      - name: Describe the release for the app's update check
+        run: .github/scripts/latest-json.sh "$TAG" "GuildGain-${TAG}.apk" release_notes.md > latest.json
+
       - name: Upload APK to GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           APK_NAME="GuildGain-${TAG}.apk"
           if gh release view "${TAG}" >/dev/null 2>&1; then
-            gh release upload "${TAG}" "$APK_NAME" --clobber
+            gh release upload "${TAG}" "$APK_NAME" latest.json --clobber
             gh release edit "${TAG}" --notes-file release_notes.md
           else
-            gh release create "${TAG}" "$APK_NAME" \
+            gh release create "${TAG}" "$APK_NAME" latest.json \
               --target "$GITHUB_SHA" \
               --title "GuildGain ${TAG}" \
               --notes-file release_notes.md

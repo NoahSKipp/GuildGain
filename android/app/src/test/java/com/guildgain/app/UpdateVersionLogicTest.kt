@@ -146,4 +146,12 @@ class UpdateVersionLogicTest {
             ),
         )
     }
+
+    @Test
+    fun `a turned down update check says when to try again`() {
+        val limited = "GitHub is limiting update checks on this network. Try again in an hour."
+        assertEquals(limited, com.guildgain.app.core.update.updateCheckError(403))
+        assertEquals(limited, com.guildgain.app.core.update.updateCheckError(429))
+        assertEquals("Couldn't check for updates (GitHub error 500)", com.guildgain.app.core.update.updateCheckError(500))
+    }
 }

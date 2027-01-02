@@ -95,48 +95,35 @@ class AppUpdateManager @Inject constructor(
         _state.value = AppUpdateState.Checking
         val result = withContext(Dispatchers.IO) {
             runCatching {
-                val url = "https://api.github.com/repos/${BuildConfig.GITHUB_REPO}/releases/latest"
-                val request = Request.Builder()
-                    .url(url)
-                    .header("Accept", "application/vnd.github+json")
-                    .header("User-Agent", "GuildGain-Android/${BuildConfig.VERSION_NAME}")
-                    .build()
+                val release = fetchLatestRelease()
+                val apkAsset = release.assets.firstOrNull { it.name.endsWith(".apk", ignoreCase = true) }
+                    ?: error("No APK asset attached to ${release.tagName}")
 
-                client.newCall(request).execute().use { response ->
-                    if (!response.isSuccessful) {
-                        error("GitHub returned HTTP ${response.code}")
-                    }
-                    val body = response.body?.string() ?: error("Empty release response")
-                    val release = json.decodeFromString<GitHubReleaseDto>(body)
-                    val apkAsset = release.assets.firstOrNull { it.name.endsWith(".apk", ignoreCase = true) }
-                        ?: error("No APK asset attached to ${release.tagName}")
+                val meta = parseMetadataFromNotes(release.body)
+                val expectedSha = apkAsset.digest
+                    ?.removePrefix("sha256:")
+                    ?.takeIf { it.length == 64 }
+                    ?.lowercase()
+                    ?: meta.sha256
 
-                    val meta = parseMetadataFromNotes(release.body)
-                    val expectedSha = apkAsset.digest
-                        ?.removePrefix("sha256:")
-                        ?.takeIf { it.length == 64 }
-                        ?.lowercase()
-                        ?: meta.sha256
+                val versionName = release.tagName.removePrefix("v").removePrefix("V").ifBlank { release.tagName }
+                val updatedAt = apkAsset.updatedAt ?: release.publishedAt
+                val releaseKey = "${release.tagName}:${meta.buildCode ?: meta.commitSha ?: updatedAt ?: apkAsset.size}"
 
-                    val versionName = release.tagName.removePrefix("v").removePrefix("V").ifBlank { release.tagName }
-                    val updatedAt = apkAsset.updatedAt ?: release.publishedAt
-                    val releaseKey = "${release.tagName}:${meta.buildCode ?: meta.commitSha ?: updatedAt ?: apkAsset.size}"
-
-                    ReleaseUpdateInfo(
-                        tagName = release.tagName.ifBlank { "latest" },
-                        versionName = versionName,
-                        remoteBuildCode = meta.buildCode,
-                        remoteCommitSha = meta.commitSha,
-                        downloadUrl = apkAsset.browserDownloadUrl,
-                        assetName = apkAsset.name,
-                        assetSizeBytes = apkAsset.size,
-                        expectedSha256 = expectedSha,
-                        updatedAtIso = updatedAt,
-                        releaseNotes = release.body,
-                        htmlUrl = release.htmlUrl,
-                        releaseKey = releaseKey,
-                    )
-                }
+                ReleaseUpdateInfo(
+                    tagName = release.tagName.ifBlank { "latest" },
+                    versionName = versionName,
+                    remoteBuildCode = meta.buildCode,
+                    remoteCommitSha = meta.commitSha,
+                    downloadUrl = apkAsset.browserDownloadUrl,
+                    assetName = apkAsset.name,
+                    assetSizeBytes = apkAsset.size,
+                    expectedSha256 = expectedSha,
+                    updatedAtIso = updatedAt,
+                    releaseNotes = release.body,
+                    htmlUrl = release.htmlUrl,
+                    releaseKey = releaseKey,
+                )
             }
         }
 
@@ -166,6 +153,29 @@ class AppUpdateManager @Inject constructor(
             } else {
                 _state.value = AppUpdateState.Idle
             }
+        }
+    }
+
+    /**
+     * Every release carries a copy of its own details as a plain download. GitHub's API allows
+     * only 60 calls an hour per internet connection, so it is just the fallback.
+     */
+    private fun fetchLatestRelease(): GitHubReleaseDto {
+        val repo = BuildConfig.GITHUB_REPO
+        runCatching { fetchRelease("https://github.com/$repo/releases/latest/download/latest.json") }
+            .onSuccess { return it }
+        return fetchRelease("https://api.github.com/repos/$repo/releases/latest")
+    }
+
+    private fun fetchRelease(url: String): GitHubReleaseDto {
+        val request = Request.Builder()
+            .url(url)
+            .header("Accept", "application/json")
+            .header("User-Agent", "GuildGain-Android/${BuildConfig.VERSION_NAME}")
+            .build()
+        return client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) error(updateCheckError(response.code))
+            json.decodeFromString<GitHubReleaseDto>(response.body?.string() ?: error("Empty release response"))
         }
     }
 

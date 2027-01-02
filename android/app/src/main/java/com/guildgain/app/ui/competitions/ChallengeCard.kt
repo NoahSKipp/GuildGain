@@ -295,7 +295,7 @@ fun DescriptionFold(comp: CompetitionDetailDto, onLeave: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                if (description != null) "Description" else "Details",
+                "Details",
                 style = MaterialTheme.typography.titleSmall,
                 modifier = Modifier.weight(1f),
             )

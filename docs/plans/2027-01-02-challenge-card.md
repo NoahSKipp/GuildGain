@@ -4,7 +4,7 @@ Agreed from drawings. Applies to every challenge's detail page. App only.
 
 Card: sport and status pills with the prize opposite; today's day, count and bar; log button;
 race with member icons (close ones overlap, four or more become two and "+N"); a folded
-"Description" with the text, win rule and Leave.
+"Details" with the description, win rule and Leave.
 
 - [x] 1. Logic with tests (`ChallengeCardLogicTest`): log button, prize label, target by today,
       grouping of icons, splitting an amount from its unit.
@@ -16,7 +16,7 @@ race with member icons (close ones overlap, four or more become two and "+N"); a
 - The server does not send "target by today", so the app works it out from the challenge's rules.
 - No daily or weekly quota: no today block; the race comes first and its numbers keep their unit.
 - The race is headed "This year", "Race to goal" or "Race". No goal means no grey fill.
-- The fold is called "Details" when there is no description.
+- The fold is always called "Details", not "Description" (changed after the first build, on request).
 - Two-player card keeps its face-off, series score and momentum bar.
 - A `ChallengeCardTest` file already existed; mine is `ChallengeCardLogicTest`.
 - Checked on the emulator: a year challenge, a challenge with a goal, two without one.

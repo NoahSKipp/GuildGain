@@ -31,6 +31,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -64,6 +65,9 @@ fun GuildsScreen(
     var friendSearch by remember { mutableStateOf("") }
     val snackbarHostState = remember { SnackbarHostState() }
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+
+    val loaded by viewModel.loaded.collectAsState()
+    LaunchedEffect(Unit) { viewModel.refreshAll() }
 
     com.guildgain.app.ui.components.TransientSnackbarEffect(
         message = message,
@@ -99,7 +103,7 @@ fun GuildsScreen(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 8.dp + LocalBottomBarInset.current),
                 ) {
-                    if (guilds.isEmpty()) {
+                    if (guilds.isEmpty() && loaded) {
                         item {
                             EmptyStateCard(
                                 title = "No guilds yet",

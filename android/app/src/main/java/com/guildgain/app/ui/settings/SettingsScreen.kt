@@ -1,5 +1,6 @@
 package com.guildgain.app.ui.settings
 
+import com.guildgain.app.ui.components.SectionHeader
 import com.guildgain.app.ui.components.selectedChipColors
 import com.guildgain.app.ui.components.cardBorder
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -145,11 +146,222 @@ fun SettingsScreen(
             contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            // 1. Calendar & Display (synced)
+            item { SectionHeader("You") }
+
+            // Account & Server
+            item {
+                SettingsSectionCard(
+                    title = "Account & server",
+                    subtitle = serverConfig.serverName,
+                ) {
+                    OutlinedTextField(
+                        value = username,
+                        onValueChange = { username = it },
+                        label = { Text("Username") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    FilledTonalButton(
+                        onClick = { viewModel.saveProfile(username) },
+                        enabled = !isSaving,
+                        shape = MaterialTheme.shapes.small,
+                        modifier = Modifier.align(Alignment.End),
+                    ) {
+                        Text("Save profile")
+                    }
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = "Connected server",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                        )
+                        Text(
+                            text = serverConfig.apiBaseUrl.trimEnd('/'),
+                            style = GuildGainNumericStyles.MetricSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        val authLabel = when (val s = session) {
+                            is AuthSessionState.Authenticated -> "Signed in · ${s.issuerUrl}"
+                            else -> "Signed out"
+                        }
+                        Text(
+                            text = authLabel,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        OutlinedButton(
+                            onClick = { showSwitchServerDialog = true },
+                            shape = MaterialTheme.shapes.small,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text("Switch server")
+                        }
+                        OutlinedButton(
+                            onClick = onSignOut,
+                            shape = MaterialTheme.shapes.small,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.55f)),
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text("Sign out", color = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                }
+            }
+
+            // Daily Targets (synced)
+            item {
+                SettingsSectionCard(
+                    title = "Daily targets",
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = stepsText,
+                            onValueChange = { stepsText = it.filter(Char::isDigit) },
+                            label = { Text("Daily steps goal") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            STEP_PRESETS.forEach { preset ->
+                                FilterChip(
+                                    colors = selectedChipColors(),
+                                    selected = stepsText.toIntOrNull() == preset,
+                                    onClick = { stepsText = preset.toString() },
+                                    label = { Text("%,d".format(preset)) },
+                                )
+                            }
+                        }
+                    }
+
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = minutesText,
+                            onValueChange = { minutesText = it.filter(Char::isDigit) },
+                            label = { Text("Daily active minutes goal") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            ACTIVE_MINUTE_PRESETS.forEach { preset ->
+                                FilterChip(
+                                    colors = selectedChipColors(),
+                                    selected = minutesText.toIntOrNull() == preset,
+                                    onClick = { minutesText = preset.toString() },
+                                    label = { Text("${preset}m") },
+                                )
+                            }
+                        }
+                    }
+
+                    FilledTonalButton(
+                        onClick = {
+                            val steps = stepsText.toIntOrNull() ?: settings.dailyStepsGoal
+                            val minutes = minutesText.toIntOrNull() ?: settings.dailyActiveMinutesGoal
+                            viewModel.saveDailyGoals(steps, minutes)
+                        },
+                        enabled = !isSaving,
+                        shape = MaterialTheme.shapes.small,
+                        modifier = Modifier.align(Alignment.End),
+                    ) {
+                        Text("Save targets")
+                    }
+                }
+            }
+
+            item { SectionHeader("Look and feel") }
+
+            // Appearance
+            item {
+                SettingsSectionCard(
+                    title = "Appearance",
+                ) {
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        FilterChip(
+                            colors = selectedChipColors(),
+                            selected = settings.themeMode == ThemeMode.SYSTEM,
+                            onClick = { viewModel.setThemeMode(ThemeMode.SYSTEM) },
+                            label = { Text("System") },
+                        )
+                        FilterChip(
+                            colors = selectedChipColors(),
+                            selected = settings.themeMode == ThemeMode.DARK,
+                            onClick = { viewModel.setThemeMode(ThemeMode.DARK) },
+                            label = { Text("Dark") },
+                        )
+                        FilterChip(
+                            colors = selectedChipColors(),
+                            selected = settings.themeMode == ThemeMode.LIGHT,
+                            onClick = { viewModel.setThemeMode(ThemeMode.LIGHT) },
+                            label = { Text("Light") },
+                        )
+                    }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = "Theme",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilterChip(
+                                colors = selectedChipColors(),
+                                selected = settings.look == AppLook.MONO,
+                                onClick = { viewModel.setLook(AppLook.MONO) },
+                                label = { Text("Mono") },
+                            )
+                            FilterChip(
+                                colors = selectedChipColors(),
+                                selected = settings.look == AppLook.SLATE,
+                                onClick = { viewModel.setLook(AppLook.SLATE) },
+                                label = { Text("Slate") },
+                            )
+                        }
+                    }
+                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                                Text(
+                                    text = "Use phone colors",
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                )
+                            }
+                            Switch(
+                                checked = settings.useSystemAccent,
+                                onCheckedChange = { viewModel.setUseSystemAccent(it) },
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Calendar & Display (synced)
             item {
                 SettingsSectionCard(
                     title = "Calendar & display",
-                    subtitle = "Synced to your account across Android and Web.",
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
@@ -170,15 +382,6 @@ fun SettingsScreen(
                                 label = { Text("Sunday") },
                             )
                         }
-                        Text(
-                            text = if (settings.weekStartsOn == WeekStartDay.SUNDAY) {
-                                "Weekly rhythm & 8-week consistency run Sun – Sat."
-                            } else {
-                                "Weekly rhythm & 8-week consistency run Mon – Sun."
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
                     }
 
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
@@ -248,74 +451,7 @@ fun SettingsScreen(
                 }
             }
 
-            // 2. Daily Targets (synced)
-            item {
-                SettingsSectionCard(
-                    title = "Daily targets",
-                    subtitle = "Used on your Today Daily Pulse progress bars.",
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(
-                            value = stepsText,
-                            onValueChange = { stepsText = it.filter(Char::isDigit) },
-                            label = { Text("Daily steps goal") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        Row(
-                            modifier = Modifier.horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            STEP_PRESETS.forEach { preset ->
-                                FilterChip(
-                                    colors = selectedChipColors(),
-                                    selected = stepsText.toIntOrNull() == preset,
-                                    onClick = { stepsText = preset.toString() },
-                                    label = { Text("%,d".format(preset)) },
-                                )
-                            }
-                        }
-                    }
-
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(
-                            value = minutesText,
-                            onValueChange = { minutesText = it.filter(Char::isDigit) },
-                            label = { Text("Daily active minutes goal") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        Row(
-                            modifier = Modifier.horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            ACTIVE_MINUTE_PRESETS.forEach { preset ->
-                                FilterChip(
-                                    colors = selectedChipColors(),
-                                    selected = minutesText.toIntOrNull() == preset,
-                                    onClick = { minutesText = preset.toString() },
-                                    label = { Text("${preset}m") },
-                                )
-                            }
-                        }
-                    }
-
-                    FilledTonalButton(
-                        onClick = {
-                            val steps = stepsText.toIntOrNull() ?: settings.dailyStepsGoal
-                            val minutes = minutesText.toIntOrNull() ?: settings.dailyActiveMinutesGoal
-                            viewModel.saveDailyGoals(steps, minutes)
-                        },
-                        enabled = !isSaving,
-                        shape = MaterialTheme.shapes.small,
-                        modifier = Modifier.align(Alignment.End),
-                    ) {
-                        Text("Save targets")
-                    }
-                }
-            }
+            item { SectionHeader("Notifications") }
 
             item {
                 SettingsSectionCard(
@@ -355,93 +491,9 @@ fun SettingsScreen(
                 }
             }
 
-            // 3. Appearance
-            item {
-                SettingsSectionCard(
-                    title = "Appearance",
-                    subtitle = "Choose how GuildGain looks on this device.",
-                ) {
-                    Row(
-                        modifier = Modifier.horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        FilterChip(
-                            colors = selectedChipColors(),
-                            selected = settings.themeMode == ThemeMode.SYSTEM,
-                            onClick = { viewModel.setThemeMode(ThemeMode.SYSTEM) },
-                            label = { Text("System") },
-                        )
-                        FilterChip(
-                            colors = selectedChipColors(),
-                            selected = settings.themeMode == ThemeMode.DARK,
-                            onClick = { viewModel.setThemeMode(ThemeMode.DARK) },
-                            label = { Text("Dark") },
-                        )
-                        FilterChip(
-                            colors = selectedChipColors(),
-                            selected = settings.themeMode == ThemeMode.LIGHT,
-                            onClick = { viewModel.setThemeMode(ThemeMode.LIGHT) },
-                            label = { Text("Light") },
-                        )
-                    }
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(
-                            text = "Theme",
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                        )
-                        Text(
-                            text = if (settings.look == AppLook.SLATE) {
-                                "The earlier slate grey look with condensed titles"
-                            } else {
-                                "Flat black, or white in light mode"
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FilterChip(
-                                colors = selectedChipColors(),
-                                selected = settings.look == AppLook.MONO,
-                                onClick = { viewModel.setLook(AppLook.MONO) },
-                                label = { Text("Mono") },
-                            )
-                            FilterChip(
-                                colors = selectedChipColors(),
-                                selected = settings.look == AppLook.SLATE,
-                                onClick = { viewModel.setLook(AppLook.SLATE) },
-                                label = { Text("Slate") },
-                            )
-                        }
-                    }
-                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                                Text(
-                                    text = "Use phone colors",
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                                )
-                                Text(
-                                    text = "Take the accent color from your wallpaper (Material You)",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            Switch(
-                                checked = settings.useSystemAccent,
-                                onCheckedChange = { viewModel.setUseSystemAccent(it) },
-                            )
-                        }
-                    }
-                }
-            }
+            item { SectionHeader("Data and sharing") }
 
-            // 4. Health Connect & Sync
+            // Health Connect & Sync
             item {
                 SettingsSectionCard(
                     title = "Health Connect & sync",
@@ -489,11 +541,6 @@ fun SettingsScreen(
                                 text = "Background sync",
                                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                             )
-                            Text(
-                                text = "Periodic WorkManager sync while connected",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
                         }
                         Switch(
                             checked = settings.backgroundSyncEnabled,
@@ -533,85 +580,11 @@ fun SettingsScreen(
                                 text = "Auto-sync on launch",
                                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                             )
-                            Text(
-                                text = "Pull fresh Health Connect data when opening the app",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
                         }
                         Switch(
                             checked = settings.autoSyncOnOpen,
                             onCheckedChange = { viewModel.setAutoSyncOnOpen(it) },
                         )
-                    }
-                }
-            }
-
-            // 5. Account & Server
-            item {
-                SettingsSectionCard(
-                    title = "Account & server",
-                    subtitle = serverConfig.serverName,
-                ) {
-                    OutlinedTextField(
-                        value = username,
-                        onValueChange = { username = it },
-                        label = { Text("Username") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    FilledTonalButton(
-                        onClick = { viewModel.saveProfile(username) },
-                        enabled = !isSaving,
-                        shape = MaterialTheme.shapes.small,
-                        modifier = Modifier.align(Alignment.End),
-                    ) {
-                        Text("Save profile")
-                    }
-
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            text = "Connected server",
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                        )
-                        Text(
-                            text = serverConfig.apiBaseUrl.trimEnd('/'),
-                            style = GuildGainNumericStyles.MetricSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        val authLabel = when (val s = session) {
-                            is AuthSessionState.Authenticated -> "Signed in · ${s.issuerUrl}"
-                            else -> "Signed out"
-                        }
-                        Text(
-                            text = authLabel,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        OutlinedButton(
-                            onClick = { showSwitchServerDialog = true },
-                            shape = MaterialTheme.shapes.small,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Text("Switch server")
-                        }
-                        OutlinedButton(
-                            onClick = onSignOut,
-                            shape = MaterialTheme.shapes.small,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.55f)),
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Text("Sign out", color = MaterialTheme.colorScheme.error)
-                        }
                     }
                 }
             }
@@ -622,7 +595,6 @@ fun SettingsScreen(
                 val shareDefault by viewModel.shareProgressPhotos.collectAsState()
                 SettingsSectionCard(
                     title = "Guild board & photos",
-                    subtitle = "Control what you see and what you share. You can also hide individual posts from the board.",
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -633,11 +605,6 @@ fun SettingsScreen(
                             Text(
                                 text = "Show guild board",
                                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                            )
-                            Text(
-                                text = "See posts and progress photos from your guilds",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                         Switch(checked = showBoard, onCheckedChange = { viewModel.setShowGuildBoard(it) })
@@ -664,7 +631,9 @@ fun SettingsScreen(
                 }
             }
 
-            // 6. App & Storage
+            item { SectionHeader("App") }
+
+            // App & Storage
             item {
                 SettingsSectionCard(
                     title = "App & storage",
@@ -679,11 +648,6 @@ fun SettingsScreen(
                             Text(
                                 text = "Auto-check for updates",
                                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                            )
-                            Text(
-                                text = "Check GitHub Releases when opening the app",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                         Switch(

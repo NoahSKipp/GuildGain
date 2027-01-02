@@ -79,6 +79,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.MultipartBody
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -395,7 +396,8 @@ class GuildGainRepository @Inject constructor(
     }
 
     // Daily guild recap
-    suspend fun getMyUserId(): Result<String> = attempt { api.getMe().user.id }
+    /** The saved account answers: asking the server also makes it total up every badge. */
+    suspend fun getMyUserId(): Result<String> = attempt { dao.observeUser().first()?.id ?: api.getMe().user.id }
 
     suspend fun getGuildIds(): Result<List<String>> = attempt { api.getGuilds().guilds.map { it.id } }
 

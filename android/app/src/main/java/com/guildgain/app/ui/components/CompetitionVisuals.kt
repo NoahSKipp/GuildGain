@@ -9,14 +9,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -57,7 +55,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.zIndex
 import com.guildgain.app.core.network.dto.BreakdownRowDto
 import com.guildgain.app.core.network.dto.CompetitionAnalyticsDto
 import com.guildgain.app.core.network.dto.CompetitionDetailDto
@@ -295,6 +292,8 @@ fun HeadToHeadMatchupCard(
     currentUserId: String?,
     compact: Boolean = false,
     actions: (@Composable () -> Unit)? = null,
+    header: (@Composable () -> Unit)? = null,
+    footer: (@Composable () -> Unit)? = null,
 ) {
     val left = competition.participants.find { it.userId == h2h.leftUserId }
         ?: competition.participants.firstOrNull()
@@ -314,24 +313,14 @@ fun HeadToHeadMatchupCard(
                 .padding(if (compact) 0.dp else 18.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Row(
+            header?.invoke()
+            Text(
+                text = listOfNotNull(analytics.timeProgress.dayLabel, competition.guildName).joinToString(" · "),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = buildString {
-                        append(analytics.timeProgress.dayLabel)
-                        competition.guildName?.let { append(" · $it") }
-                    },
-                    style = GuildGainNumericStyles.Eyebrow,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f).padding(end = 8.dp),
-                )
-                LiveStatusPill(competition.status)
-            }
+            )
 
             // Symmetrical 2-Player Ring Stage
             Row(
@@ -395,9 +384,6 @@ fun HeadToHeadMatchupCard(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    if (competition.calculatedXpPool > 0) {
-                        XpPill(competition.calculatedXpPool)
-                    }
                 }
 
                 Column(
@@ -449,11 +435,12 @@ fun HeadToHeadMatchupCard(
             )
 
             actions?.let {
-                Row(
+                Column(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) { it() }
             }
+            footer?.invoke()
         }
     }
 
@@ -635,168 +622,6 @@ fun MirroredBreakdownCard(
                 }
             }
         }
-    }
-}
-
-@Composable
-fun ProportionalRaceTrack(
-    participants: List<CompetitionParticipantDto>,
-    metricType: String,
-    targetValue: Double?,
-    unitLabel: String? = null,
-    currentUserId: String? = null,
-    elapsedPct: Double? = null,
-    dayLabel: String? = null,
-    maxMarkers: Int = 6,
-) {
-    if (participants.isEmpty()) return
-
-    val sorted = participants.sortedBy { it.rank }
-    val leaderValue = sorted.firstOrNull()?.currentValue ?: 0.0
-    val maxVal = maxOf(targetValue ?: 0.0, sorted.maxOfOrNull { it.currentValue } ?: 0.0, 1.0)
-    val markers = sorted.take(maxMarkers)
-    val oppColor = opponentAccentColor()
-
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = if (targetValue != null) "FINISH-LINE RACE TRACK" else "PACE VS. LEADER",
-                style = GuildGainNumericStyles.Eyebrow,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(
-                text = targetValue?.let { "Goal ${formatMetricValue(it, metricType, unitLabel)}" }
-                    ?: "Leader ${formatMetricValue(leaderValue, metricType, unitLabel)}",
-                style = GuildGainNumericStyles.MetricSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-
-        // Track with 25/50/75/Goal ticks and positioned avatar initial markers
-        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-            val trackWidthDp = maxWidth
-            val markerSize = 24.dp
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(28.dp),
-                    contentAlignment = Alignment.CenterStart,
-                ) {
-                    // Track rail
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(10.dp)
-                            .clip(RoundedCornerShape(5.dp))
-                            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(5.dp)),
-                    ) {
-                        val leaderFrac = (leaderValue / maxVal).toFloat().coerceIn(0f, 1f)
-                        if (leaderFrac > 0f) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth(leaderFrac)
-                                    .fillMaxHeight()
-                                    .background(MaterialTheme.colorScheme.primaryContainer),
-                            )
-                        }
-                        listOf(0.25f, 0.5f, 0.75f).forEach { tick ->
-                            Box(
-                                modifier = Modifier
-                                    .offset(x = (trackWidthDp * tick))
-                                    .width(1.dp)
-                                    .fillMaxHeight()
-                                    .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
-                            )
-                        }
-                    }
-
-                    // Contender markers
-                    markers.reversed().forEach { p ->
-                        val frac = (p.currentValue / maxVal).toFloat().coerceIn(0.02f, 0.98f)
-                        val isLeader = p.rank == 1
-                        val isMe = currentUserId != null && p.userId == currentUserId
-                        val ringColor = when {
-                            isLeader -> AmberGold
-                            isMe -> MaterialTheme.colorScheme.primary
-                            else -> oppColor
-                        }
-                        val offsetX = ((trackWidthDp - markerSize) * frac).coerceAtLeast(0.dp)
-                        val initial = p.username.take(1).uppercase(Locale.US)
-                        Box(
-                            modifier = Modifier
-                                .offset(x = offsetX)
-                                .size(markerSize)
-                                .zIndex(if (isLeader) 3f else if (isMe) 2f else 1f)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.surfaceContainer)
-                                .border(2.dp, ringColor, CircleShape),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = initial,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                        }
-                    }
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    listOf("0%", "25%", "50%", "75%", if (targetValue != null) "Goal" else "Lead").forEach { lbl ->
-                        Text(
-                            text = lbl,
-                            style = GuildGainNumericStyles.MetricSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
-        }
-
-        if (elapsedPct != null) {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(
-                        text = dayLabel ?: "Elapsed",
-                        style = GuildGainNumericStyles.Eyebrow,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        text = "${elapsedPct.toInt()}% elapsed",
-                        style = GuildGainNumericStyles.MetricSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(4.dp)
-                        .clip(RoundedCornerShape(2.dp))
-                        .background(MaterialTheme.colorScheme.surfaceContainerHigh),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth((elapsedPct / 100.0).toFloat().coerceIn(0f, 1f))
-                            .fillMaxHeight()
-                            .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)),
-                    )
-                }
-            }
-        }
-
     }
 }
 

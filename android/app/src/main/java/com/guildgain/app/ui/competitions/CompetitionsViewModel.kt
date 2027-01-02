@@ -62,10 +62,11 @@ class CompetitionsViewModel @Inject constructor(
     private val _selectedTemplateForCreate = MutableStateFlow<CompetitionTemplateDto?>(null)
     val selectedTemplateForCreate: StateFlow<CompetitionTemplateDto?> = _selectedTemplateForCreate.asStateFlow()
 
-    init {
-        refreshAll()
-    }
+    /** False until the challenge list has been asked for, so the screen doesn't call it empty. */
+    private val _loaded = MutableStateFlow(false)
+    val loaded: StateFlow<Boolean> = _loaded.asStateFlow()
 
+    /** Each screen asks when it opens: nothing loads for a tab nobody has visited. */
     fun refreshAll() {
         refreshLists()
         viewModelScope.launch { repository.getTemplates().onSuccess { _templates.value = it } }
@@ -73,7 +74,14 @@ class CompetitionsViewModel @Inject constructor(
 
     /** What joining, leaving or logging changes; templates stay as they are. */
     private fun refreshLists() {
-        viewModelScope.launch { repository.refreshCompetitions().onSuccess { _competitions.value = it } }
+        viewModelScope.launch {
+            repository.refreshCompetitions().onSuccess { _competitions.value = it }
+            _loaded.value = true
+        }
+        loadGuilds()
+    }
+
+    fun loadGuilds() {
         viewModelScope.launch { repository.refreshGuilds().onSuccess { _guilds.value = it } }
     }
 

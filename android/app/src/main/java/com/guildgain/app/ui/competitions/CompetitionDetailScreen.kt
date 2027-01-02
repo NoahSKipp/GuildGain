@@ -34,6 +34,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -77,11 +78,8 @@ import com.guildgain.app.ui.components.HeadToHeadMatchupCard
 import com.guildgain.app.ui.components.HorizontalComparisonBar
 import com.guildgain.app.ui.components.ManualStrengthLogSheet
 import com.guildgain.app.ui.components.MirroredBreakdownCard
-import com.guildgain.app.ui.components.ProportionalRaceTrack
-import com.guildgain.app.ui.components.SportCategoryChip
 import com.guildgain.app.ui.components.XpPill
 import com.guildgain.app.ui.components.formatMetricValue
-import com.guildgain.app.ui.components.formatWinCondition
 
 private val PLAYER_DATE = DateTimeFormatter.ofPattern("EEE, MMM d", Locale.US)
 
@@ -230,146 +228,63 @@ fun CompetitionDetailScreen(
                         analytics = analytics,
                         h2h = h2h,
                         currentUserId = viewerId,
+                        header = { ChallengeCardHeader(comp) },
                         actions = {
-                            if (comp.status != "COMPLETED" && comp.status != "CANCELLED") {
-                                if (comp.joined) {
-                                    OutlinedButton(
-                                        shape = MaterialTheme.shapes.small,
-                                        onClick = { viewModel.leaveCompetition(comp.id) },
-                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                                    ) {
-                                        Text("Leave")
-                                    }
-                                } else {
-                                    Button(
-                                        shape = MaterialTheme.shapes.small,
-                                        onClick = {
-                                            if (comp.stakeType == "XP_ONLY") viewModel.joinCompetition(comp.id) else showStakeJoinDialog = true
-                                        },
-                                        elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp),
-                                    ) {
-                                        Text("Join")
-                                    }
-                                }
+                            if (!comp.joined && comp.status != "COMPLETED" && comp.status != "CANCELLED") {
+                                Button(
+                                    shape = MaterialTheme.shapes.small,
+                                    onClick = {
+                                        if (comp.stakeType == "XP_ONLY") viewModel.joinCompetition(comp.id) else showStakeJoinDialog = true
+                                    },
+                                    elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp),
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) { Text("Join") }
                             }
-                            if (comp.joined && comp.status == "ACTIVE") {
+                            if (showsLogButton(comp.joined, comp.status, comp.winCondition, comp.currentPeriod)) {
                                 Button(
                                     shape = MaterialTheme.shapes.small,
                                     onClick = { showLogSheet = true },
                                     elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp),
-                                ) {
-                                    Text(if (comp.metricType == "VOLUME_KG") "Log lift" else "Log progress")
-                                }
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) { Text(if (comp.metricType == "VOLUME_KG") "Log lift" else "Log progress") }
                             }
                         },
+                        footer = { DescriptionFold(comp, onLeave = { viewModel.leaveCompetition(comp.id) }) },
                     )
                 }
 
             } else {
                 item {
                     AppCard(padding = 18.dp) {
-                        Column(
-                            verticalArrangement = Arrangement.spacedBy(14.dp),
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Row(
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    SportCategoryChip(comp.sportCategory)
-                                    Text(
-                                        text = comp.status.lowercase().replaceFirstChar { it.uppercase() },
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier
-                                            .background(MaterialTheme.colorScheme.surfaceContainerHighest, MaterialTheme.shapes.extraSmall)
-                                            .padding(horizontal = 10.dp, vertical = 4.dp),
-                                    )
-                                }
-                                XpPill(comp.calculatedXpPool)
-                            }
+                        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                            ChallengeCardHeader(comp)
 
-                            comp.description?.let {
-                                Text(
-                                    it,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
+                            // With quotas, today comes first; without, the race does.
+                            val hasToday = isPeriodRule && comp.status != "COMPLETED" && comp.status != "CANCELLED"
+                            if (hasToday) TodayBlock(comp, unitSystem) else YearRace(comp, viewerId, unitSystem)
 
-                            comp.currentPeriod?.let { cp ->
-                                Surface(
-                                    shape = MaterialTheme.shapes.medium,
-                                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            if (!comp.joined && comp.status != "COMPLETED" && comp.status != "CANCELLED") {
+                                Button(
+                                    shape = MaterialTheme.shapes.small,
+                                    onClick = {
+                                        if (comp.stakeType == "XP_ONLY") viewModel.joinCompetition(comp.id) else showStakeJoinDialog = true
+                                    },
+                                    elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp),
                                     modifier = Modifier.fillMaxWidth(),
-                                ) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(12.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Column {
-                                            Text(
-                                                text = "${cp.label.uppercase()} OF ${cp.totalPeriods}",
-                                                style = GuildGainNumericStyles.Eyebrow,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            )
-                                            Text(
-                                                text = "Quota ${formatMetricValue(cp.effectiveTarget, comp.metricType, comp.unitLabel)}",
-                                                style = GuildGainNumericStyles.MetricSmall,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = MaterialTheme.colorScheme.onSurface,
-                                            )
-                                        }
-                                        Text(
-                                            text = "Today ${formatMetricValue(cp.myValue, comp.metricType, comp.unitLabel)}",
-                                            style = GuildGainNumericStyles.MetricSmall,
-                                            color = if (cp.myValue >= cp.effectiveTarget) {
-                                                MaterialTheme.colorScheme.primary
-                                            } else {
-                                                MaterialTheme.colorScheme.secondary
-                                            },
-                                        )
-                                    }
-                                }
+                                ) { Text("Join competition") }
+                            }
+                            if (showsLogButton(comp.joined, comp.status, comp.winCondition, comp.currentPeriod)) {
+                                Button(
+                                    shape = MaterialTheme.shapes.small,
+                                    onClick = { showLogSheet = true },
+                                    elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp),
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) { Text(if (comp.metricType == "VOLUME_KG") "Log lift" else "Log progress") }
                             }
 
-                            if (comp.participants.isNotEmpty()) {
-                                ProportionalRaceTrack(
-                                    participants = comp.participants,
-                                    metricType = comp.metricType,
-                                    targetValue = comp.targetValue,
-                                    unitLabel = comp.unitLabel,
-                                    currentUserId = viewerId,
-                                    elapsedPct = analytics?.timeProgress?.elapsedPct,
-                                    dayLabel = analytics?.timeProgress?.dayLabel,
-                                    maxMarkers = 6,
-                                )
-                            }
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = formatWinCondition(comp.winCondition),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                if (comp.payoutBreakdown.rule == "TOP_HEAVY_75_25") {
-                                    PrizePill("1st", comp.payoutBreakdown.firstPlaceXp, AmberGold)
-                                    PrizePill("2nd", comp.payoutBreakdown.secondPlaceXp, MaterialTheme.colorScheme.onSurface)
-                                } else {
-                                    PrizePill("Winner", comp.payoutBreakdown.firstPlaceXp, AmberGold)
-                                }
+                            if (hasToday && comp.participants.isNotEmpty()) {
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                YearRace(comp, viewerId, unitSystem)
                             }
 
                             val dqThreshold = comp.rulesConfig?.maxMissedDays
@@ -392,38 +307,7 @@ fun CompetitionDetailScreen(
                                 )
                             }
 
-                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                if (comp.status != "COMPLETED" && comp.status != "CANCELLED") {
-                                    if (comp.joined) {
-                                        OutlinedButton(
-                                            shape = MaterialTheme.shapes.small,
-                                            onClick = { viewModel.leaveCompetition(comp.id) },
-                                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                                        ) {
-                                            Text("Leave")
-                                        }
-                                    } else {
-                                        Button(
-                                            shape = MaterialTheme.shapes.small,
-                                            onClick = {
-                                            if (comp.stakeType == "XP_ONLY") viewModel.joinCompetition(comp.id) else showStakeJoinDialog = true
-                                        },
-                                            elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp),
-                                        ) {
-                                            Text("Join competition")
-                                        }
-                                    }
-                                }
-                                if (comp.joined && comp.status == "ACTIVE") {
-                                    Button(
-                                        shape = MaterialTheme.shapes.small,
-                                        onClick = { showLogSheet = true },
-                                        elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp),
-                                    ) {
-                                        Text(if (comp.metricType == "VOLUME_KG") "Log lift" else "Log progress")
-                                    }
-                                }
-                            }
+                            DescriptionFold(comp, onLeave = { viewModel.leaveCompetition(comp.id) })
                         }
                     }
                 }
@@ -755,23 +639,5 @@ fun CompetitionDetailScreen(
                 }
             },
         )
-    }
-}
-
-@Composable
-private fun PrizePill(place: String, xp: Int, color: Color) {
-    Row(
-        modifier = Modifier
-            .background(MaterialTheme.colorScheme.surfaceContainerHighest, MaterialTheme.shapes.extraSmall)
-            .padding(horizontal = 10.dp, vertical = 5.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = place,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Text(text = "$xp XP", style = GuildGainNumericStyles.MetricSmall, color = color)
     }
 }

@@ -96,15 +96,23 @@ class HomeViewModel @Inject constructor(
         get() = repository.checkHealthConnectAvailability()
 
     private var detailJob: Job? = null
+
+    /** The challenge, and its score, that the detail was last asked for. Null asks again. */
+    private var detailAskedFor: Pair<String, Double?>? = null
     private var leaderboardJob: Job? = null
 
     init {
         refresh(syncHealth = appSettingsStore.settings.value.autoSyncOnOpen)
     }
 
-    /** After a log made elsewhere, today's quota on the card is only current once reloaded. */
+    /** The card calls this when it shows and when the score changes; repeats are ignored. */
     fun refreshDetail(id: String) {
-        requestDetail(id)
+        viewModelScope.launch { requestDetail(id) }
+    }
+
+    /** Anything can happen while the member is on another screen, so coming back asks again. */
+    fun screenClosed() {
+        detailAskedFor = null
     }
 
     /** The screen loads the detail once the choice shows. */
@@ -133,16 +141,14 @@ class HomeViewModel @Inject constructor(
     fun refresh(syncHealth: Boolean = true) {
         viewModelScope.launch {
             _isRefreshing.value = true
+            detailAskedFor = null
             _hasHealthPermissions.value = repository.hasAllHealthPermissions()
 
             if (syncHealth && _hasHealthPermissions.value) {
                 repository.syncHealthConnect(refreshAfter = false)
                     .onSuccess { res ->
-                        _syncMessage.value = if (res.inserted > 0) {
-                            "Synced ${res.inserted} new records"
-                        } else {
-                            "Up to date (${res.skippedDuplicates} skipped)"
-                        }
+                        // The card may have loaded before these arrived.
+                        if (res.inserted > 0) detailAskedFor = null
                     }
                     .onFailure {
                         _syncMessage.value = it.toUserErrorMessage("Unable to sync Health Connect")
@@ -182,6 +188,7 @@ class HomeViewModel @Inject constructor(
 
     fun logStrengthVolume(exerciseName: String, sets: Int, reps: Int, weightKg: Double, competitionId: String? = null, onLogged: () -> Unit = {}) {
         viewModelScope.launch {
+            detailAskedFor = null
             repository.logManualStrengthVolume(competitionId, exerciseName, sets, reps, weightKg)
                 .onSuccess { id ->
                     _logged.value = LoggedEntry(
@@ -189,7 +196,7 @@ class HomeViewModel @Inject constructor(
                         loggedStrength(exerciseName, sets, reps, weightKg, appSettings.value.unitSystem),
                         competitionId ?: _selectedCompetitionId.value,
                     )
-                    (competitionId ?: _selectedCompetitionId.value)?.let(::requestDetail)
+                    (competitionId ?: _selectedCompetitionId.value)?.let { requestDetail(it) }
                     onLogged()
                 }
                 .onFailure { _syncMessage.value = it.toUserErrorMessage("Failed to log workout") }
@@ -212,6 +219,7 @@ class HomeViewModel @Inject constructor(
                 exerciseName = exerciseName,
                 recordedAt = Instant.now().toString(),
             )
+            detailAskedFor = null
             repository.logManualActivity(req)
                 .onSuccess { id ->
                     _logged.value = LoggedEntry(id, loggedMetric(value, metricType, unitLabel), competitionId)
@@ -224,10 +232,11 @@ class HomeViewModel @Inject constructor(
 
     fun undoLog(entry: LoggedEntry) {
         viewModelScope.launch {
+            detailAskedFor = null
             repository.deleteActivity(entry.activityId)
                 .onSuccess {
                     _syncMessage.value = "Removed"
-                    entry.competitionId?.let(::requestDetail)
+                    entry.competitionId?.let { requestDetail(it) }
                 }
                 .onFailure { _syncMessage.value = it.toUserErrorMessage("Unable to remove session") }
         }
@@ -242,10 +251,16 @@ class HomeViewModel @Inject constructor(
     }
 
     /** A newer request replaces the one in flight, so a slow old answer can never win. */
-    private fun requestDetail(competitionId: String) {
+    private suspend fun requestDetail(competitionId: String) {
+        val score = repository.cachedCompetitions.firstOrNull()?.find { it.id == competitionId }?.myCurrentValue
+        val asking = competitionId to score
+        if (asking == detailAskedFor) return
+        detailAskedFor = asking
         detailJob?.cancel()
         detailJob = viewModelScope.launch {
-            repository.getCompetitionDetail(competitionId).onSuccess { _featuredDetail.value = it }
+            repository.getCompetitionDetail(competitionId)
+                .onSuccess { _featuredDetail.value = it }
+                .onFailure { if (detailAskedFor == asking) detailAskedFor = null }
         }
     }
 

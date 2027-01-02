@@ -83,6 +83,8 @@ fun CreateCompetitionScreen(
 
     LaunchedEffect(Unit) {
         viewModel.clearCreateError()
+        // Reached from Home too, before the Compete tab has loaded anything.
+        viewModel.loadGuilds()
     }
 
     LaunchedEffect(createError) {

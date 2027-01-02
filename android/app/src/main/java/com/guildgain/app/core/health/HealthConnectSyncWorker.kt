@@ -21,11 +21,9 @@ class HealthConnectSyncWorker @AssistedInject constructor(
         if (!authManager.isAuthenticated) {
             return Result.success()
         }
+        // Nobody is looking, and opening the app loads the dashboard anyway.
         return repository.syncHealthConnect(refreshAfter = false).fold(
-            onSuccess = {
-                repository.refreshDashboard()
-                Result.success()
-            },
+            onSuccess = { Result.success() },
             onFailure = {
                 if (runAttemptCount < 3) Result.retry() else Result.failure()
             },

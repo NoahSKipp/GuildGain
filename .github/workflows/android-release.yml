@@ -92,12 +92,12 @@ jobs:
           SHORT_SHA="${GIT_COMMIT_SHA:0:7}"
           echo "Building version=${VERSION_CLEAN} build=${BUILD_CODE} commit=${SHORT_SHA}"
           APP_VERSION_NAME="$VERSION_CLEAN" APP_VERSION_CODE="$BUILD_CODE" GIT_COMMIT_SHA="$SHORT_SHA" \
-            ./gradlew assembleDebug testDebugUnitTest --no-daemon
+            ./gradlew assembleRelease testDebugUnitTest --no-daemon
 
       - name: Prepare APK asset and release notes
         run: |
           APK_NAME="GuildGain-${TAG}.apk"
-          cp android/app/build/outputs/apk/debug/app-debug.apk "$APK_NAME"
+          cp android/app/build/outputs/apk/release/app-release.apk "$APK_NAME"
           APK_BYTES=$(stat -c%s "$APK_NAME")
           APK_SHA256=$(sha256sum "$APK_NAME" | awk '{print $1}')
           BUILD_CODE=$(git rev-list --count HEAD)

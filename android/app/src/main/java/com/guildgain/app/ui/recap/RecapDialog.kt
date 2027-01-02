@@ -174,7 +174,13 @@ fun RecapDialog(viewModel: RecapViewModel, onStartToday: () -> Unit) {
                         day.animateTo(1f, tween(REPLAY_MILLIS, easing = LinearEasing))
                     }
                     val loaded = state.recaps.isNotEmpty()
-                    LaunchedEffect(loaded) { if (loaded) play() }
+                    // Nothing moves until the card is fully up, or its start is missed.
+                    LaunchedEffect(loaded) {
+                        if (loaded) {
+                            awaitRisen { rise.value }
+                            play()
+                        }
+                    }
                     val position = remember { { day.value } }
                     val pager = rememberPagerState { state.recaps.size }
                     LaunchedEffect(pager.currentPage) { viewModel.showPage(pager.currentPage) }

@@ -543,6 +543,38 @@ paths:
         "201":
           description: Logged activity
 
+  /api/v1/log-requests:
+    get:
+      summary: Late entries waiting for a guild vote, and those decided in the last week
+      parameters:
+        - name: guildId
+          in: query
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: "`{ requests: [...] }`"
+    post:
+      summary: Ask the guild to let an entry count for yesterday (manual entry fields plus an optional `note`)
+      responses:
+        "201":
+          description: The request; already APPROVED when there is nobody else in the guild
+
+  /api/v1/log-requests/{requestId}/vote:
+    put:
+      summary: Cast, change or (`{ "approve": null }`) take back a vote before closing
+      responses:
+        "200":
+          description: The request
+        "409":
+          description: Voting has closed
+
+  /api/v1/log-requests/{requestId}:
+    delete:
+      summary: Withdraw your own waiting request
+      responses:
+        "204":
+          description: Withdrawn
+
   /api/v1/activities/me:
     get:
       summary: List recent activities for current user

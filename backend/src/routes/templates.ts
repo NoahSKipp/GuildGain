@@ -17,6 +17,12 @@ import {
   parseRulesConfig,
 } from '../services/rules-engine.js';
 
+/** A template is anyone's to use, so it says nothing of where its author was. */
+function zoneless(raw: unknown) {
+  const rules = parseRulesConfig(raw);
+  return rules && { ...rules, timezone: undefined };
+}
+
 export interface TemplateRoutesOptions {
   prisma: PrismaClient;
 }
@@ -86,7 +92,7 @@ export const templateRoutes: FastifyPluginAsync<TemplateRoutesOptions> = async (
         defaultTargetValue: t.defaultTargetValue,
         defaultDurationHours: t.defaultDurationHours,
         unitLabel: t.unitLabel ?? null,
-        rulesConfig: parseRulesConfig(t.rulesConfig),
+        rulesConfig: zoneless(t.rulesConfig),
         createdAt: t.createdAt.toISOString(),
       })),
     };
@@ -147,7 +153,7 @@ export const templateRoutes: FastifyPluginAsync<TemplateRoutesOptions> = async (
       defaultTargetValue: template.defaultTargetValue,
       defaultDurationHours: template.defaultDurationHours,
       unitLabel: template.unitLabel ?? null,
-      rulesConfig: parseRulesConfig(template.rulesConfig),
+      rulesConfig: zoneless(template.rulesConfig),
       createdAt: template.createdAt.toISOString(),
     });
   });

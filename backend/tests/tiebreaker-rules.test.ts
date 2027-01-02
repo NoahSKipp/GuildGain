@@ -13,9 +13,10 @@ const TZ = 'America/Bogota'; // UTC-5
 const start = new Date('2027-01-05T05:00:00.000Z');
 const hour = (n: number) => new Date(start.getTime() + n * 3_600_000);
 const log = (userId: string, value: number, at: number, extra: Partial<PlayLog> = {}): PlayLog => ({
-  userId, value, recordedAt: hour(at), own: true, exerciseName: null, ...extra,
+  userId, value, recordedAt: hour(at), day: Math.floor(at / 24), own: true, exerciseName: null, ...extra,
 });
-const score = (rule: PlayedRule, logs: PlayLog[], at: number) => scorePlay(rule, ['a', 'b', 'c'], logs, start, TZ, hour(at));
+const dayEnds = Array.from({ length: 30 }, (_, i) => hour(24 * (i + 1)));
+const score = (rule: PlayedRule, logs: PlayLog[], at: number) => scorePlay(rule, ['a', 'b', 'c'], logs, dayEnds, hour(at));
 const rule = (raw: object) => ruleSchema.parse(raw) as PlayedRule;
 
 describe('tiebreaker timing', () => {

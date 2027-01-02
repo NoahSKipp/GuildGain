@@ -6,6 +6,8 @@ import com.guildgain.app.core.network.dto.NotificationDto
 import com.guildgain.app.core.prefs.AppSettingsStore
 import com.guildgain.app.data.repository.GuildGainRepository
 import com.guildgain.app.ui.feed.dayWindow
+import com.guildgain.app.ui.recap.worthShowing
+import com.guildgain.app.ui.recap.yesterdayWindow
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -32,6 +34,7 @@ class ChallengeReminder @Inject constructor(
 
     /** Anything that fails to load is tried again on the next call. */
     suspend fun remind() = lock.withLock {
+        announceRecap()
         if (!settingsStore.settings.value.challengeReminders) return@withLock
         if (!authManager.isAuthenticated || !PhoneNotifications.allowed(context)) return@withLock
         val slot = dailySlot(LocalDateTime.now()) ?: return@withLock
@@ -73,7 +76,36 @@ class ChallengeReminder @Inject constructor(
         PhoneNotifications.markReminded(context, slot.key)
     }
 
+    /** The morning nudge to look at yesterday, unless the recap was already opened today. */
+    private suspend fun announceRecap() {
+        if (!settingsStore.settings.value.dailyRecap) return
+        if (!authManager.isAuthenticated || !PhoneNotifications.allowed(context)) return
+        val slot = recapSlot(LocalDateTime.now()) ?: return
+        if (PhoneNotifications.reminded(context, slot.key)) return
+        val userId = repository.getMyUserId().getOrNull() ?: return
+        if (settingsStore.recapLastShown(userId) == dayWindow().localDate) return
+        val window = yesterdayWindow()
+        val guildIds = repository.getGuildIds().getOrNull() ?: return
+        val loaded = coroutineScope { guildIds.map { async { repository.getRecap(it, window) } }.awaitAll() }
+        val recap = worthShowing(loaded.mapNotNull { it.getOrNull() }).firstOrNull()
+        if (recap != null && authManager.isAuthenticated) {
+            PhoneNotifications.show(
+                context,
+                NotificationDto(
+                    RECAP_ID,
+                    "RECAP",
+                    slot.title,
+                    "See how your guild did.",
+                    createdAt = Instant.now().toString(),
+                    data = buildJsonObject { put("guildId", recap.guild.id) },
+                ),
+            )
+        }
+        if (loaded.all { it.isSuccess }) PhoneNotifications.markReminded(context, slot.key)
+    }
+
     private companion object {
         const val ID = "reminder"
+        const val RECAP_ID = "recap"
     }
 }

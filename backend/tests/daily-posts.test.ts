@@ -1,7 +1,9 @@
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { PrismaClient } from '@prisma/client';
+import { MetricType, PrismaClient } from '@prisma/client';
+import { recalculateParticipantProgress } from '../src/services/competition-service.js';
+import { dateIn } from '../src/services/day-service.js';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { settleCompetition } from '../src/services/competition-service.js';
@@ -76,6 +78,8 @@ async function log(
   value: number,
   extra: Record<string, unknown> = {},
 ) {
+  // A day already over needs the guild's approval, so such history is written straight in.
+  if (typeof extra.recordedAt === 'string') return seed(who, competitionId, value, extra);
   const res = await call(who, 'POST', '/api/v1/activities/manual', {
     competitionId,
     metricType: 'DISTANCE_KM',
@@ -83,6 +87,30 @@ async function log(
     ...extra,
   });
   expect(res.statusCode, res.body).toBeLessThan(300);
+}
+
+async function seed(
+  who: Member,
+  competitionId: string,
+  value: number,
+  extra: Record<string, unknown>,
+) {
+  const recordedAt = new Date(extra.recordedAt as string);
+  const metricType = (extra.metricType ?? 'DISTANCE_KM') as MetricType;
+  const { timezone } = await prisma.user.findUniqueOrThrow({ where: { id: who.id } });
+  await prisma.activityLog.create({
+    data: {
+      userId: who.id,
+      competitionId,
+      source: 'MANUAL',
+      externalRecordId: `seed:${crypto.randomUUID()}`,
+      metricType,
+      value,
+      recordedAt,
+      localDate: timezone ? dateIn(recordedAt, timezone) : null,
+    },
+  });
+  await recalculateParticipantProgress(prisma, null, who.id, [metricType]);
 }
 
 function dayStatus(who: Member, competitionId: string, window = today()) {
@@ -746,6 +774,9 @@ describe('challenge timezone', () => {
     cadence: 'DAILY',
     progression: { type: 'FIXED', baseTarget: 1 },
   });
+  // Only a challenge on a shared clock, as older ones are, has a zone to change.
+  const shared = (id: string) =>
+    prisma.competition.update({ where: { id }, data: { startDate: null, endDate: null } });
   const patch = (who: Member, id: string, timezone: unknown) =>
     call(who, 'PATCH', `/api/v1/competitions/${id}/timezone`, { timezone });
 
@@ -754,6 +785,7 @@ describe('challenge timezone', () => {
     const id = await createChallenge({
       metricType: 'VOLUME_KG', winCondition: 'DAILY_QUOTA_STREAK', rulesConfig: rules('UTC'),
     });
+    await shared(id);
     // Two logs on one UTC day that fall on two days further west.
     const day = new Date(Date.now() - 24 * HOUR).toISOString().slice(0, 10);
     await log(owner, id, 1, { metricType: 'VOLUME_KG', recordedAt: `${day}T01:00:00.000Z` });
@@ -777,6 +809,7 @@ describe('challenge timezone', () => {
       startTime: '2099-01-10T05:00:00.000Z',
       endTime: '2099-01-20T05:00:00.000Z',
     });
+    await shared(id);
     expect((await patch(owner, id, 'Europe/Berlin')).statusCode).toBe(200);
     const row = await prisma.competition.findUniqueOrThrow({ where: { id } });
     expect(row.startTime.toISOString()).toBe('2099-01-09T23:00:00.000Z');
@@ -785,6 +818,7 @@ describe('challenge timezone', () => {
 
   it('works on a challenge without rules, and refuses strangers, other players and nonsense', async () => {
     const id = await createChallenge();
+    await shared(id);
     expect((await patch(mate, id, 'Europe/Berlin')).statusCode).toBe(403);
     expect((await patch(outsider, id, 'Europe/Berlin')).statusCode).toBe(403);
     for (const bad of ['Nowhere/Town', '', null, undefined, 5]) {

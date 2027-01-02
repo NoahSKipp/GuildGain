@@ -39,6 +39,9 @@ class MainActivity : ComponentActivity() {
     private var pendingRecapGuildId by mutableStateOf<String?>(null)
     private var pendingRecapDate by mutableStateOf<String?>(null)
 
+    /** The guild whose late entries a tapped phone notification is about. */
+    private var pendingApprovalsGuildId by mutableStateOf<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -49,6 +52,7 @@ class MainActivity : ComponentActivity() {
             pendingCompetitionId = extractCompetitionId(intent)
             pendingRecapGuildId = extractRecapGuildId(intent)
             pendingRecapDate = intent?.getStringExtra(PhoneNotifications.EXTRA_RECAP_DATE)
+            pendingApprovalsGuildId = extractApprovalsGuildId(intent)
         }
 
         setContent {
@@ -83,6 +87,8 @@ class MainActivity : ComponentActivity() {
                     pendingRecapGuildId = pendingRecapGuildId,
                     pendingRecapDate = pendingRecapDate,
                     onRecapConsumed = { pendingRecapGuildId = null },
+                    pendingApprovalsGuildId = pendingApprovalsGuildId,
+                    onApprovalsConsumed = { pendingApprovalsGuildId = null },
                 )
             }
         }
@@ -94,6 +100,7 @@ class MainActivity : ComponentActivity() {
         extractInviteCode(intent)?.let { pendingInviteCode = it }
         extractPostId(intent)?.let { pendingPostId = it }
         extractCompetitionId(intent)?.let { pendingCompetitionId = it }
+        extractApprovalsGuildId(intent)?.let { pendingApprovalsGuildId = it }
         extractRecapGuildId(intent)?.let {
             pendingRecapGuildId = it
             pendingRecapDate = intent.getStringExtra(PhoneNotifications.EXTRA_RECAP_DATE)
@@ -108,6 +115,9 @@ class MainActivity : ComponentActivity() {
 
     private fun extractRecapGuildId(intent: Intent?): String? =
         validPostId(intent?.getStringExtra(PhoneNotifications.EXTRA_GUILD_ID))
+
+    private fun extractApprovalsGuildId(intent: Intent?): String? =
+        validPostId(intent?.getStringExtra(PhoneNotifications.EXTRA_APPROVALS_GUILD_ID))
 
     private fun extractInviteCode(intent: Intent?): String? {
         val uri = intent?.data ?: return null

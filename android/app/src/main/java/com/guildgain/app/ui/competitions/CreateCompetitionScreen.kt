@@ -58,6 +58,7 @@ import com.guildgain.app.ui.components.formatWinCondition
 import kotlinx.coroutines.launch
 import com.guildgain.app.ui.components.DayNote
 import com.guildgain.app.ui.components.zoneLabel
+import com.guildgain.app.ui.components.usesPersonalDays
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -159,7 +160,7 @@ fun CreateCompetitionScreen(
     val parsedTarget = targetText.trim().toDoubleOrNull()
     val parsedDuration = durationHoursText.trim().toIntOrNull() ?: 168
     val showCadenceRules = usesCadenceRules(winCondition, cadence)
-    var challengeTimezone by remember { mutableStateOf(ZoneId.systemDefault().id) }
+    val challengeTimezone = remember { ZoneId.systemDefault().id }
 
     val computedStartIso = remember(startDateText, challengeTimezone) {
         val trimmed = startDateText.trim()
@@ -505,9 +506,11 @@ fun CreateCompetitionScreen(
             }
 
             DayNote(
-                text = "Days start at midnight ${zoneLabel(ZoneId.of(challengeTimezone), Instant.now())} time for everyone.",
-                zone = ZoneId.of(challengeTimezone),
-                onChange = { challengeTimezone = it },
+                text = if (usesPersonalDays(winCondition, parsedDuration)) {
+                    "Days follow each player's own phone."
+                } else {
+                    "Days start at midnight ${zoneLabel(ZoneId.of(challengeTimezone), Instant.now())} time for everyone."
+                },
             )
 
             if (!showCadenceRules) {

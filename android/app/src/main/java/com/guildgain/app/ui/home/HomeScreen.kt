@@ -87,6 +87,8 @@ import com.guildgain.app.ui.components.SharedQuickMetricLogSheet
 import com.guildgain.app.ui.components.formatDistanceValue
 import com.guildgain.app.ui.components.formatMetricValue
 import com.guildgain.app.ui.components.formatWeightValue
+import com.guildgain.app.core.network.dto.LogRequestDto
+import com.guildgain.app.ui.approvals.VoteCard
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -99,6 +101,8 @@ fun HomeScreen(
     onOpenCompetition: (String) -> Unit,
     onOpenGuild: (String) -> Unit,
     onOpenPost: (String) -> Unit,
+    waitingForMyVote: List<LogRequestDto>,
+    onOpenApprovals: () -> Unit,
     deletedPostId: String? = null,
     finishViewModel: FinishDayViewModel = hiltViewModel(),
     feedViewModel: FeedViewModel = hiltViewModel(),
@@ -111,6 +115,7 @@ fun HomeScreen(
     val dayStatus by finishViewModel.status.collectAsState()
     val finishUi by finishViewModel.ui.collectAsState()
     val finishMessage by finishViewModel.message.collectAsState()
+    val logged by viewModel.logged.collectAsState()
     val user by viewModel.user.collectAsState()
     val appSettings by viewModel.appSettings.collectAsState()
     val activeCompetitions by viewModel.activeCompetitions.collectAsState()
@@ -151,6 +156,13 @@ fun HomeScreen(
         message = finishMessage,
         snackbarHostState = snackbarHostState,
         onConsumed = finishViewModel::clearMessage,
+    )
+    com.guildgain.app.ui.components.UndoLogSnackbarEffect(
+        entry = logged,
+        snackbarHostState = snackbarHostState,
+        onUndo = viewModel::undoLog,
+        onConsumed = viewModel::clearLogged,
+        held = finishUi != null,
     )
 
     // Zero insets: the header pads itself below the status bar.
@@ -240,6 +252,10 @@ fun HomeScreen(
                             unitSystem = appSettings.unitSystem,
                         )
                         return@LazyColumn
+                    }
+
+                    if (waitingForMyVote.isNotEmpty()) {
+                        item { VoteCard(waitingForMyVote, onOpenApprovals) }
                     }
 
                     item {
@@ -427,6 +443,7 @@ fun HomeScreen(
                     metricType = comp.metricType,
                     value = value,
                     exerciseName = exerciseName,
+                    unitLabel = unitLabel,
                     onLogged = { finishViewModel.offerAfterLog(comp.id, reached, user?.id) },
                 )
             },

@@ -5,6 +5,7 @@ import com.guildgain.app.core.network.dto.CompetitionSummaryDto
 import com.guildgain.app.core.network.dto.CurrentPeriodDto
 import com.guildgain.app.core.notifications.dailySlot
 import com.guildgain.app.core.notifications.nextReminder
+import com.guildgain.app.core.notifications.recapSlot
 import com.guildgain.app.core.notifications.reminderDetail
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -25,8 +26,10 @@ class ReminderTest {
     private fun at(hour: Int, minute: Int = 0) = dailySlot(LocalDateTime.of(2027, 1, 1, hour, minute))?.key
 
     @Test
-    fun `asks only in the last hour, closer together towards midnight`() {
-        assertNull(at(22, 59))
+    fun `asks in the evening, closer together towards midnight`() {
+        assertNull(at(17, 59))
+        assertEquals("2027-01-01|18:00", at(18))
+        assertEquals("2027-01-01|21:00", at(22, 59))
         assertEquals("2027-01-01|23:00", at(23))
         assertEquals("2027-01-01|23:00", at(23, 29))
         assertEquals("2027-01-01|23:30", at(23, 30))
@@ -37,10 +40,22 @@ class ReminderTest {
     @Test
     fun `the next alarm is the next of those times`() {
         fun next(day: Int, hour: Int, minute: Int) = nextReminder(LocalDateTime.of(2027, 1, day, hour, minute))
-        assertEquals(LocalDateTime.of(2027, 1, 1, 23, 0), next(1, 9, 0))
+        assertEquals(LocalDateTime.of(2027, 1, 1, 8, 0), next(1, 7, 0))
+        assertEquals(LocalDateTime.of(2027, 1, 1, 18, 0), next(1, 9, 0))
+        assertEquals(LocalDateTime.of(2027, 1, 1, 21, 0), next(1, 18, 0))
+        assertEquals(LocalDateTime.of(2027, 1, 1, 23, 0), next(1, 21, 0))
         assertEquals(LocalDateTime.of(2027, 1, 1, 23, 30), next(1, 23, 0))
         assertEquals(LocalDateTime.of(2027, 1, 1, 23, 55), next(1, 23, 46))
-        assertEquals(LocalDateTime.of(2027, 1, 2, 23, 0), next(1, 23, 55))
+        assertEquals(LocalDateTime.of(2027, 1, 2, 8, 0), next(1, 23, 55))
+    }
+
+    @Test
+    fun `yesterday's recap is announced in the morning only`() {
+        fun recap(hour: Int, minute: Int = 0) = recapSlot(LocalDateTime.of(2027, 1, 1, hour, minute))?.key
+        assertNull(recap(7, 59))
+        assertEquals("2027-01-01|recap", recap(8))
+        assertEquals("2027-01-01|recap", recap(11, 59))
+        assertNull(recap(12))
     }
 
     @Test

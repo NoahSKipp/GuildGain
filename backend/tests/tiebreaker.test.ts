@@ -141,6 +141,38 @@ describe('tiebreaker', () => {
     expect((await view(a, id)).tiebreaker).toMatchObject({ phase: 'DONE', outcome: 'ben won the tiebreaker.', winnerIds: [b.id] });
   });
 
+  it('plays each date out where the player is, and waits for the last one', async () => {
+    // Lima keeps the same clock all year: five hours behind.
+    await prisma.user.update({ where: { id: b.id }, data: { timezone: 'America/Lima' } });
+    try {
+      const id = await tie([a, b]);
+      await vote(a, id, 'CONSENT', ['YES']);
+      await vote(b, id, 'CONSENT', ['YES']);
+      await suggest(a, id, MOST);
+      await suggest(b, id, null);
+      const most = (await view(a, id)).tiebreaker.options[1].id;
+      await vote(a, id, 'VOTE', [most]);
+      expect((await vote(b, id, 'VOTE', [most])).json().phase).toBe('PLAY');
+
+      const { playDate } = await prisma.tiebreaker.findUniqueOrThrow({ where: { competitionId: id } });
+      const day = new Date(`${playDate}T00:00:00.000Z`);
+      const at = (h: number) => new Date(day.getTime() + h * HOUR);
+      expect((await view(a, id)).tiebreaker.playStart).toBe(day.toISOString());
+      expect((await view(b, id)).tiebreaker.playStart).toBe(at(5).toISOString());
+
+      await log(a, id, 20, at(12));
+      // Already tomorrow in UTC, still that evening in Lima.
+      const late = await log(b, id, 50, at(27));
+      await prisma.activityLog.update({ where: { id: late.id }, data: { localDate: playDate } });
+      await advanceDueTiebreakers(prisma, null, at(24.5));
+      expect((await view(a, id)).tiebreaker.phase).toBe('PLAY');
+      await advanceDueTiebreakers(prisma, null, at(29));
+      expect((await view(a, id)).tiebreaker).toMatchObject({ phase: 'DONE', winnerIds: [b.id] });
+    } finally {
+      await prisma.user.update({ where: { id: b.id }, data: { timezone: null } });
+    }
+  });
+
   it('splits evenly when too few want it, or nobody answers', async () => {
     const refused = await tie([a, b]);
     expect((await vote(a, refused, 'CONSENT', ['NO'])).json().phase).toBe('DONE');

@@ -7,6 +7,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -21,6 +22,7 @@ object PhoneNotifications {
     const val EXTRA_COMPETITION_ID = "com.guildgain.app.COMPETITION_ID"
     const val EXTRA_GUILD_ID = "com.guildgain.app.GUILD_ID"
     const val EXTRA_RECAP_DATE = "com.guildgain.app.RECAP_DATE"
+    const val EXTRA_APPROVALS_GUILD_ID = "com.guildgain.app.APPROVALS_GUILD_ID"
     private const val CHANNEL = "activity"
     private const val REMINDER_CHANNEL = "reminders"
     private const val PREFS = "phone_notifications"
@@ -56,11 +58,11 @@ object PhoneNotifications {
         NotificationManagerCompat.from(context).cancel(id, 0)
     }
 
-    fun show(context: Context, notification: NotificationDto) {
+    fun show(context: Context, notification: NotificationDto, picture: Bitmap? = null) {
         if (!allowed(context)) return
         val manager = NotificationManagerCompat.from(context)
         // Reminders pop up on screen, and can be silenced apart from everything else.
-        val reminder = notification.type == "REMINDER"
+        val reminder = notification.type == "REMINDER" || notification.type == "RECAP"
         val channel = if (reminder) REMINDER_CHANNEL else CHANNEL
         manager.createNotificationChannel(
             NotificationChannel(
@@ -75,6 +77,7 @@ object PhoneNotifications {
         notification.competitionId?.let { open.putExtra(EXTRA_COMPETITION_ID, it) }
         notification.recapGuildId?.let { open.putExtra(EXTRA_GUILD_ID, it) }
         notification.recapDate?.let { open.putExtra(EXTRA_RECAP_DATE, it) }
+        notification.approvalsGuildId?.let { open.putExtra(EXTRA_APPROVALS_GUILD_ID, it) }
         val tap = PendingIntent.getActivity(
             context,
             notification.id.hashCode(),
@@ -83,6 +86,7 @@ object PhoneNotifications {
         )
         val built = NotificationCompat.Builder(context, channel)
             .setSmallIcon(R.drawable.ic_notification)
+            .setLargeIcon(picture)
             .setContentTitle(notification.title)
             .setContentText(notification.body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(notification.body))

@@ -32,19 +32,19 @@ export const friendRoutes: FastifyPluginAsync<FriendRoutesOptions> = async (fast
       },
       include: {
         requester: {
-          select: { id: true, username: true, displayName: true, avatarUrl: true, totalXp: true, level: true, currentStreak: true, lastActivityDate: true },
+          select: { id: true, username: true, displayName: true, avatarUrl: true, totalXp: true, level: true, currentStreak: true, lastActivityDate: true, timezone: true },
         },
         addressee: {
-          select: { id: true, username: true, displayName: true, avatarUrl: true, totalXp: true, level: true, currentStreak: true, lastActivityDate: true },
+          select: { id: true, username: true, displayName: true, avatarUrl: true, totalXp: true, level: true, currentStreak: true, lastActivityDate: true, timezone: true },
         },
       },
       orderBy: { updatedAt: 'desc' },
     });
 
     // The activity date only decides the streak; other people don't get to see it.
-    const publicUser = ({ lastActivityDate, ...user }: (typeof rows)[number]['requester']) => ({
+    const publicUser = ({ lastActivityDate, timezone, ...user }: (typeof rows)[number]['requester']) => ({
       ...user,
-      currentStreak: liveStreak({ currentStreak: user.currentStreak, lastActivityDate }),
+      currentStreak: liveStreak({ currentStreak: user.currentStreak, lastActivityDate, timezone }),
     });
 
     const accepted = [];

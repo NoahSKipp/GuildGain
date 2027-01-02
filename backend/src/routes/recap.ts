@@ -2,7 +2,8 @@ import { Prisma, type PrismaClient } from '@prisma/client';
 import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
 import { personSelect } from '../services/daily-post-service.js';
-import { buildRecap, describeRoast, missedDay } from '../services/recap-service.js';
+import { addDays, startOfDate } from '../services/day-service.js';
+import { buildRecap, describeRoast, missedDay, ROAST_WINDOW_MS } from '../services/recap-service.js';
 import { createNotification } from '../services/stakes.js';
 import { isLocalDay, windowShape } from './daily-posts.js';
 
@@ -21,8 +22,6 @@ const roastBody = z
   })
   .refine(isLocalDay, 'Not a local day');
 
-/** Yesterday stays open to roasts until the viewer's next day is certainly over. */
-const ROAST_WINDOW_MS = 25 * 3_600_000;
 const NOT_A_MEMBER = { error: 'Forbidden', message: 'You are not a member of this guild' };
 
 export const recapRoutes: FastifyPluginAsync<RecapRoutesOptions> = async (fastify, opts) => {
@@ -64,10 +63,13 @@ export const recapRoutes: FastifyPluginAsync<RecapRoutesOptions> = async (fastif
     const authorId = request.user.id;
     const dayEnd = new Date(body.data.dayEnd);
     if (!(await isMember(guildId, authorId))) return reply.code(403).send(NOT_A_MEMBER);
-    if (targetUserId === authorId || dayEnd.getTime() > Date.now()) {
+    // Their day ends where they are, not where the roaster is.
+    const target = await prisma.user.findUnique({ where: { id: targetUserId }, select: { timezone: true } });
+    const theirEnd = target?.timezone ? startOfDate(addDays(localDate, 1), target.timezone) : dayEnd;
+    if (targetUserId === authorId || theirEnd.getTime() > Date.now()) {
       return reply.code(400).send({ error: 'Bad Request', message: 'You cannot roast that.' });
     }
-    if (Date.now() >= dayEnd.getTime() + ROAST_WINDOW_MS) {
+    if (Date.now() >= theirEnd.getTime() + ROAST_WINDOW_MS) {
       return reply.code(409).send({ error: 'Conflict', message: 'Only yesterday can be roasted.' });
     }
     const window = { localDate, dayStart: new Date(body.data.dayStart), dayEnd };

@@ -1,3 +1,5 @@
+import type { Calendar } from './calendar-service.js';
+import { logDate } from './day-service.js';
 import {
   type CompetitionStatus,
   type MetricType,
@@ -7,6 +9,7 @@ import {
   type CompetitionRulesConfig,
   type CurrentPeriodInfo,
   getLocalDateKey,
+  lastDateKey,
   parseRulesConfig,
 } from './rules-engine.js';
 
@@ -34,6 +37,7 @@ export interface AnalyticsLogInput {
   source: string;
   metadata?: unknown;
   recordedAt: Date;
+  localDate?: string | null;
   competitionId?: string | null;
 }
 
@@ -239,7 +243,7 @@ function scoreLogForCompetition(
   log: AnalyticsLogInput,
   competition: AnalyticsCompetitionInput,
   rules: CompetitionRulesConfig | null,
-  tz: string,
+  dateKey: string,
 ): number | null {
   if (competition.winCondition === 'MULTI_METRIC_POINTS' && rules?.metricWeights?.length) {
     let matchedWeight = null;
@@ -251,7 +255,6 @@ function scoreLogForCompetition(
     }
     if (!matchedWeight) return null;
     const base = log.value * matchedWeight.pointsPerUnit;
-    const dateKey = getLocalDateKey(log.recordedAt, tz);
     const mult = rules.weekendMultiplier && isWeekendDateKey(dateKey) ? rules.weekendMultiplier : 1;
     return base * mult;
   }
@@ -268,11 +271,16 @@ export function computeCompetitionAnalytics(params: {
   viewerUserId: string;
   currentPeriod?: CurrentPeriodInfo | null;
   now?: Date;
+  /** Each participant's own dates; empty for a challenge on a shared clock. */
+  calendars?: Map<string, Calendar>;
 }): CompetitionAnalytics {
   const { competition, participants, logs, viewerUserId, currentPeriod } = params;
   const now = params.now ?? new Date();
   const rules = parseRulesConfig(competition.rulesConfig);
-  const tz = rules?.timezone || 'UTC';
+  const calendars = params.calendars ?? new Map<string, Calendar>();
+  // The dates on show are the viewer's own, where there are personal ones.
+  const own = calendars.get(viewerUserId) ?? [...calendars.values()][0];
+  const tz = own?.zone ?? (rules?.timezone || 'UTC');
 
   const mode: CompetitionAnalyticsMode =
     participants.length === 2 ? 'HEAD_TO_HEAD' : participants.length >= 3 ? 'GROUP' : 'SOLO';
@@ -289,9 +297,9 @@ export function computeCompetitionAnalytics(params: {
         : effectiveNowMs - startMs;
 
   const elapsedPct = round2(Math.max(0, Math.min(100, (elapsedMs / totalDurationMs) * 100)));
-  const startDateKey = getLocalDateKey(competition.startTime, tz);
-  const endDateKey = getLocalDateKey(competition.endTime, tz);
-  const todayKey = getLocalDateKey(new Date(effectiveNowMs), tz);
+  const startDateKey = own?.startDate ?? getLocalDateKey(competition.startTime, tz);
+  const endDateKey = own?.endDate ?? lastDateKey(competition.startTime, competition.endTime, tz);
+  const todayKey = own?.today ?? getLocalDateKey(new Date(effectiveNowMs), tz);
 
   const startDayMs = dateKeyToUtcMs(startDateKey);
   const endDayMs = dateKeyToUtcMs(endDateKey);
@@ -340,10 +348,12 @@ export function computeCompetitionAnalytics(params: {
 
   for (const log of logs) {
     if (!participantById.has(log.userId)) continue;
-    const score = scoreLogForCompetition(log, competition, rules, tz);
+    const calendar = calendars.get(log.userId);
+    const dateKey = calendar ? logDate(log, calendar.zone) : getLocalDateKey(log.recordedAt, tz);
+    if (calendar && (dateKey < calendar.startDate || dateKey > calendar.endDate)) continue;
+    const score = scoreLogForCompetition(log, competition, rules, dateKey);
     if (score == null) continue;
 
-    const dateKey = getLocalDateKey(log.recordedAt, tz);
     const userDaily = dailyTotalsByUser.get(log.userId)!;
     userDaily.set(dateKey, (userDaily.get(dateKey) ?? 0) + score);
     relevantFeedLogs.push({ log, score });
@@ -372,7 +382,7 @@ export function computeCompetitionAnalytics(params: {
   // Per-participant derived analytics
   const participantAnalytics: ParticipantAnalytics[] = participants.map((p) => {
     const userDaily = dailyTotalsByUser.get(p.userId) ?? new Map<string, number>();
-    const todayValue = round2(userDaily.get(todayKey) ?? 0);
+    const todayValue = round2(userDaily.get(calendars.get(p.userId)?.today ?? todayKey) ?? 0);
     let peakDay = 0;
     let activeDays = 0;
     for (const v of userDaily.values()) {

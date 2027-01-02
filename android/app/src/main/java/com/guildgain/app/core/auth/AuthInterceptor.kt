@@ -2,9 +2,15 @@ package com.guildgain.app.core.auth
 
 import kotlinx.coroutines.runBlocking
 import okhttp3.Interceptor
+import okhttp3.Request
 import okhttp3.Response
+import java.time.ZoneId
 import javax.inject.Inject
 import javax.inject.Singleton
+
+/** Tells the server where this phone is, so the person's days start at their own midnight. */
+fun Request.withTimezone(zone: ZoneId = ZoneId.systemDefault()): Request =
+    newBuilder().header("X-Timezone", zone.id).build()
 
 @Singleton
 class AuthInterceptor @Inject constructor(
@@ -23,7 +29,7 @@ class AuthInterceptor @Inject constructor(
 
         val token = runBlocking { authManager.getFreshAccessToken() }
         val request = if (!token.isNullOrBlank()) {
-            original.newBuilder()
+            original.withTimezone().newBuilder()
                 .header("Authorization", "Bearer $token")
                 .build()
         } else {

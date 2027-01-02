@@ -12,6 +12,9 @@ import com.guildgain.app.core.network.toUserErrorMessage
 import com.guildgain.app.core.prefs.AppSettingsState
 import com.guildgain.app.core.prefs.AppSettingsStore
 import com.guildgain.app.data.repository.GuildGainRepository
+import com.guildgain.app.ui.components.LoggedEntry
+import com.guildgain.app.ui.components.loggedMetric
+import com.guildgain.app.ui.components.loggedStrength
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -77,6 +80,9 @@ class HomeViewModel @Inject constructor(
 
     private val _syncMessage = MutableStateFlow<String?>(null)
     val syncMessage: StateFlow<String?> = _syncMessage.asStateFlow()
+
+    private val _logged = MutableStateFlow<LoggedEntry?>(null)
+    val logged: StateFlow<LoggedEntry?> = _logged.asStateFlow()
 
     private val _hasHealthPermissions = MutableStateFlow(false)
     val hasHealthPermissions: StateFlow<Boolean> = _hasHealthPermissions.asStateFlow()
@@ -177,8 +183,12 @@ class HomeViewModel @Inject constructor(
     fun logStrengthVolume(exerciseName: String, sets: Int, reps: Int, weightKg: Double, competitionId: String? = null, onLogged: () -> Unit = {}) {
         viewModelScope.launch {
             repository.logManualStrengthVolume(competitionId, exerciseName, sets, reps, weightKg)
-                .onSuccess {
-                    _syncMessage.value = "Logged $exerciseName"
+                .onSuccess { id ->
+                    _logged.value = LoggedEntry(
+                        id,
+                        loggedStrength(exerciseName, sets, reps, weightKg, appSettings.value.unitSystem),
+                        competitionId ?: _selectedCompetitionId.value,
+                    )
                     (competitionId ?: _selectedCompetitionId.value)?.let(::requestDetail)
                     onLogged()
                 }
@@ -191,6 +201,7 @@ class HomeViewModel @Inject constructor(
         metricType: String,
         value: Double,
         exerciseName: String?,
+        unitLabel: String? = null,
         onLogged: () -> Unit = {},
     ) {
         viewModelScope.launch {
@@ -202,13 +213,28 @@ class HomeViewModel @Inject constructor(
                 recordedAt = Instant.now().toString(),
             )
             repository.logManualActivity(req)
-                .onSuccess {
-                    _syncMessage.value = "Progress logged"
+                .onSuccess { id ->
+                    _logged.value = LoggedEntry(id, loggedMetric(value, metricType, unitLabel), competitionId)
                     requestDetail(competitionId)
                     onLogged()
                 }
                 .onFailure { _syncMessage.value = it.toUserErrorMessage("Failed to log progress") }
         }
+    }
+
+    fun undoLog(entry: LoggedEntry) {
+        viewModelScope.launch {
+            repository.deleteActivity(entry.activityId)
+                .onSuccess {
+                    _syncMessage.value = "Removed"
+                    entry.competitionId?.let(::requestDetail)
+                }
+                .onFailure { _syncMessage.value = it.toUserErrorMessage("Unable to remove session") }
+        }
+    }
+
+    fun clearLogged() {
+        _logged.value = null
     }
 
     fun clearSyncMessage() {

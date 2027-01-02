@@ -1,3 +1,4 @@
+import type { Calendar } from './calendar-service.js';
 import { MetricType, type WinCondition } from '@prisma/client';
 import { z } from 'zod';
 import { blankOrNullToUndefined, nullToUndefined } from '../lib/zod-helpers.js';
@@ -114,6 +115,8 @@ export interface ParticipantRuleEvaluation {
 }
 
 export interface EvaluatableLog {
+  /** The date the log was made on, where the player was. */
+  localDate?: string | null;
   metricType: MetricType;
   value: number;
   recordedAt: Date;
@@ -261,6 +264,11 @@ function computeTargetForIndex(
   return round2(capped);
 }
 
+/** The last date a challenge covers: an end at midnight belongs to the day before. */
+export function lastDateKey(startTime: Date, endTime: Date, timeZone: string): string {
+  return getLocalDateKey(new Date(Math.max(startTime.getTime(), endTime.getTime() - 1)), timeZone);
+}
+
 export function generatePeriodSchedule(
   startTime: Date,
   endTime: Date,
@@ -270,8 +278,22 @@ export function generatePeriodSchedule(
   if (rules.cadence === 'NONE') return [];
 
   const tz = rules.timezone || 'UTC';
-  const startKey = getLocalDateKey(startTime, tz);
-  const endKey = getLocalDateKey(endTime, tz);
+  return scheduleBetween(
+    getLocalDateKey(startTime, tz),
+    lastDateKey(startTime, endTime, tz),
+    rules,
+    fallbackTarget,
+  );
+}
+
+/** The periods from one calendar date to another, both included. */
+export function scheduleBetween(
+  startKey: string,
+  endKey: string,
+  rules: CompetitionRulesConfig,
+  fallbackTarget?: number | null,
+): PeriodWindow[] {
+  if (rules.cadence === 'NONE') return [];
   const startMs = dateKeyToUtcMs(startKey);
   const endMs = dateKeyToUtcMs(endKey);
   if (endMs < startMs) return [];
@@ -381,6 +403,8 @@ export function previewCompetitionSchedule(params: {
   targetValue?: number | null;
   unitLabel?: string | null;
   rulesConfig?: CompetitionRulesConfig | null;
+  /** The dates of a challenge on personal days; its instants can span one more. */
+  dates?: { startDate: string; endDate: string } | null;
 }): SchedulePreview {
   const unit = params.unitLabel?.trim() || params.rulesConfig?.unitLabel?.trim() || '';
   if (!params.rulesConfig || params.rulesConfig.cadence === 'NONE') {
@@ -393,12 +417,9 @@ export function previewCompetitionSchedule(params: {
     };
   }
 
-  const periods = generatePeriodSchedule(
-    params.startTime,
-    params.endTime,
-    params.rulesConfig,
-    params.targetValue,
-  );
+  const periods = params.dates
+    ? scheduleBetween(params.dates.startDate, params.dates.endDate, params.rulesConfig, params.targetValue)
+    : generatePeriodSchedule(params.startTime, params.endTime, params.rulesConfig, params.targetValue);
   const cumulativeTarget = round2(periods.reduce((sum, p) => sum + p.target, 0));
 
   const candidateIndices = new Set<number>();
@@ -463,6 +484,8 @@ export function evaluateParticipantLogs(params: {
   rules: CompetitionRulesConfig | null;
   now?: Date;
   finalizeAllPeriods?: boolean;
+  /** This player's own dates; without it everyone shares the challenge's clock. */
+  calendar?: Calendar;
 }): ParticipantRuleEvaluation {
   const {
     logs,
@@ -474,17 +497,22 @@ export function evaluateParticipantLogs(params: {
     endTime,
     rules,
     finalizeAllPeriods = false,
+    calendar,
   } = params;
   const now = params.now ?? new Date();
-  const tz = rules?.timezone || 'UTC';
-  const todayKey = getLocalDateKey(now, tz);
+  const tz = calendar?.zone ?? (rules?.timezone || 'UTC');
+  const startKey = calendar?.startDate ?? getLocalDateKey(startTime, tz);
+  const endKey = calendar?.endDate ?? lastDateKey(startTime, endTime, tz);
+  const todayKey = calendar?.today ?? getLocalDateKey(now, tz);
 
   // Filter eligible logs inside [startTime, endTime] and compute per-day contribution
   const dailyTotals = new Map<string, number>();
   const weightedLogs: Array<{ dateKey: string; recordedAt: Date; points: number }> = [];
 
   for (const log of logs) {
-    if (log.recordedAt < startTime || log.recordedAt > endTime) continue;
+    if (log.recordedAt < startTime) continue;
+    const dateKey = calendar ? (log.localDate ?? getLocalDateKey(log.recordedAt, tz)) : getLocalDateKey(log.recordedAt, tz);
+    if (calendar ? dateKey < startKey || dateKey > endKey : log.recordedAt > endTime) continue;
     if (log.competitionId != null && log.competitionId !== competitionId) continue;
 
     let points = 0;
@@ -501,7 +529,6 @@ export function evaluateParticipantLogs(params: {
       points = log.value;
     }
 
-    const dateKey = getLocalDateKey(log.recordedAt, tz);
     if (rules?.weekendMultiplier && rules.weekendMultiplier !== 1) {
       const dow = isoWeekdayFromDateKey(dateKey);
       if (dow === 6 || dow === 7) {
@@ -557,8 +584,6 @@ export function evaluateParticipantLogs(params: {
     let isEliminated = false;
 
     if (dqThreshold != null && rules != null) {
-      const startKey = getLocalDateKey(startTime, tz);
-      const endKey = getLocalDateKey(endTime, tz);
       const startMs = dateKeyToUtcMs(startKey);
       const endMs = dateKeyToUtcMs(endKey);
       const activeSet =
@@ -568,7 +593,9 @@ export function evaluateParticipantLogs(params: {
       const stopAtGoalFinish =
         (winCondition === 'FIRST_TO_GOAL' || winCondition === 'GOAL_COMPLETION') &&
         goalCompletedAt != null;
-      const goalCompletedKey = stopAtGoalFinish ? getLocalDateKey(goalCompletedAt!, tz) : null;
+      const goalCompletedKey = stopAtGoalFinish
+        ? weightedLogs.find((e) => e.recordedAt === goalCompletedAt)!.dateKey
+        : null;
       const missMode = rules.missCountMode ?? 'TOTAL';
 
       let dayCount = 0;
@@ -592,7 +619,7 @@ export function evaluateParticipantLogs(params: {
         if (hasContribution) {
           completedDays++;
           consecutiveMissed = 0;
-        } else if (isClosed) {
+        } else if (isClosed && !calendar?.skipped.has(dateKey)) {
           missedDays++;
           consecutiveMissed++;
           if (consecutiveMissed > maxConsecutiveMissed) {
@@ -630,7 +657,16 @@ export function evaluateParticipantLogs(params: {
     };
   }
 
-  const periods = generatePeriodSchedule(startTime, endTime, rules, targetValue);
+  const periods = calendar
+    ? scheduleBetween(startKey, endKey, rules, targetValue)
+    : generatePeriodSchedule(startTime, endTime, rules, targetValue);
+  // A period made up only of dates the player never had cannot be missed.
+  const neverHad = (period: PeriodWindow) => {
+    for (let ms = dateKeyToUtcMs(period.startDateKey); ms <= dateKeyToUtcMs(period.endDateKey); ms += MS_PER_DAY) {
+      if (!calendar?.skipped.has(utcMsToDateKey(ms))) return false;
+    }
+    return true;
+  };
   const cumulativeTarget = round2(periods.reduce((sum, p) => sum + p.target, 0));
   const dqThreshold = getDisqualificationThreshold(winCondition, rules);
   const missMode = rules.missCountMode ?? 'TOTAL';
@@ -698,7 +734,7 @@ export function evaluateParticipantLogs(params: {
       if (rules.carryOverMode === 'ROLLOVER_DEFICIT') {
         deficit = 0;
       }
-    } else if (isClosed) {
+    } else if (isClosed && !neverHad(period)) {
       missedPeriods++;
       consecutiveMissed++;
       if (consecutiveMissed > maxConsecutiveMissed) {

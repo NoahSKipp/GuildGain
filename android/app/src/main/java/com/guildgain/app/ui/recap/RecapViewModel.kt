@@ -77,8 +77,13 @@ class RecapViewModel @Inject constructor(
             val recaps = worthShowing(loaded.map { it.getOrThrow() })
             // Something the user asked for meanwhile wins over the pop-up.
             if (recaps.isEmpty() || _state.value.visible) return@launch
+            // One already waiting on the guild is not asked about again. An older server has none.
+            val waiting = repository.getLogRequests().getOrDefault(emptyList())
+                .filter { it.mine && it.pending && it.localDate == window.localDate }
+                .map { it.competitionId }
+                .toSet()
             val due = coroutineScope {
-                dueItems(recaps, userId).map { item ->
+                dueItems(recaps, userId).filter { it.challenge.id !in waiting }.map { item ->
                     async {
                         val policy = repository.getCompetitionDetail(item.challenge.id).getOrNull()?.photoPolicy
                         item.copy(needsPhoto = policy != null && policy != "NONE")
@@ -101,8 +106,8 @@ class RecapViewModel @Inject constructor(
     }
 
     /**
-     * Logs what was ticked, then shows the recap with it counted. Each one leaves the list
-     * once saved, so trying again after a failure cannot log it twice.
+     * Sends what was ticked to the guild for approval, then shows the recap. Each one leaves the
+     * list once sent, so trying again after a failure cannot send it twice.
      */
     fun checkOff(ticked: Map<String, CheckEntry>) {
         val current = _state.value
@@ -114,15 +119,15 @@ class RecapViewModel @Inject constructor(
         }
         _state.update { it.copy(logging = true, error = null) }
         viewModelScope.launch {
+            // Only one with nobody to ask counts, and changes the recap, straight away.
             var saved = false
             var error: String? = null
             for (request in requests) {
-                val failure = repository.logManualActivity(request).exceptionOrNull()
-                if (failure != null) {
-                    error = failure.toUserErrorMessage("Couldn't log that.")
-                    break
-                }
-                saved = true
+                val sent = repository.sendLogRequest(request).getOrElse {
+                    error = it.toUserErrorMessage("Couldn't send that.")
+                    null
+                } ?: break
+                if (!sent.pending) saved = true
                 _state.update { state -> state.copy(due = state.due.filter { it.challenge.id != request.competitionId }) }
             }
             // Whatever did save counts, even if something after it failed.

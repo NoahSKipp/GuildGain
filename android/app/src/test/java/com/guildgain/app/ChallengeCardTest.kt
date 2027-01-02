@@ -1,6 +1,7 @@
 package com.guildgain.app
 
 import com.guildgain.app.ui.home.cardTimeLeft
+import com.guildgain.app.ui.home.cardTimeText
 import com.guildgain.app.ui.home.challengeTags
 import com.guildgain.app.ui.home.ordinal
 import com.guildgain.app.ui.home.ringFraction
@@ -33,6 +34,15 @@ class ChallengeCardTest {
         assertEquals("29d left", cardTimeLeft("2027-01-30T11:00:00Z", now, ZoneOffset.UTC))
         assertEquals("5h 0m left", cardTimeLeft("2027-01-01T18:00:00Z", now, ZoneOffset.UTC))
         assertEquals("Ended", cardTimeLeft("2027-01-01T12:00:00Z", now, ZoneOffset.UTC))
+    }
+
+    @Test
+    fun `a personal daily challenge counts down to the phone's midnight`() {
+        val now = Instant.parse("2027-01-01T20:40:00Z")
+        val end = "2027-01-31T00:00:00Z"
+        assertEquals("3h 20m left", cardTimeText(true, "Day 4", end, now, ZoneOffset.UTC))
+        assertEquals("Day 4", cardTimeText(false, "Day 4", end, now, ZoneOffset.UTC))
+        assertEquals("30d left", cardTimeText(false, null, end, now, ZoneOffset.UTC))
     }
 
     @Test

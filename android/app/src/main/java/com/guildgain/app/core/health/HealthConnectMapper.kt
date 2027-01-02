@@ -3,6 +3,8 @@ package com.guildgain.app.core.health
 import com.guildgain.app.core.network.dto.ActivitySyncItemDto
 import java.time.Duration
 import java.time.Instant
+import java.time.ZoneId
+import java.time.ZoneOffset
 import kotlin.math.roundToInt
 
 /**
@@ -39,6 +41,7 @@ object HealthConnectMapper {
             metadata = mapOf(
                 "recordType" to recordType,
                 "aggregated" to "daily",
+                "localDate" to date.toString(),
                 "dayStart" to dayStart.toString(),
                 "dayEnd" to dayEnd.toString(),
             ),
@@ -56,12 +59,15 @@ object HealthConnectMapper {
         title: String? = null,
         exerciseType: Int? = null,
         exerciseTypeName: String? = null,
+        startOffset: ZoneOffset? = null,
     ): List<ActivitySyncItemDto> {
         val minutes = Duration.between(startTime, endTime).toMinutes().coerceAtLeast(0L)
         if (minutes <= 0L) return emptyList()
 
         val meta = buildMap {
             put("recordType", "ExerciseSessionRecord")
+            // The date where it was done, which need not be where the phone is now.
+            put("localDate", startTime.atZone(startOffset ?: ZoneId.systemDefault()).toLocalDate().toString())
             if (!title.isNullOrBlank()) put("title", title)
             if (exerciseType != null) put("exerciseType", exerciseType.toString())
             if (!exerciseTypeName.isNullOrBlank()) put("exerciseTypeName", exerciseTypeName)

@@ -4,10 +4,11 @@ import com.guildgain.app.core.network.dto.DayWindowDto
 import com.guildgain.app.core.network.dto.RecapChallengeDto
 import com.guildgain.app.core.network.dto.RecapMemberDto
 import com.guildgain.app.core.network.dto.RoastDto
+import com.guildgain.app.ui.home.formatTimeRemaining
 import java.time.Duration
 import java.time.Instant
 
-enum class RecapStamp(val label: String) { WELL_DONE("Well done"), NOT_DONE("Not done"), NO_SHOW("No-show") }
+enum class RecapStamp(val label: String) { WELL_DONE("Well done"), NOT_DONE("Not done"), NO_SHOW("No-show"), STILL_GOING("Still going") }
 
 /** One person's card. [rank] is their finishing place; [roasts] are the ones to list on this card. */
 data class RecapEntry(
@@ -77,23 +78,30 @@ fun recapSections(challenges: List<RecapChallengeDto>, window: DayWindowDto): Li
     val roasted = mutableSetOf<String>()
     return challenges.mapNotNull { challenge ->
         val goal = dailyGoal(challenge)
-        val timed = challenge.members.map { it to finishedAt(it, goal) }
+        val (going, closed) = challenge.members.map { it to finishedAt(it, goal) }.partition { it.first.stillGoing }
+        val timed = closed
         val done = timed.filter { it.first.status == "DONE" }
             .sortedWith(compareBy<Pair<RecapMemberDto, Instant?>, Instant?>(nullsLast()) { it.second }
                 .thenByDescending { it.first.total })
         val short = timed.filter { it.first.status == "SHORT" }.sortedByDescending { it.first.total }
         val none = timed.filter { it.first.status == "NONE" && absent.add(it.first.user.id) }
-        val entries = (done + short + none).mapIndexed { index, (member, finished) ->
-            val stamp = when (member.status) {
-                "DONE" -> RecapStamp.WELL_DONE
-                "SHORT" -> RecapStamp.NOT_DONE
+        val open = going.sortedByDescending { it.first.total }
+        val entries = (done + open + short + none).mapIndexed { index, (member, finished) ->
+            val stamp = when {
+                member.stillGoing -> RecapStamp.STILL_GOING
+                member.status == "DONE" -> RecapStamp.WELL_DONE
+                member.status == "SHORT" -> RecapStamp.NOT_DONE
                 else -> RecapStamp.NO_SHOW
             }
             RecapEntry(
                 member = member,
                 stamp = stamp,
                 rank = (index + 1).takeIf { stamp == RecapStamp.WELL_DONE },
-                phrase = phrase(member, goal, finished, window),
+                phrase = if (member.stillGoing) {
+                    member.dayEndsAt?.let { formatTimeRemaining(it) }.orEmpty()
+                } else {
+                    phrase(member, goal, finished, window)
+                },
                 roasts = if (member.roasts.isNotEmpty() && roasted.add(member.user.id)) member.roasts else emptyList(),
             )
         }

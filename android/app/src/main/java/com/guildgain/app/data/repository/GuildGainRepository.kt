@@ -38,6 +38,9 @@ import com.guildgain.app.core.network.dto.JoinCompetitionRequestDto
 import com.guildgain.app.core.network.dto.NotificationsResponseDto
 import com.guildgain.app.core.network.dto.PatchGuildPostRequestDto
 import com.guildgain.app.core.network.dto.ProgressPhotoDto
+import com.guildgain.app.core.network.dto.LogRequestDto
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import com.guildgain.app.core.network.dto.ResolveSuggestionRequestDto
 import com.guildgain.app.core.network.dto.StakeSuggestionDto
 import com.guildgain.app.core.network.dto.ActivitySyncResponseDto
@@ -255,7 +258,7 @@ class GuildGainRepository @Inject constructor(
         reps: Int,
         weightKg: Double,
         progressPhotoId: String? = null,
-    ): Result<Unit> = logManualActivity(
+    ): Result<String> = logManualActivity(
         ManualActivityRequestDto(
             competitionId = competitionId,
             metricType = "VOLUME_KG",
@@ -268,10 +271,26 @@ class GuildGainRepository @Inject constructor(
         ),
     )
 
-    suspend fun logManualActivity(req: ManualActivityRequestDto): Result<Unit> = attempt {
-        api.logManualActivity(req.copy(recordedAt = req.recordedAt ?: Instant.now().toString()))
+    /** Gives back the saved log's id, so it can be undone. */
+    suspend fun logManualActivity(req: ManualActivityRequestDto): Result<String> = attempt {
+        val saved = api.logManualActivity(req.copy(recordedAt = req.recordedAt ?: Instant.now().toString()))
         refreshProgress()
+        saved.id
     }
+
+    suspend fun getLogRequests(): Result<List<LogRequestDto>> = attempt { api.getLogRequests().requests }
+
+    /** Comes back already approved when there is nobody else in the guild to ask. */
+    suspend fun sendLogRequest(req: ManualActivityRequestDto): Result<LogRequestDto> = attempt {
+        api.sendLogRequest(req).also { if (it.status == "APPROVED") refreshProgress() }
+    }
+
+    /** Null takes the vote back. */
+    suspend fun voteOnLogRequest(requestId: String, approve: Boolean?): Result<LogRequestDto> =
+        attempt { api.voteOnLogRequest(requestId, buildJsonObject { put("approve", approve) }) }
+
+    suspend fun withdrawLogRequest(requestId: String): Result<Unit> =
+        attempt { api.withdrawLogRequest(requestId) }
 
     /** Straight from the server, leaving the cached lists alone. */
     suspend fun activeCompetitions(): Result<List<CompetitionSummaryDto>> = attempt {
@@ -340,7 +359,10 @@ class GuildGainRepository @Inject constructor(
         attempt { api.getMyActivities(limit = 200, competitionId = competitionId).activities }
 
     suspend fun deleteActivity(activityId: String): Result<Unit> =
-        attempt { api.deleteActivity(activityId) }
+        attempt {
+            api.deleteActivity(activityId)
+            refreshProgress()
+        }
 
     suspend fun getProgressPhotos(competitionId: String): Result<List<ProgressPhotoDto>> =
         attempt { api.getProgressPhotos(competitionId).photos }
@@ -435,10 +457,6 @@ class GuildGainRepository @Inject constructor(
 
     suspend fun suggestTiebreaker(id: String, rule: com.guildgain.app.core.network.dto.TiebreakerRuleDto?): Result<Unit> = attempt {
         api.suggestTiebreaker(id, com.guildgain.app.core.network.dto.TiebreakerSuggestionRequestDto(rule))
-    }
-
-    suspend fun setCompetitionTimezone(id: String, timezone: String): Result<Unit> = attempt {
-        api.setCompetitionTimezone(id, com.guildgain.app.core.network.dto.TimezoneRequestDto(timezone))
     }
 
     // Guilds & Friends

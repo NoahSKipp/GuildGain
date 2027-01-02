@@ -80,6 +80,7 @@ fun ProfileScreen(
     onOpenSettings: () -> Unit,
     onOpenPost: (String) -> Unit,
     onOpenCompetition: (String) -> Unit,
+    onOpenApprovals: (String) -> Unit,
     onOpenRecap: (guildId: String, date: String?) -> Unit,
 ) {
     val me by viewModel.me.collectAsState()
@@ -87,6 +88,7 @@ fun ProfileScreen(
     val history by viewModel.xpHistory.collectAsState()
     val cachedActivities by viewModel.cachedActivities.collectAsState()
     val message by viewModel.message.collectAsState()
+    val logged by viewModel.logged.collectAsState()
     val notifications by viewModel.notifications.collectAsState()
     val unreadCount by viewModel.unreadCount.collectAsState()
     var showNotifications by remember { mutableStateOf(false) }
@@ -141,6 +143,12 @@ fun ProfileScreen(
         snackbarHostState = snackbarHostState,
         onConsumed = viewModel::clearMessage,
     )
+    com.guildgain.app.ui.components.UndoLogSnackbarEffect(
+        entry = logged,
+        snackbarHostState = snackbarHostState,
+        onUndo = viewModel::undoLog,
+        onConsumed = viewModel::clearLogged,
+    )
 
     if (showNotifications) {
         androidx.compose.material3.AlertDialog(
@@ -159,8 +167,10 @@ fun ProfileScreen(
                             val postId = n.postId
                             val recapGuildId = n.recapGuildId
                             val competitionId = n.competitionId
+                            val approvalsGuildId = n.approvalsGuildId
                             val open: (() -> Unit)? = when {
                                 postId != null -> ({ onOpenPost(postId) })
+                                approvalsGuildId != null -> ({ onOpenApprovals(approvalsGuildId) })
                                 competitionId != null -> ({ onOpenCompetition(competitionId) })
                                 recapGuildId != null -> ({ onOpenRecap(recapGuildId, n.recapDate) })
                                 else -> null

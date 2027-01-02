@@ -119,6 +119,7 @@ class HealthConnectManager @Inject constructor(
                         metadataId = rec.metadata.id,
                         startTime = rec.startTime,
                         endTime = rec.endTime,
+                        startOffset = rec.startZoneOffset,
                         title = rec.title,
                         exerciseType = rec.exerciseType,
                         exerciseTypeName = ExerciseSessionRecord.EXERCISE_TYPE_INT_TO_STRING_MAP[rec.exerciseType]

@@ -5,9 +5,10 @@ import type { Redis } from 'ioredis';
 import { parseRedisConnectionOptions } from '../lib/redis.js';
 import {
   activateDueCompetitions,
-  settleCompetition,
   settleExpiredCompetitions,
+  settleIfDue,
 } from '../services/competition-service.js';
+import { closeDueLogRequests } from '../services/log-request-service.js';
 import { advanceDueTiebreakers } from '../services/tiebreaker-service.js';
 
 export const COMPETITION_QUEUE_NAME = 'competition-lifecycle';
@@ -44,6 +45,7 @@ export async function startCompetitionScheduler(params: {
       switch (job.name) {
         case 'sweep': {
           const activated = await activateDueCompetitions(params.prisma);
+          await closeDueLogRequests(params.prisma, params.redis);
           const settled = await settleExpiredCompetitions(params.prisma, params.redis);
           await advanceDueTiebreakers(params.prisma, params.redis);
           if (activated > 0 || settled > 0) {
@@ -57,7 +59,7 @@ export async function startCompetitionScheduler(params: {
         }
         case 'settle': {
           if (job.data.competitionId) {
-            await settleCompetition(params.prisma, params.redis, job.data.competitionId);
+            await settleIfDue(params.prisma, params.redis, job.data.competitionId);
           } else {
             await settleExpiredCompetitions(params.prisma, params.redis);
           }

@@ -108,4 +108,15 @@ class RecapCardsTest {
         assertEquals(60.0, totalAt(member, window, 0.5f), 0.001)
         assertEquals(100.0, totalAt(member, window, 1f), 0.001)
     }
+
+    @Test
+    fun `someone whose day is open is still going, not a no-show`() {
+        val waiting = RecapMemberDto(PersonDto("w", "W", "w"), "NONE", stillGoing = true)
+        val missed = RecapMemberDto(PersonDto("m", "M", "m"), "SHORT", 3.0)
+        val entries = recapSections(
+            listOf(RecapChallengeDto("c", "Push-up Ladder", members = listOf(missed, waiting))), window,
+        ).single().entries
+        assertEquals(listOf("w", "m"), entries.map { it.member.user.id })
+        assertEquals(RecapStamp.STILL_GOING, entries.first().stamp)
+    }
 }

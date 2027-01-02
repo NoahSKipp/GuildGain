@@ -1,6 +1,12 @@
 package com.guildgain.app.core.notifications
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.drawable.BitmapDrawable
+import coil.imageLoader
+import coil.request.ImageRequest
+import coil.transform.CircleCropTransformation
+import com.guildgain.app.ui.components.resolveAvatarUrl
 import androidx.hilt.work.HiltWorker
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
@@ -34,8 +40,23 @@ class NotificationCheckWorker @AssistedInject constructor(
             response.notifications,
             PhoneNotifications.shownUpTo(applicationContext),
         )
-        plan.show.forEach { PhoneNotifications.show(applicationContext, it) }
+        plan.show.forEach { PhoneNotifications.show(applicationContext, it, picture(it.avatarUrl)) }
         PhoneNotifications.remember(applicationContext, plan.shownUpTo)
         return Result.success()
     }
+
+    /** The sender's picture, round. The notification goes out without it if it cannot load. */
+    private suspend fun picture(url: String?): Bitmap? {
+        val resolved = resolveAvatarUrl(url) ?: return null
+        val request = ImageRequest.Builder(applicationContext)
+            .data(resolved)
+            .size(PICTURE_PX)
+            .transformations(CircleCropTransformation())
+            // The system cannot draw a bitmap that lives on the GPU.
+            .allowHardware(false)
+            .build()
+        return (applicationContext.imageLoader.execute(request).drawable as? BitmapDrawable)?.bitmap
+    }
 }
+
+private const val PICTURE_PX = 192

@@ -13,6 +13,9 @@ import com.guildgain.app.core.network.dto.StakeSuggestionDto
 import com.guildgain.app.core.network.dto.PreviewXpResponseDto
 import com.guildgain.app.core.network.toUserErrorMessage
 import com.guildgain.app.data.repository.GuildGainRepository
+import com.guildgain.app.ui.components.LoggedEntry
+import com.guildgain.app.ui.components.loggedMetric
+import com.guildgain.app.ui.components.loggedStrength
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -46,6 +49,9 @@ class CompetitionsViewModel @Inject constructor(
 
     private val _message = MutableStateFlow<String?>(null)
     val message: StateFlow<String?> = _message.asStateFlow()
+
+    private val _logged = MutableStateFlow<LoggedEntry?>(null)
+    val logged: StateFlow<LoggedEntry?> = _logged.asStateFlow()
 
     private val _isSubmitting = MutableStateFlow(false)
     val isSubmitting: StateFlow<Boolean> = _isSubmitting.asStateFlow()
@@ -86,6 +92,7 @@ class CompetitionsViewModel @Inject constructor(
         if (openId != competitionId) {
             openId = competitionId
             _sessions.value = emptyList()
+            _logged.value = null
             _progressPhotos.value = emptyList()
             _suggestions.value = emptyList()
             // A photo belongs to the challenge it was taken for.
@@ -105,6 +112,29 @@ class CompetitionsViewModel @Inject constructor(
                 }
                 .onFailure { _message.value = it.toUserErrorMessage("Unable to remove session") }
         }
+    }
+
+    /** The photo went with the entry; one that counted at once also changes the totals. */
+    fun lateEntrySent(competitionId: String) {
+        _pendingPhotoId.value = null
+        loadDetail(competitionId)
+        refreshLists()
+    }
+
+    fun undoLog(entry: LoggedEntry) {
+        viewModelScope.launch {
+            repository.deleteActivity(entry.activityId)
+                .onSuccess {
+                    _message.value = "Removed"
+                    entry.competitionId?.let(::loadDetail)
+                    refreshLists()
+                }
+                .onFailure { _message.value = it.toUserErrorMessage("Unable to remove session") }
+        }
+    }
+
+    fun clearLogged() {
+        _logged.value = null
     }
 
     private fun loadDetail(competitionId: String) {
@@ -143,18 +173,6 @@ class CompetitionsViewModel @Inject constructor(
                     refreshLists()
                 }
                 .onFailure { _message.value = it.toUserErrorMessage("Unable to leave") }
-        }
-    }
-
-    fun setTimezone(competitionId: String, timezone: String) {
-        viewModelScope.launch {
-            repository.setCompetitionTimezone(competitionId, timezone)
-                .onSuccess {
-                    _message.value = "Timezone changed"
-                    loadDetail(competitionId)
-                    refreshLists()
-                }
-                .onFailure { _message.value = it.toUserErrorMessage("Unable to change the timezone") }
         }
     }
 
@@ -211,9 +229,9 @@ class CompetitionsViewModel @Inject constructor(
         viewModelScope.launch {
             val photoId = _pendingPhotoId.value
             repository.logManualStrengthVolume(competitionId, exerciseName, sets, reps, weightKg, photoId)
-                .onSuccess {
+                .onSuccess { id ->
                     _pendingPhotoId.value = null
-                    _message.value = "Volume logged!"
+                    _logged.value = LoggedEntry(id, loggedStrength(exerciseName, sets, reps, weightKg), competitionId)
                     loadDetail(competitionId)
                     refreshLists()
                     onLogged()
@@ -230,6 +248,7 @@ class CompetitionsViewModel @Inject constructor(
         sets: Int? = null,
         reps: Int? = null,
         weightKg: Double? = null,
+        unitLabel: String? = null,
         onLogged: () -> Unit = {},
     ) {
         viewModelScope.launch {
@@ -245,9 +264,9 @@ class CompetitionsViewModel @Inject constructor(
                     progressPhotoId = _pendingPhotoId.value,
                 ),
             )
-                .onSuccess {
+                .onSuccess { id ->
                     _pendingPhotoId.value = null
-                    _message.value = "Progress logged!"
+                    _logged.value = LoggedEntry(id, loggedMetric(value, metricType, unitLabel), competitionId)
                     loadDetail(competitionId)
                     refreshLists()
                     onLogged()

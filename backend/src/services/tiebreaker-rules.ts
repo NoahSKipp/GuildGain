@@ -82,7 +82,7 @@ export function localMidnight(from: Date, timezone: string, offset: number): Dat
   return keepWallClock(new Date(day), 'UTC', timezone);
 }
 
-const daysOf = (rule: PlayedRule): number =>
+export const daysOf = (rule: PlayedRule): number =>
   rule.type === 'SUDDEN_DEATH' ? SUDDEN_DEATH_MAX_DAYS : rule.type === 'MOST' && rule.weekend ? 2 : rule.days;
 
 /** Starts at the next midnight, so nobody is caught asleep; a weekend one on the next Saturday. */
@@ -105,6 +105,8 @@ export interface PlayLog {
   userId: string;
   value: number;
   recordedAt: Date;
+  /** Which day of the play-off it was logged for, on the player's own calendar; 0 is the first. */
+  day: number;
   /** Logged on the tiebreaker itself, so it counts whatever the exercise is called. */
   own: boolean;
   exerciseName: string | null;
@@ -123,14 +125,14 @@ export function scorePlay(
   rule: PlayedRule,
   players: string[],
   allLogs: PlayLog[],
-  start: Date,
-  timezone: string,
+  /** When each day has ended for the last player to finish it. */
+  dayEnds: Date[],
   now: Date,
 ): PlayState {
-  const end = playEnd(rule, start, timezone);
+  const end = dayEnds[daysOf(rule) - 1]!;
   const wanted = rule.metricType === 'STEPS' ? undefined : rule.exercise?.toLowerCase();
   const logs = allLogs
-    .filter((l) => l.recordedAt >= start && l.recordedAt < end)
+    .filter((l) => l.day >= 0 && l.day < daysOf(rule))
     .filter((l) => !wanted || l.own || (l.exerciseName?.toLowerCase().includes(wanted) ?? false))
     .sort((a, b) => a.recordedAt.getTime() - b.recordedAt.getTime());
   const over = now.getTime() >= end.getTime() + graceMs(rule);
@@ -153,10 +155,9 @@ export function scorePlay(
   if (rule.type === 'SUDDEN_DEATH') {
     let alive = players;
     for (let day = 0; day < SUDDEN_DEATH_MAX_DAYS; day++) {
-      const from = localMidnight(start, timezone, day);
-      const to = localMidnight(start, timezone, day + 1);
+      const to = dayEnds[day]!;
       const target = round2(rule.target + rule.step * day);
-      const scores = totals(logs.filter((l) => l.recordedAt >= from && l.recordedAt < to));
+      const scores = totals(logs.filter((l) => l.day === day));
       if (now.getTime() < to.getTime() + graceMs(rule)) {
         return { standings: table(scores, (id) => !alive.includes(id)), todayTarget: target, winners: null };
       }

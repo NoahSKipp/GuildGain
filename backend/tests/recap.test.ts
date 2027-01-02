@@ -4,7 +4,7 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { PrismaClient } from '@prisma/client';
 import type { FastifyInstance } from 'fastify';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { seedPresets } from '../prisma/seed.js';
 import { buildApp } from '../src/app.js';
 import { loadEnv } from '../src/config/env.js';
@@ -196,7 +196,7 @@ describe('yesterday in a guild', () => {
     const body = await recap();
     expect(body.guild).toEqual({ id: guildId, name: 'Recap crew' });
     expect(body.hidden).toBe(false);
-    expect(body.score).toEqual({ done: 1, total: 2 });
+    expect(body.score).toEqual({ done: 1, total: 2, pending: 0 });
     expect(body.challenges[0].goal).toEqual({ value: 50, period: 'DAY' });
     expect(body.challenges[0].members.map((m: any) => m.user.id)).toEqual([owner.id, mate.id]);
     expect(row(body, owner)).toMatchObject({ status: 'DONE', total: 50, roasts: [] });
@@ -292,7 +292,11 @@ describe('yesterday in a guild', () => {
   });
 
   it('a challenge that ended early in the day is left out', async () => {
-    const id = await challenge({ endTime: new Date(dayStart + 2 * HOUR).toISOString() });
+    // Only a challenge on a shared clock can end in the middle of a day.
+    const id = await challenge();
+    await prisma.competition.update({
+      where: { id }, data: { startDate: null, endDate: null, endTime: new Date(dayStart + 2 * HOUR) },
+    });
     expect((await recap()).challenges).toEqual([]);
     await prisma.competition.update({ where: { id }, data: { endTime: new Date(dayStart + 20 * HOUR) } });
     expect((await recap()).challenges).toHaveLength(1);
@@ -452,5 +456,47 @@ describe('roasts', () => {
     expect(row(await recap(), mate).roasts).toEqual([]);
     expect(await notes()).toEqual([]);
     expect((await remove(mate, first.id)).statusCode).toBe(404);
+  });
+});
+
+describe('a member whose day is still open', () => {
+  const at = (hours: number) => vi.setSystemTime(new Date(dayEnd + hours * HOUR));
+  const roast = () =>
+    call(owner, 'POST', `/api/v1/guilds/${guildId}/recap/roasts`, { ...day(), targetUserId: mate.id, text: 'Sleepy.' });
+  beforeEach(() => vi.useFakeTimers({ toFake: ['Date'] }));
+  afterEach(async () => {
+    vi.useRealTimers();
+    await prisma.user.update({ where: { id: mate.id }, data: { timezone: null } });
+  });
+
+  it('cannot be roasted on an unreported zone while the challenge says still going', async () => {
+    const id = await challenge(quota(5, { timezone: 'Pacific/Pago_Pago' }));
+    await log(owner, id, 5);
+    at(2);
+    expect(row(await recap(), mate)).toMatchObject({ stillGoing: true });
+    expect((await roast()).statusCode).toBe(409);
+  });
+
+  it('cannot be roasted until it is over where they are', async () => {
+    const id = await challenge(quota(5));
+    await log(owner, id, 5);
+    // Lima keeps the same clock all year: five hours behind.
+    await prisma.user.update({ where: { id: mate.id }, data: { timezone: 'America/Lima' } });
+
+    at(2);
+    let body = await recap();
+    expect(row(body, mate)).toMatchObject({ stillGoing: true, canRoast: false, utcOffsetMinutes: -300 });
+    expect(row(body, mate).dayEndsAt).toBe(new Date(dayEnd + 5 * HOUR).toISOString());
+    expect(body.score).toEqual({ done: 1, total: 1, pending: 1 });
+    expect((await roast()).statusCode).toBe(400);
+
+    at(6);
+    body = await recap();
+    expect(row(body, mate)).toMatchObject({ stillGoing: false, canRoast: true });
+    expect(body.score).toEqual({ done: 1, total: 2, pending: 0 });
+    expect((await roast()).statusCode).toBe(201);
+
+    at(31);
+    expect((await roast()).statusCode).toBe(409);
   });
 });

@@ -1,5 +1,19 @@
 package com.guildgain.app.ui.competitions
 
+import com.guildgain.app.ui.components.playerClockText
+import com.guildgain.app.ui.home.formatTimeRemaining
+import com.guildgain.app.core.network.dto.RecapChallengeDto
+import com.guildgain.app.core.prefs.UnitSystem
+import com.guildgain.app.ui.approvals.AddYesterdaySheet
+import com.guildgain.app.ui.approvals.ApprovalsViewModel
+import com.guildgain.app.ui.approvals.LateEntryCard
+import com.guildgain.app.ui.approvals.canAddYesterday
+import com.guildgain.app.ui.approvals.stillPostable
+import com.guildgain.app.ui.recap.recapWindow
+import com.guildgain.app.ui.recap.yesterdayWindow
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -11,6 +25,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import com.guildgain.app.ui.components.ChallengeDayNote
@@ -68,11 +83,15 @@ import com.guildgain.app.ui.components.XpPill
 import com.guildgain.app.ui.components.formatMetricValue
 import com.guildgain.app.ui.components.formatWinCondition
 
+private val PLAYER_DATE = DateTimeFormatter.ofPattern("EEE, MMM d", Locale.US)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CompetitionDetailScreen(
     competitionId: String,
     viewModel: CompetitionsViewModel,
+    approvalsViewModel: ApprovalsViewModel,
+    unitSystem: UnitSystem,
     onBack: () -> Unit,
     onDeleted: () -> Unit = onBack,
     finishViewModel: FinishDayViewModel = hiltViewModel(),
@@ -86,10 +105,23 @@ fun CompetitionDetailScreen(
     val sessions by viewModel.sessions.collectAsState()
     val photos by viewModel.progressPhotos.collectAsState()
     val message by viewModel.message.collectAsState()
+    val logged by viewModel.logged.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     var showLogSheet by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
     var showStakeJoinDialog by remember { mutableStateOf(false) }
+    var showYesterdaySheet by remember { mutableStateOf(false) }
+    val approvals by approvalsViewModel.state.collectAsState()
+    val pendingPhotoId by viewModel.pendingPhotoId.collectAsState()
+    // Mine that are still waiting, or approved recently enough that their day can be posted.
+    val lateEntries = approvals.requests.filter {
+        it.mine && it.competitionId == competitionId && (it.pending || it.stillPostable())
+    }
+    com.guildgain.app.ui.components.TransientSnackbarEffect(
+        message = approvals.message,
+        snackbarHostState = snackbarHostState,
+        onConsumed = approvalsViewModel::clearMessage,
+    )
 
     LaunchedEffect(competitionId) {
         viewModel.open(competitionId)
@@ -104,6 +136,13 @@ fun CompetitionDetailScreen(
         message = finishMessage,
         snackbarHostState = snackbarHostState,
         onConsumed = finishViewModel::clearMessage,
+    )
+    com.guildgain.app.ui.components.UndoLogSnackbarEffect(
+        entry = logged,
+        snackbarHostState = snackbarHostState,
+        onUndo = viewModel::undoLog,
+        onConsumed = viewModel::clearLogged,
+        held = finishUi != null,
     )
 
     // Reload whenever a session is added or removed.
@@ -390,14 +429,50 @@ fun CompetitionDetailScreen(
                 }
             }
 
+            val waitingForYesterday = lateEntries.any { it.pending && it.localDate == yesterdayWindow().localDate }
+            if (comp.canAddYesterday() && !waitingForYesterday) {
+                item {
+                    OutlinedButton(
+                        shape = MaterialTheme.shapes.small,
+                        onClick = { showYesterdaySheet = true },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text("Forgot yesterday?") }
+                }
+            }
+
+            items(lateEntries, key = { it.id }) { entry ->
+                LateEntryCard(
+                    request = entry,
+                    unitSystem = unitSystem,
+                    busy = entry.id in approvals.busy,
+                    onWithdraw = { approvalsViewModel.withdraw(entry.id) },
+                    onPost = {
+                        finishViewModel.open(
+                            competitionId,
+                            optional = true,
+                            window = recapWindow(entry.localDate),
+                            onNothingToPost = { finishViewModel.say("That day is already posted.") },
+                        )
+                    },
+                )
+            }
+
+            if (sessions.isNotEmpty()) {
+                item {
+                    CompetitionSessionsCard(
+                        sessions = sessions,
+                        metricType = comp.metricType,
+                        unitLabel = comp.unitLabel,
+                        onDelete = { viewModel.deleteSession(competitionId, it.id) },
+                    )
+                }
+            }
+
             item {
                 val canChange = (comp.canDelete || (viewerId != null && comp.creatorId == viewerId)) &&
                     (comp.status == "ACTIVE" || comp.status == "UPCOMING")
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    ChallengeDayNote(
-                        timezone = comp.rulesConfig?.timezone,
-                        onChange = if (canChange) { { viewModel.setTimezone(comp.id, it) } } else null,
-                    )
+                    ChallengeDayNote(timezone = comp.rulesConfig?.timezone, personal = comp.personalDays)
                     if (comp.status == "ACTIVE" || comp.status == "UPCOMING") {
                         TiebreakerSwitch(
                             enabled = comp.tiebreakerEnabled,
@@ -518,6 +593,18 @@ fun CompetitionDetailScreen(
                                             XpPill(p.xpAwarded)
                                         }
                                     }
+                                    val offset = p.utcOffsetMinutes
+                                    if (comp.personalDays && comp.status == "ACTIVE" && offset != null) {
+                                        Text(
+                                            listOfNotNull(
+                                                p.localDate?.let { LocalDate.parse(it).format(PLAYER_DATE) },
+                                                playerClockText(offset).takeUnless { isMe },
+                                                p.dayEndsAt?.let { formatTimeRemaining(it) },
+                                            ).joinToString(" · "),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
                                     HorizontalComparisonBar(
                                         label = subLabel,
                                         valueText = formatMetricValue(p.currentValue, comp.metricType, comp.unitLabel),
@@ -537,17 +624,6 @@ fun CompetitionDetailScreen(
                         leftParticipant = leftParticipant,
                         rightParticipant = rightParticipant,
                         rows = h2h.breakdownRows,
-                    )
-                }
-            }
-
-            if (sessions.isNotEmpty()) {
-                item {
-                    CompetitionSessionsCard(
-                        sessions = sessions,
-                        metricType = comp.metricType,
-                        unitLabel = comp.unitLabel,
-                        onDelete = { viewModel.deleteSession(competitionId, it.id) },
                     )
                 }
             }
@@ -607,11 +683,40 @@ fun CompetitionDetailScreen(
                         metricType = comp.metricType,
                         value = value,
                         exerciseName = exerciseName,
+                        unitLabel = comp.unitLabel,
                         onLogged = offerPost,
                     )
                 },
             )
         }
+    }
+
+    if (showYesterdaySheet && comp != null) {
+        AddYesterdaySheet(
+            challenge = RecapChallengeDto(
+                id = comp.id,
+                name = comp.name,
+                unitLabel = comp.unitLabel,
+                sportCategory = comp.sportCategory,
+                metricType = comp.metricType,
+            ),
+            unitSystem = unitSystem,
+            photoId = pendingPhotoId,
+            // Weekly and monthly photos are checked by the server, which knows what was already added.
+            needsPhoto = comp.photoPolicy == "EVERY_LOG",
+            sending = approvals.sending,
+            error = approvals.sendError,
+            onSend = { request ->
+                approvalsViewModel.send(request) {
+                    showYesterdaySheet = false
+                    viewModel.lateEntrySent(competitionId)
+                }
+            },
+            onDismiss = {
+                showYesterdaySheet = false
+                approvalsViewModel.clearSendError()
+            },
+        )
     }
 
     if (showStakeJoinDialog && comp != null) {

@@ -31,6 +31,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.window.DialogWindowProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -51,7 +54,9 @@ import com.guildgain.app.core.network.dto.RecapDto
 import com.guildgain.app.core.network.dto.RecapMemberDto
 import com.guildgain.app.core.prefs.UnitSystem
 import com.guildgain.app.ui.components.formatMetricValue
+import com.guildgain.app.ui.components.playerClockText
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
@@ -87,6 +92,7 @@ import java.util.Locale
 
 private val DATE = DateTimeFormatter.ofPattern("EEE, MMM d", Locale.US)
 private val TIME = DateTimeFormatter.ofPattern("h:mm", Locale.US)
+private const val RISE_MILLIS = 450
 private const val REPLAY_MILLIS = 3_000
 private const val STAMP_MILLIS = 350
 private const val STAMP_STAGGER_MILLIS = 100
@@ -107,9 +113,25 @@ fun RecapDialog(viewModel: RecapViewModel, onStartToday: () -> Unit) {
         },
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
+        // The card rises from below the screen while the screen behind it dims.
+        val rise = remember { Animatable(0f) }
+        val window = (LocalView.current.parent as? DialogWindowProvider)?.window
+        LaunchedEffect(window) {
+            val dim = window?.attributes?.dimAmount ?: 0f
+            // The system's own dialog animation would play on top of this one.
+            window?.setWindowAnimations(0)
+            window?.setDimAmount(0f)
+            launch { snapshotFlow { rise.value }.collect { window?.setDimAmount(dim * it) } }
+            rise.animateTo(1f, tween(RISE_MILLIS, easing = FastOutSlowInEasing))
+        }
         // A card over the open screen, which shows dimmed around it.
         Box(
-            modifier = Modifier.fillMaxSize().systemBarsPadding().imePadding().padding(horizontal = 16.dp, vertical = 24.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer { translationY = (1f - rise.value) * size.height }
+                .systemBarsPadding()
+                .imePadding()
+                .padding(horizontal = 16.dp, vertical = 24.dp),
             contentAlignment = Alignment.Center,
         ) {
             Surface(
@@ -345,6 +367,7 @@ private fun PersonCard(
         RecapStamp.WELL_DONE -> color
         RecapStamp.NOT_DONE -> stampColor(RecapStamp.NOT_DONE)
         RecapStamp.NO_SHOW -> error
+        RecapStamp.STILL_GOING -> MaterialTheme.colorScheme.onSurfaceVariant
     }
     fun amount(value: Double) =
         formatMetricValue(value, challenge.metricType, challenge.unitLabel, unitSystem)
@@ -381,7 +404,9 @@ private fun PersonCard(
                     textAlign = TextAlign.End,
                     modifier = Modifier.weight(1f),
                 )
-                if (canRoast && !isMe && !done) RoastButton { onRoast(member.user) }
+                // The server knows whose day has closed; an older one leaves it to the date.
+                val open = entry.stamp == RecapStamp.STILL_GOING
+                if ((member.canRoast ?: canRoast) && !isMe && !done && !open) RoastButton { onRoast(member.user) }
                 val total by remember(member, window, unitSystem, position) {
                     derivedStateOf { amount(if (over) member.total else totalAt(member, window, position())) }
                 }
@@ -391,6 +416,15 @@ private fun PersonCard(
             // Someone who never showed up has no day to draw, so their roasts take its place.
             if (!(noShow && entry.roasts.isNotEmpty())) {
                 DayGraph(member, window, dailyGoal(challenge), color, position, ::amount)
+            }
+            val offset = member.utcOffsetMinutes
+            if (entry.stamp == RecapStamp.STILL_GOING && offset != null) {
+                Text(
+                    playerClockText(offset),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(vertical = 2.dp),
+                )
             }
             entry.roasts.forEach { roast ->
                 RoastLine(roast, isMine = roast.author.id == myUserId, onDeleteRoast)
@@ -413,7 +447,7 @@ private fun RankTile(entry: RecapEntry, color: Color, over: Boolean) {
                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                 color = MaterialTheme.colorScheme.background,
             )
-            over -> Icon(
+            over && entry.stamp != RecapStamp.STILL_GOING -> Icon(
                 Icons.Rounded.Close,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -616,6 +650,7 @@ private fun stampColor(stamp: RecapStamp): Color = when (stamp) {
     RecapStamp.WELL_DONE -> if (isDark()) Color(0xFF4ADE80) else Color(0xFF15803D)
     RecapStamp.NOT_DONE -> if (isDark()) Color(0xFFFB923C) else Color(0xFFC2410C)
     RecapStamp.NO_SHOW -> MaterialTheme.colorScheme.error
+    RecapStamp.STILL_GOING -> MaterialTheme.colorScheme.onSurfaceVariant
 }
 
 /** "7:10am", in the viewer's time. */

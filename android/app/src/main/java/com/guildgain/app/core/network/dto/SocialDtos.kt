@@ -119,11 +119,19 @@ data class NotificationDto(
 
     /** The guild whose recap a roast belongs to. */
     val recapGuildId: String?
-        get() = if (type == "ROAST") text("guildId") else null
+        get() = if (type == "ROAST" || type == "RECAP") text("guildId") else null
 
     /** The day that roast was about, on the roaster's calendar. */
     val recapDate: String?
         get() = if (type == "ROAST") text("localDate") else null
+
+    /** The guild whose late entries a vote request or its outcome is about. */
+    val approvalsGuildId: String?
+        get() = if (type == "LOG_APPROVAL" || type == "LOG_RESULT") text("guildId") else null
+
+    /** The picture of whoever is asking for a vote. */
+    val avatarUrl: String?
+        get() = text("avatarUrl")
 
     /** The challenge a stake or tiebreaker message is about. */
     val competitionId: String?

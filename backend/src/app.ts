@@ -25,6 +25,7 @@ import { dailyPostRoutes } from './routes/daily-posts.js';
 import { recapRoutes } from './routes/recap.js';
 import { guildRoutes } from './routes/guilds.js';
 import { healthRoutes } from './routes/health.js';
+import { logRequestRoutes } from './routes/log-requests.js';
 import { socialRoutes } from './routes/social.js';
 import { templateRoutes } from './routes/templates.js';
 import { userRoutes } from './routes/users.js';
@@ -160,6 +161,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
       : undefined,
   });
   await app.register(activityRoutes, { prisma, redis });
+  await app.register(logRequestRoutes, { prisma, redis });
   await app.register(socialRoutes, { prisma, env });
   await app.register(dailyPostRoutes, { prisma });
   await app.register(recapRoutes, { prisma });

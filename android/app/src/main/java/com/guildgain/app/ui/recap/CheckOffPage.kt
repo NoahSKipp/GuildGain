@@ -89,6 +89,14 @@ internal fun CheckOffPage(
                 )
             }
         }
+        if (ticked.isNotEmpty()) {
+            Text(
+                "It counts once your guild approves.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+        }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 8.dp)) }
         if (error != null) {
             TextButton(shape = MaterialTheme.shapes.small, onClick = onSkip, modifier = Modifier.align(Alignment.CenterHorizontally)) {
@@ -100,7 +108,14 @@ internal fun CheckOffPage(
             onClick = { onDone(ticked.toMap()) },
             enabled = !logging && !incomplete,
             modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-        ) { Text(if (logging) "Logging…" else "Continue", fontWeight = FontWeight.Bold) }
+        ) {
+            val label = when {
+                logging -> "Sending…"
+                ticked.isEmpty() -> "Continue"
+                else -> "Send for approval"
+            }
+            Text(label, fontWeight = FontWeight.Bold)
+        }
     }
 }
 
@@ -158,7 +173,7 @@ private fun CheckCard(
 }
 
 @Composable
-private fun Fields(item: DueItem, entry: CheckEntry, unitSystem: UnitSystem, onChange: (CheckEntry) -> Unit) {
+internal fun Fields(item: DueItem, entry: CheckEntry, unitSystem: UnitSystem, onChange: (CheckEntry) -> Unit) {
     val metric = item.challenge.metricType
     if (metric == "VOLUME_KG") {
         Field("Exercise (optional)", entry.exercise, Modifier.fillMaxWidth(), KeyboardType.Text) {

@@ -1,8 +1,9 @@
 package com.guildgain.app
 
 import com.guildgain.app.ui.components.challengeDayText
+import com.guildgain.app.ui.components.challengeNote
+import com.guildgain.app.ui.components.usesPersonalDays
 import com.guildgain.app.ui.components.challengeZone
-import com.guildgain.app.ui.components.searchZones
 import com.guildgain.app.ui.components.zoneLabel
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -39,18 +40,26 @@ class DayStartTest {
     }
 
     @Test
-    fun searchFindsCitiesAndPutsThePhoneFirst() {
-        val bogota = ZoneId.of("America/Bogota")
-        assertEquals(bogota, searchZones("", bogota, winter).first())
-        assertEquals(listOf(berlin), searchZones("berlin", bogota, winter))
-        assertEquals(listOf(ZoneId.of("America/New_York")), searchZones("new york", bogota, winter))
-    }
-
-    @Test
     fun daylightSavingMovesTheStart() {
         val summer = Instant.parse("2027-07-01T12:00:00Z")
         assertEquals("Days start at 1:00 AM your time · runs on UTC", text(ZoneOffset.UTC, "Europe/Berlin"))
         assertEquals("Days start at 2:00 AM your time · runs on UTC", text(ZoneOffset.UTC, "Europe/Berlin", summer))
+    }
+
+    @Test
+    fun `personal days name no zone`() {
+        assertEquals(
+            "Days follow each player's own phone.",
+            challengeNote(true, berlin, ZoneId.of("America/Bogota"), winter, clock),
+        )
+        assertEquals(text(berlin, "America/Bogota"), challengeNote(false, berlin, ZoneId.of("America/Bogota"), winter, clock))
+    }
+
+    @Test
+    fun `races and short challenges share one clock`() {
+        assertEquals(true, usesPersonalDays("DAILY_QUOTA_STREAK", 24))
+        assertEquals(false, usesPersonalDays("DAILY_QUOTA_STREAK", 23))
+        assertEquals(false, usesPersonalDays("FIRST_TO_GOAL", 168))
     }
 
     @Test

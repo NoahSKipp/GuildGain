@@ -314,6 +314,7 @@ export const dailyPostRoutes: FastifyPluginAsync<DailyPostRoutesOptions> = async
         prisma,
         request.user.id,
         found.competition,
+        localDate,
         new Date(dayStart),
         new Date(dayEnd),
       ),
@@ -354,10 +355,22 @@ export const dailyPostRoutes: FastifyPluginAsync<DailyPostRoutesOptions> = async
     const end = new Date(dayEnd);
     const now = Date.now();
     // A day stays open through the whole next one (25 hours when the clocks change).
-    if (now < start.getTime() || now >= end.getTime() + FINISH_GRACE_MS) {
+    // A late entry only counts once its vote closes, so its day stays postable for a day after that.
+    const lateEntry = () =>
+      prisma.logRequest.findFirst({
+        where: {
+          userId,
+          competitionId: competition.id,
+          localDate,
+          status: 'APPROVED',
+          closesAt: { gt: new Date(now - FINISH_GRACE_MS) },
+        },
+        select: { id: true },
+      });
+    if (now < start.getTime() || (now >= end.getTime() + FINISH_GRACE_MS && !(await lateEntry()))) {
       return reply.code(400).send({ error: 'Bad Request', message: 'That day can no longer be finished.' });
     }
-    const sessions = await getDaySessions(prisma, userId, competition, start, end);
+    const sessions = await getDaySessions(prisma, userId, competition, localDate, start, end);
     if (sessions.length === 0) {
       return reply.code(409).send(NOTHING_LOGGED);
     }

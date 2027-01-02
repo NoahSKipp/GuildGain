@@ -115,6 +115,8 @@ fun GuildDetailScreen(
     onBack: () -> Unit,
     onDeleted: () -> Unit = onBack,
     onOpenRecap: () -> Unit,
+    newApprovals: Int,
+    onOpenApprovals: () -> Unit,
 ) {
     val context = LocalContext.current
     val detail by viewModel.guildDetail.collectAsState()
@@ -265,6 +267,18 @@ fun GuildDetailScreen(
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp),
             ) { Text("Yesterday's recap") }
+            OutlinedButton(
+                shape = MaterialTheme.shapes.small,
+                onClick = onOpenApprovals,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+            ) {
+                Text(
+                    if (newApprovals > 0) "Approvals · $newApprovals new" else "Approvals",
+                    color = if (newApprovals > 0) MaterialTheme.colorScheme.secondary else Color.Unspecified,
+                )
+            }
 
             ScrollableTabRow(selectedTabIndex = tabIndex, edgePadding = 0.dp) {
                 Tab(selected = tabIndex == 0, onClick = { tabIndex = 0 }, text = { Text("Rank", maxLines = 1, softWrap = false) })

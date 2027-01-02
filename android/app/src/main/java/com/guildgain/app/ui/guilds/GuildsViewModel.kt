@@ -52,12 +52,16 @@ class GuildsViewModel @Inject constructor(
     private val _isSubmitting = MutableStateFlow(false)
     val isSubmitting: StateFlow<Boolean> = _isSubmitting.asStateFlow()
 
-    init {
-        refreshAll()
-    }
+    /** False until the guild list has been asked for, so the screen doesn't call it empty. */
+    private val _loaded = MutableStateFlow(false)
+    val loaded: StateFlow<Boolean> = _loaded.asStateFlow()
 
+    /** The screen asks when it opens: nothing loads for a tab nobody has visited. */
     fun refreshAll() {
-        viewModelScope.launch { repository.refreshGuilds().onSuccess { _guilds.value = it } }
+        viewModelScope.launch {
+            repository.refreshGuilds().onSuccess { _guilds.value = it }
+            _loaded.value = true
+        }
         viewModelScope.launch { repository.getFriends().onSuccess { _friends.value = it } }
     }
 

@@ -93,7 +93,9 @@ android {
             signingConfigs.findByName("stable")?.let { signingConfig = it }
         }
         release {
-            signingConfigs.findByName("stable")?.let { signingConfig = it }
+            // This is what people download. Without the stable key it is signed like a debug
+            // build, as an unsigned APK cannot be installed.
+            signingConfig = signingConfigs.findByName("stable") ?: signingConfigs.getByName("debug")
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),

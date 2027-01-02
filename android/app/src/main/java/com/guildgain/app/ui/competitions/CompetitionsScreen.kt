@@ -63,6 +63,7 @@ fun CompetitionsScreen(
     val competitions by viewModel.competitions.collectAsState()
     val templates by viewModel.templates.collectAsState()
     val message by viewModel.message.collectAsState()
+    val loaded by viewModel.loaded.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     var selectedTab by remember { mutableIntStateOf(0) }
     val tabs = listOf("Active", "Upcoming", "Done", "Templates")
@@ -109,7 +110,7 @@ fun CompetitionsScreen(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 8.dp + LocalBottomBarInset.current),
                 ) {
-                    if (filtered.isEmpty()) {
+                    if (filtered.isEmpty() && loaded) {
                         item {
                             EmptyStateCard(
                                 title = "No ${targetStatus.lowercase()} competitions",

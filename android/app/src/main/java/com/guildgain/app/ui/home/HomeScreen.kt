@@ -54,6 +54,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -112,6 +113,7 @@ fun HomeScreen(
     // Runs when Feed is picked and again on the way back from another screen.
     LaunchedEffect(showFeed) { if (showFeed) feedViewModel.update() }
     LaunchedEffect(deletedPostId) { deletedPostId?.let(feedViewModel::remove) }
+    DisposableEffect(Unit) { onDispose { viewModel.screenClosed() } }
     val dayStatus by finishViewModel.status.collectAsState()
     val finishUi by finishViewModel.ui.collectAsState()
     val finishMessage by finishViewModel.message.collectAsState()

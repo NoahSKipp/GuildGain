@@ -1,5 +1,7 @@
 package com.guildgain.app.ui.recap
 
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.first
 import com.guildgain.app.core.network.dto.DayWindowDto
 import com.guildgain.app.core.network.dto.RecapDto
 import com.guildgain.app.ui.feed.dayWindow
@@ -45,4 +47,9 @@ fun labelRows(lefts: List<Float>, width: Float): List<Int> {
         ends[row] = left + width
         row
     }
+}
+
+/** Returns once [rise] reaches 1, the card's resting place. */
+suspend fun awaitRisen(rise: () -> Float) {
+    snapshotFlow(rise).first { it >= 1f }
 }

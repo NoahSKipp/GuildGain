@@ -5,8 +5,10 @@ import com.guildgain.app.core.network.dto.CompetitionDetailDto
 import com.guildgain.app.core.network.dto.CurrentPeriodDto
 import com.guildgain.app.core.network.dto.DayStatusDto
 import com.guildgain.app.core.network.dto.FeedPostDto
+import com.guildgain.app.core.network.dto.MeResponseDto
 import com.guildgain.app.data.repository.GuildGainRepository
 import com.guildgain.app.ui.feed.FinishDayViewModel
+import com.guildgain.app.ui.feed.dayWindow
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -29,18 +31,27 @@ import org.junit.Test
 import retrofit2.HttpException
 import retrofit2.Response
 import java.io.IOException
+import java.time.Instant
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class FinishDayViewModelTest {
 
     private val repository = mockk<GuildGainRepository>()
-    private val post = mockk<FeedPostDto>()
+    private val post = mockk<FeedPostDto> { every { id } returns "post-1" }
     private val ready = DayStatusDto(localDate = "2026-12-31", sessionCount = 2, canFinish = true)
 
     @Before
     fun setUp() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
         coEvery { repository.getDayStatus("run", any()) } returns Result.success(ready)
+        coEvery { repository.getMe() } returns Result.success(
+            mockk<MeResponseDto> {
+                every { user.id } returns "me"
+                every { user.displayName } returns "Alex Morgan"
+                every { user.currentStreak } returns 12
+            },
+        )
+        coEvery { repository.getCompetitionDetail("run") } returns Result.failure(IOException("offline"))
     }
 
     @After
@@ -162,5 +173,33 @@ class FinishDayViewModelTest {
         advanceUntilIdle()
 
         coVerify(exactly = 2) { repository.getDayStatus("run", any()) }
+    }
+
+    @Test
+    fun `posting today celebrates, even when the challenge cannot be reloaded`() = runTest {
+        coEvery { repository.finishDay("run", any(), null, null) } returns Result.success(post)
+        val viewModel = opened()
+
+        viewModel.post("", null)
+
+        val celebration = viewModel.celebration.value!!
+        assertEquals("post-1", celebration.postId)
+        assertEquals(2, celebration.sessionCount)
+        assertEquals("Alex Morgan", celebration.name)
+        assertEquals(12, celebration.streak)
+        assertTrue(celebration.loaded)
+        viewModel.closeCelebration()
+        assertNull(viewModel.celebration.value)
+    }
+
+    @Test
+    fun `posting an earlier day does not celebrate`() = runTest {
+        coEvery { repository.finishDay("run", any(), null, null) } returns Result.success(post)
+        val viewModel = FinishDayViewModel(repository)
+        viewModel.open("run", window = dayWindow(Instant.parse("2026-12-30T12:00:00Z")))
+
+        viewModel.post("", null)
+
+        assertNull(viewModel.celebration.value)
     }
 }

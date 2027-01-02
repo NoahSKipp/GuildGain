@@ -9,6 +9,7 @@ import com.guildgain.app.core.network.toUserErrorMessage
 import com.guildgain.app.data.repository.GuildGainRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -43,6 +44,9 @@ class FinishDayViewModel @Inject constructor(
 
     private val _message = MutableStateFlow<String?>(null)
     val message: StateFlow<String?> = _message.asStateFlow()
+
+    private val _celebration = MutableStateFlow<Celebration?>(null)
+    val celebration: StateFlow<Celebration?> = _celebration.asStateFlow()
 
     private var statusFor: String? = null
     private var reload: Job? = null
@@ -111,13 +115,14 @@ class FinishDayViewModel @Inject constructor(
                     }.also { url -> uploaded = uri to url }
             }
             repository.finishDay(current.competitionId, current.window, text.trim().ifEmpty { null }, imageUrl)
-                .onSuccess {
+                .onSuccess { posted ->
                     uploaded = null
                     _ui.value = null
                     if (statusFor == current.competitionId && current.window == dayWindow()) {
                         _status.value = current.status.copy(finished = true, canFinish = false)
                     }
                     onPosted()
+                    if (current.window == dayWindow()) celebrate(current, posted.id)
                 }
                 .onFailure {
                     if (it.isRefusal()) {
@@ -129,6 +134,30 @@ class FinishDayViewModel @Inject constructor(
                         keepOpen(current, it)
                     }
                 }
+        }
+    }
+
+    fun closeCelebration() {
+        _celebration.value = null
+    }
+
+    /** Shows the screen at once, then fills in the figures; any that cannot be loaded stay out. */
+    private fun celebrate(posted: FinishUi, postId: String) {
+        val first = Celebration(posted.competitionId, postId, posted.status.totals, posted.status.sessionCount)
+        _celebration.value = first
+        viewModelScope.launch {
+            val me = async { repository.getMe().getOrNull()?.user }
+            val detail = async { repository.getCompetitionDetail(posted.competitionId).getOrNull() }
+            val user = me.await()
+            val stats = celebrationStats(detail.await(), user?.id)
+            // Closed in the meantime: stay closed.
+            if (_celebration.value?.postId != postId) return@launch
+            _celebration.value = first.copy(
+                name = user?.displayName.orEmpty(),
+                streak = user?.currentStreak,
+                stats = stats,
+                loaded = true,
+            )
         }
     }
 

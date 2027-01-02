@@ -50,6 +50,9 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.guildgain.app.core.auth.AuthSessionState
+import com.guildgain.app.ui.approvals.ApprovalsScreen
+import com.guildgain.app.ui.approvals.ApprovalsViewModel
+import androidx.navigation.navArgument
 import com.guildgain.app.ui.auth.AuthViewModel
 import com.guildgain.app.ui.auth.LoginScreen
 import com.guildgain.app.ui.auth.OnboardingFlowScreen
@@ -92,6 +95,8 @@ fun GuildGainNavHost(
     pendingRecapGuildId: String?,
     pendingRecapDate: String?,
     onRecapConsumed: () -> Unit,
+    pendingApprovalsGuildId: String?,
+    onApprovalsConsumed: () -> Unit,
 ) {
     val context = LocalContext.current
     val authViewModel: AuthViewModel = hiltViewModel()
@@ -99,6 +104,7 @@ fun GuildGainNavHost(
     val onboardingCompleted by authViewModel.onboardingCompleted.collectAsState()
     val updateState by authViewModel.updateState.collectAsState()
     val updatePromptVisible by authViewModel.updatePromptVisible.collectAsState()
+    val approvalsViewModel: ApprovalsViewModel = hiltViewModel()
 
     LaunchedEffect(Unit) {
         authViewModel.maybeAutoCheckForUpdates()
@@ -114,7 +120,10 @@ fun GuildGainNavHost(
     }
 
     if (session is AuthSessionState.Unauthenticated) {
-        LaunchedEffect(Unit) { PhoneNotifications.reset(context) }
+        LaunchedEffect(Unit) {
+            PhoneNotifications.reset(context)
+            approvalsViewModel.clear()
+        }
         LoginScreen(viewModel = authViewModel)
         return
     }
@@ -176,9 +185,18 @@ fun GuildGainNavHost(
         }
     }
 
+    LaunchedEffect(pendingApprovalsGuildId, navBackStackEntry == null) {
+        if (pendingApprovalsGuildId != null && navBackStackEntry != null) {
+            navController.navigate("approvals?guildId=$pendingApprovalsGuildId") { launchSingleTop = true }
+            onApprovalsConsumed()
+        }
+    }
+
+    val approvals by approvalsViewModel.state.collectAsState()
     val recapViewModel: RecapViewModel = hiltViewModel()
     val openingSomething by rememberUpdatedState(
-        pendingPostId != null || pendingCompetitionId != null || pendingRecapGuildId != null,
+        pendingPostId != null || pendingCompetitionId != null || pendingRecapGuildId != null ||
+            pendingApprovalsGuildId != null,
     )
     val lifecycleOwner = LocalLifecycleOwner.current
     // Every return to the app, not only a fresh start: it can sit in memory overnight.
@@ -192,6 +210,12 @@ fun GuildGainNavHost(
             recapViewModel.open(pendingRecapGuildId, pendingRecapDate)
             onRecapConsumed()
         }
+    }
+    // Kept current on every page change and return, so a new request shows without a restart.
+    // Not while the recap is up: closing it may have sent entries of its own.
+    val recapState by recapViewModel.state.collectAsState()
+    LaunchedEffect(lifecycleOwner, currentDestination?.route, recapState.visible) {
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) { approvalsViewModel.refresh() }
     }
     RecapDialog(
         viewModel = recapViewModel,
@@ -278,6 +302,20 @@ fun GuildGainNavHost(
                         onOpenCompetition = { id -> navController.navigate("competition/$id") },
                         onOpenGuild = { id -> navController.navigate("guild/$id") },
                         onOpenPost = { id -> navController.navigate("feed/$id") },
+                        waitingForMyVote = approvals.requests.filter { it.needsMyVote },
+                        onOpenApprovals = { navController.navigate("approvals") },
+                    )
+                }
+
+                composable(
+                    "approvals?guildId={guildId}",
+                    arguments = listOf(navArgument("guildId") { nullable = true }),
+                ) { entry ->
+                    ApprovalsScreen(
+                        viewModel = approvalsViewModel,
+                        guildId = entry.arguments?.getString("guildId"),
+                        unitSystem = homeViewModel.appSettings.collectAsState().value.unitSystem,
+                        onBack = { navController.popBackStack() },
                     )
                 }
 
@@ -324,6 +362,8 @@ fun GuildGainNavHost(
                     CompetitionDetailScreen(
                         competitionId = competitionId,
                         viewModel = competitionsViewModel,
+                        approvalsViewModel = approvalsViewModel,
+                        unitSystem = homeViewModel.appSettings.collectAsState().value.unitSystem,
                         onBack = { navController.popBackStack() },
                         onDeleted = {
                             homeViewModel.refresh(syncHealth = false)
@@ -347,6 +387,8 @@ fun GuildGainNavHost(
                         viewModel = guildsViewModel,
                         onBack = { navController.popBackStack() },
                         onOpenRecap = { recapViewModel.open(guildId) },
+                        newApprovals = approvals.requests.count { it.guildId == guildId && it.needsMyVote },
+                        onOpenApprovals = { navController.navigate("approvals?guildId=$guildId") },
                         onDeleted = {
                             competitionsViewModel.refreshAll()
                             homeViewModel.refresh(syncHealth = false)
@@ -363,6 +405,7 @@ fun GuildGainNavHost(
                         onOpenPost = { id -> navController.navigate("feed/$id") },
                         onOpenCompetition = { id -> navController.navigate("competition/$id") },
                         onOpenRecap = { id, date -> recapViewModel.open(id, date) },
+                        onOpenApprovals = { id -> navController.navigate("approvals?guildId=$id") },
                     )
                 }
 

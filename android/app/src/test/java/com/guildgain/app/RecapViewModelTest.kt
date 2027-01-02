@@ -14,6 +14,7 @@ import com.guildgain.app.data.repository.GuildGainRepository
 import com.guildgain.app.ui.feed.dayWindow
 import com.guildgain.app.ui.recap.CheckEntry
 import com.guildgain.app.ui.recap.RecapViewModel
+import com.guildgain.app.ui.recap.yesterdayWindow
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -62,6 +63,7 @@ class RecapViewModelTest {
         coEvery { repository.getGuildIds() } returns Result.success(listOf("g1", "g2"))
         coEvery { repository.getRecap(any(), any()) } answers { Result.success(recap(firstArg())) }
         coEvery { repository.getDayStatus(any(), any()) } returns Result.failure(IOException("not mine"))
+        coEvery { repository.getLogRequests() } returns Result.success(emptyList())
     }
 
     @After
@@ -184,7 +186,7 @@ class RecapViewModelTest {
     @Test
     fun `what is left yesterday is asked about first, then logged`() = runTest {
         unfinished()
-        coEvery { repository.logManualActivity(any()) } returns Result.success("log")
+        coEvery { repository.sendLogRequest(any()) } returns Result.success(lateEntry(status = "APPROVED"))
         val viewModel = model().apply { openIfDue() }
         assertEquals(listOf("c"), viewModel.state.value.due.map { it.challenge.id })
 
@@ -192,14 +194,14 @@ class RecapViewModelTest {
 
         assertTrue(viewModel.state.value.due.isEmpty())
         assertTrue(viewModel.state.value.visible)
-        coVerify(exactly = 1) { repository.logManualActivity(match { it.value == 40.0 }) }
+        coVerify(exactly = 1) { repository.sendLogRequest(match { it.value == 40.0 }) }
         coVerify(exactly = 2) { repository.getRecap("g1", any()) }
     }
 
     @Test
     fun `a failed log stays on the list with the reason`() = runTest {
         unfinished()
-        coEvery { repository.logManualActivity(any()) } returns Result.failure(IOException("offline"))
+        coEvery { repository.sendLogRequest(any()) } returns Result.failure(IOException("offline"))
         val viewModel = model().apply { openIfDue() }
 
         viewModel.checkOff(forty)
@@ -207,6 +209,27 @@ class RecapViewModelTest {
         assertEquals(1, viewModel.state.value.due.size)
         assertFalse(viewModel.state.value.logging)
         assertNotNull(viewModel.state.value.error)
+    }
+
+    @Test
+    fun `one that has to wait for the guild leaves the list and changes nothing yet`() = runTest {
+        unfinished()
+        coEvery { repository.sendLogRequest(any()) } returns Result.success(lateEntry())
+        val viewModel = model().apply { openIfDue() }
+
+        viewModel.checkOff(forty)
+
+        assertTrue(viewModel.state.value.due.isEmpty())
+        coVerify(exactly = 1) { repository.getRecap("g1", any()) }
+    }
+
+    @Test
+    fun `a challenge already waiting on the guild is not asked about again`() = runTest {
+        unfinished()
+        val day = yesterdayWindow().localDate
+        coEvery { repository.getLogRequests() } returns Result.success(listOf(lateEntry(mine = true, localDate = day)))
+
+        assertTrue(model().apply { openIfDue() }.state.value.due.isEmpty())
     }
 
     private val open = DayStatusDto(localDate = "2026-12-30", sessionCount = 1, canFinish = true)
@@ -228,7 +251,7 @@ class RecapViewModelTest {
         unfinished()
         coEvery { repository.getDayStatus("c", any()) } returnsMany
             listOf(Result.success(open.copy(sessionCount = 0, canFinish = false)), Result.success(open))
-        coEvery { repository.logManualActivity(any()) } returns Result.success("log")
+        coEvery { repository.sendLogRequest(any()) } returns Result.success(lateEntry(status = "APPROVED"))
         val viewModel = model().apply { openIfDue() }
         assertTrue(viewModel.state.value.unposted.isEmpty())
 
@@ -248,8 +271,8 @@ class RecapViewModelTest {
             Result.success(recap("g1").copy(challenges = listOf(short("c"), short("d"))))
         coEvery { repository.getCompetitionDetail(any()) } returns Result.failure(IOException("no policy"))
         coEvery { repository.getDayStatus("c", any()) } returns Result.success(open)
-        coEvery { repository.logManualActivity(any()) } returns Result.success("log")
-        coEvery { repository.logManualActivity(match { it.competitionId == "d" }) } returns
+        coEvery { repository.sendLogRequest(any()) } returns Result.success(lateEntry(status = "APPROVED"))
+        coEvery { repository.sendLogRequest(match { it.competitionId == "d" }) } returns
             Result.failure(IOException("offline"))
         val viewModel = model().apply { openIfDue() }
 
@@ -276,6 +299,6 @@ class RecapViewModelTest {
 
         assertTrue(viewModel.state.value.due.isEmpty())
         assertTrue(viewModel.state.value.visible)
-        coVerify(exactly = 0) { repository.logManualActivity(any()) }
+        coVerify(exactly = 0) { repository.sendLogRequest(any()) }
     }
 }

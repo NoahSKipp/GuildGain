@@ -2,6 +2,15 @@ package com.guildgain.app.ui.competitions
 
 import com.guildgain.app.ui.components.playerClockText
 import com.guildgain.app.ui.home.formatTimeRemaining
+import com.guildgain.app.core.network.dto.RecapChallengeDto
+import com.guildgain.app.core.prefs.UnitSystem
+import com.guildgain.app.ui.approvals.AddYesterdaySheet
+import com.guildgain.app.ui.approvals.ApprovalsViewModel
+import com.guildgain.app.ui.approvals.LateEntryCard
+import com.guildgain.app.ui.approvals.canAddYesterday
+import com.guildgain.app.ui.approvals.stillPostable
+import com.guildgain.app.ui.recap.recapWindow
+import com.guildgain.app.ui.recap.yesterdayWindow
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -16,6 +25,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import com.guildgain.app.ui.components.ChallengeDayNote
@@ -80,6 +90,8 @@ private val PLAYER_DATE = DateTimeFormatter.ofPattern("EEE, MMM d", Locale.US)
 fun CompetitionDetailScreen(
     competitionId: String,
     viewModel: CompetitionsViewModel,
+    approvalsViewModel: ApprovalsViewModel,
+    unitSystem: UnitSystem,
     onBack: () -> Unit,
     onDeleted: () -> Unit = onBack,
     finishViewModel: FinishDayViewModel = hiltViewModel(),
@@ -98,6 +110,18 @@ fun CompetitionDetailScreen(
     var showLogSheet by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
     var showStakeJoinDialog by remember { mutableStateOf(false) }
+    var showYesterdaySheet by remember { mutableStateOf(false) }
+    val approvals by approvalsViewModel.state.collectAsState()
+    val pendingPhotoId by viewModel.pendingPhotoId.collectAsState()
+    // Mine that are still waiting, or approved recently enough that their day can be posted.
+    val lateEntries = approvals.requests.filter {
+        it.mine && it.competitionId == competitionId && (it.pending || it.stillPostable())
+    }
+    com.guildgain.app.ui.components.TransientSnackbarEffect(
+        message = approvals.message,
+        snackbarHostState = snackbarHostState,
+        onConsumed = approvalsViewModel::clearMessage,
+    )
 
     LaunchedEffect(competitionId) {
         viewModel.open(competitionId)
@@ -405,6 +429,34 @@ fun CompetitionDetailScreen(
                 }
             }
 
+            val waitingForYesterday = lateEntries.any { it.pending && it.localDate == yesterdayWindow().localDate }
+            if (comp.canAddYesterday() && !waitingForYesterday) {
+                item {
+                    OutlinedButton(
+                        shape = MaterialTheme.shapes.small,
+                        onClick = { showYesterdaySheet = true },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text("Forgot yesterday?") }
+                }
+            }
+
+            items(lateEntries, key = { it.id }) { entry ->
+                LateEntryCard(
+                    request = entry,
+                    unitSystem = unitSystem,
+                    busy = entry.id in approvals.busy,
+                    onWithdraw = { approvalsViewModel.withdraw(entry.id) },
+                    onPost = {
+                        finishViewModel.open(
+                            competitionId,
+                            optional = true,
+                            window = recapWindow(entry.localDate),
+                            onNothingToPost = { finishViewModel.say("That day is already posted.") },
+                        )
+                    },
+                )
+            }
+
             if (sessions.isNotEmpty()) {
                 item {
                     CompetitionSessionsCard(
@@ -637,6 +689,34 @@ fun CompetitionDetailScreen(
                 },
             )
         }
+    }
+
+    if (showYesterdaySheet && comp != null) {
+        AddYesterdaySheet(
+            challenge = RecapChallengeDto(
+                id = comp.id,
+                name = comp.name,
+                unitLabel = comp.unitLabel,
+                sportCategory = comp.sportCategory,
+                metricType = comp.metricType,
+            ),
+            unitSystem = unitSystem,
+            photoId = pendingPhotoId,
+            // Weekly and monthly photos are checked by the server, which knows what was already added.
+            needsPhoto = comp.photoPolicy == "EVERY_LOG",
+            sending = approvals.sending,
+            error = approvals.sendError,
+            onSend = { request ->
+                approvalsViewModel.send(request) {
+                    showYesterdaySheet = false
+                    viewModel.lateEntrySent(competitionId)
+                }
+            },
+            onDismiss = {
+                showYesterdaySheet = false
+                approvalsViewModel.clearSendError()
+            },
+        )
     }
 
     if (showStakeJoinDialog && comp != null) {

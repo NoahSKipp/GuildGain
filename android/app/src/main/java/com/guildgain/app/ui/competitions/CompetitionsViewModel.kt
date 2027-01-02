@@ -114,6 +114,13 @@ class CompetitionsViewModel @Inject constructor(
         }
     }
 
+    /** The photo went with the entry; one that counted at once also changes the totals. */
+    fun lateEntrySent(competitionId: String) {
+        _pendingPhotoId.value = null
+        loadDetail(competitionId)
+        refreshLists()
+    }
+
     fun undoLog(entry: LoggedEntry) {
         viewModelScope.launch {
             repository.deleteActivity(entry.activityId)

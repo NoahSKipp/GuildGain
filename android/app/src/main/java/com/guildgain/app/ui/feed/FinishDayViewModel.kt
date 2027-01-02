@@ -86,7 +86,7 @@ class FinishDayViewModel @Inject constructor(
         viewModelScope.launch {
             repository.getDayStatus(competitionId, window)
                 .onSuccess {
-                    _status.value = it
+                    if (window == dayWindow()) _status.value = it
                     if (it.canFinish) {
                         _ui.value = FinishUi(competitionId, window, it, optional = optional)
                     } else {
@@ -114,7 +114,7 @@ class FinishDayViewModel @Inject constructor(
                 .onSuccess {
                     uploaded = null
                     _ui.value = null
-                    if (statusFor == current.competitionId) {
+                    if (statusFor == current.competitionId && current.window == dayWindow()) {
                         _status.value = current.status.copy(finished = true, canFinish = false)
                     }
                     onPosted()
@@ -130,6 +130,10 @@ class FinishDayViewModel @Inject constructor(
                     }
                 }
         }
+    }
+
+    fun say(text: String) {
+        _message.value = text
     }
 
     fun clearMessage() {

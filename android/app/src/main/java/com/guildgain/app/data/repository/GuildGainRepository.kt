@@ -38,6 +38,9 @@ import com.guildgain.app.core.network.dto.JoinCompetitionRequestDto
 import com.guildgain.app.core.network.dto.NotificationsResponseDto
 import com.guildgain.app.core.network.dto.PatchGuildPostRequestDto
 import com.guildgain.app.core.network.dto.ProgressPhotoDto
+import com.guildgain.app.core.network.dto.LogRequestDto
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import com.guildgain.app.core.network.dto.ResolveSuggestionRequestDto
 import com.guildgain.app.core.network.dto.StakeSuggestionDto
 import com.guildgain.app.core.network.dto.ActivitySyncResponseDto
@@ -274,6 +277,20 @@ class GuildGainRepository @Inject constructor(
         refreshProgress()
         saved.id
     }
+
+    suspend fun getLogRequests(): Result<List<LogRequestDto>> = attempt { api.getLogRequests().requests }
+
+    /** Comes back already approved when there is nobody else in the guild to ask. */
+    suspend fun sendLogRequest(req: ManualActivityRequestDto): Result<LogRequestDto> = attempt {
+        api.sendLogRequest(req).also { if (it.status == "APPROVED") refreshProgress() }
+    }
+
+    /** Null takes the vote back. */
+    suspend fun voteOnLogRequest(requestId: String, approve: Boolean?): Result<LogRequestDto> =
+        attempt { api.voteOnLogRequest(requestId, buildJsonObject { put("approve", approve) }) }
+
+    suspend fun withdrawLogRequest(requestId: String): Result<Unit> =
+        attempt { api.withdrawLogRequest(requestId) }
 
     /** Straight from the server, leaving the cached lists alone. */
     suspend fun activeCompetitions(): Result<List<CompetitionSummaryDto>> = attempt {

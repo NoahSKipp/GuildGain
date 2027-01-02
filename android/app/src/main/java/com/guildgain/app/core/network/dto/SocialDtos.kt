@@ -125,6 +125,14 @@ data class NotificationDto(
     val recapDate: String?
         get() = if (type == "ROAST") text("localDate") else null
 
+    /** The guild whose late entries a vote request or its outcome is about. */
+    val approvalsGuildId: String?
+        get() = if (type == "LOG_APPROVAL" || type == "LOG_RESULT") text("guildId") else null
+
+    /** The picture of whoever is asking for a vote. */
+    val avatarUrl: String?
+        get() = text("avatarUrl")
+
     /** The challenge a stake or tiebreaker message is about. */
     val competitionId: String?
         get() = if (type == "TIEBREAKER" || type == "REMINDER" || type.startsWith("STAKE_")) text("competitionId") else null

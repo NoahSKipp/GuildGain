@@ -87,6 +87,8 @@ import com.guildgain.app.ui.components.SharedQuickMetricLogSheet
 import com.guildgain.app.ui.components.formatDistanceValue
 import com.guildgain.app.ui.components.formatMetricValue
 import com.guildgain.app.ui.components.formatWeightValue
+import com.guildgain.app.core.network.dto.LogRequestDto
+import com.guildgain.app.ui.approvals.VoteCard
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -99,6 +101,8 @@ fun HomeScreen(
     onOpenCompetition: (String) -> Unit,
     onOpenGuild: (String) -> Unit,
     onOpenPost: (String) -> Unit,
+    waitingForMyVote: List<LogRequestDto>,
+    onOpenApprovals: () -> Unit,
     deletedPostId: String? = null,
     finishViewModel: FinishDayViewModel = hiltViewModel(),
     feedViewModel: FeedViewModel = hiltViewModel(),
@@ -248,6 +252,10 @@ fun HomeScreen(
                             unitSystem = appSettings.unitSystem,
                         )
                         return@LazyColumn
+                    }
+
+                    if (waitingForMyVote.isNotEmpty()) {
+                        item { VoteCard(waitingForMyVote, onOpenApprovals) }
                     }
 
                     item {

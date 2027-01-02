@@ -35,6 +35,8 @@ data class ManualActivityRequestDto(
     val weightKg: Double? = null,
     val recordedAt: String? = null,
     val progressPhotoId: String? = null,
+    /** Shown to the guild with an entry for a past day. */
+    val note: String? = null,
 )
 
 @Serializable

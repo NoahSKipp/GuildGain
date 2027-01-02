@@ -74,6 +74,8 @@ export const logRequestRoutes: FastifyPluginAsync<LogRequestRoutesOptions> = asy
         .map((m) => m.user);
       const mine = r.votes.find((v) => v.userId === viewerId);
       const photoId = (r.metadata as { progressPhotoId?: string } | null)?.progressPhotoId;
+      const votersWho = (approve: boolean) =>
+        r.votes.filter((v) => v.approve === approve).map((v) => ({ ...v.user, votedAt: v.updatedAt.toISOString() }));
       return {
         id: r.id,
         guildId,
@@ -93,9 +95,9 @@ export const logRequestRoutes: FastifyPluginAsync<LogRequestRoutesOptions> = asy
         mine: r.userId === viewerId,
         canVote: pending && r.closesAt > new Date() && voters.some((v) => v.id === viewerId),
         myVote: mine?.approve ?? null,
-        approvals: r.votes.filter((v) => v.approve).map((v) => v.user),
-        denials: r.votes.filter((v) => !v.approve).map((v) => v.user),
-        waiting: pending ? voters.filter((p) => !r.votes.some((v) => v.userId === p.id)) : [],
+        approvals: votersWho(true),
+        denials: votersWho(false),
+        waiting: voters.filter((p) => !r.votes.some((v) => v.userId === p.id)),
       };
     });
   }

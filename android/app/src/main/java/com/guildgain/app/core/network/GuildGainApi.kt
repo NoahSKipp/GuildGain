@@ -1,6 +1,10 @@
 package com.guildgain.app.core.network
 
 import com.guildgain.app.core.network.dto.CommentRequestDto
+import com.guildgain.app.core.network.dto.LogRequestDto
+import com.guildgain.app.core.network.dto.LogRequestsResponseDto
+import kotlinx.serialization.json.JsonObject
+import retrofit2.http.PUT
 import com.guildgain.app.core.network.dto.RecapDto
 import com.guildgain.app.core.network.dto.RoastDto
 import com.guildgain.app.core.network.dto.RoastRequestDto
@@ -266,6 +270,20 @@ interface GuildGainApi {
 
     @POST("api/v1/activities/manual")
     suspend fun logManualActivity(@Body request: ManualActivityRequestDto): ManualActivityResponseDto
+
+    // Entries for a past day, which the guild votes on
+    @GET("api/v1/log-requests")
+    suspend fun getLogRequests(): LogRequestsResponseDto
+
+    @POST("api/v1/log-requests")
+    suspend fun sendLogRequest(@Body request: ManualActivityRequestDto): LogRequestDto
+
+    // A JsonObject keeps an explicit null, which takes a vote back.
+    @PUT("api/v1/log-requests/{requestId}/vote")
+    suspend fun voteOnLogRequest(@Path("requestId") requestId: String, @Body vote: JsonObject): LogRequestDto
+
+    @DELETE("api/v1/log-requests/{requestId}")
+    suspend fun withdrawLogRequest(@Path("requestId") requestId: String)
 
     // Daily challenge posts and the activity feed
     @GET("api/v1/competitions/{competitionId}/day")

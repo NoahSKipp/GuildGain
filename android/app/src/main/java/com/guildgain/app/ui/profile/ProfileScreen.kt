@@ -87,6 +87,7 @@ fun ProfileScreen(
     val history by viewModel.xpHistory.collectAsState()
     val cachedActivities by viewModel.cachedActivities.collectAsState()
     val message by viewModel.message.collectAsState()
+    val logged by viewModel.logged.collectAsState()
     val notifications by viewModel.notifications.collectAsState()
     val unreadCount by viewModel.unreadCount.collectAsState()
     var showNotifications by remember { mutableStateOf(false) }
@@ -140,6 +141,12 @@ fun ProfileScreen(
         message = message,
         snackbarHostState = snackbarHostState,
         onConsumed = viewModel::clearMessage,
+    )
+    com.guildgain.app.ui.components.UndoLogSnackbarEffect(
+        entry = logged,
+        snackbarHostState = snackbarHostState,
+        onUndo = viewModel::undoLog,
+        onConsumed = viewModel::clearLogged,
     )
 
     if (showNotifications) {

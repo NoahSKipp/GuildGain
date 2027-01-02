@@ -93,6 +93,7 @@ fun CompetitionDetailScreen(
     val sessions by viewModel.sessions.collectAsState()
     val photos by viewModel.progressPhotos.collectAsState()
     val message by viewModel.message.collectAsState()
+    val logged by viewModel.logged.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     var showLogSheet by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
@@ -111,6 +112,13 @@ fun CompetitionDetailScreen(
         message = finishMessage,
         snackbarHostState = snackbarHostState,
         onConsumed = finishViewModel::clearMessage,
+    )
+    com.guildgain.app.ui.components.UndoLogSnackbarEffect(
+        entry = logged,
+        snackbarHostState = snackbarHostState,
+        onUndo = viewModel::undoLog,
+        onConsumed = viewModel::clearLogged,
+        held = finishUi != null,
     )
 
     // Reload whenever a session is added or removed.
@@ -397,6 +405,17 @@ fun CompetitionDetailScreen(
                 }
             }
 
+            if (sessions.isNotEmpty()) {
+                item {
+                    CompetitionSessionsCard(
+                        sessions = sessions,
+                        metricType = comp.metricType,
+                        unitLabel = comp.unitLabel,
+                        onDelete = { viewModel.deleteSession(competitionId, it.id) },
+                    )
+                }
+            }
+
             item {
                 val canChange = (comp.canDelete || (viewerId != null && comp.creatorId == viewerId)) &&
                     (comp.status == "ACTIVE" || comp.status == "UPCOMING")
@@ -557,17 +576,6 @@ fun CompetitionDetailScreen(
                 }
             }
 
-            if (sessions.isNotEmpty()) {
-                item {
-                    CompetitionSessionsCard(
-                        sessions = sessions,
-                        metricType = comp.metricType,
-                        unitLabel = comp.unitLabel,
-                        onDelete = { viewModel.deleteSession(competitionId, it.id) },
-                    )
-                }
-            }
-
             if (analytics != null && analytics.dailySeries.isNotEmpty()) {
                 item {
                     CompetitionTrajectoryChart(
@@ -623,6 +631,7 @@ fun CompetitionDetailScreen(
                         metricType = comp.metricType,
                         value = value,
                         exerciseName = exerciseName,
+                        unitLabel = comp.unitLabel,
                         onLogged = offerPost,
                     )
                 },

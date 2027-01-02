@@ -11,6 +11,8 @@ import com.guildgain.app.core.network.toUserErrorMessage
 import com.guildgain.app.core.prefs.AppSettingsState
 import com.guildgain.app.core.prefs.AppSettingsStore
 import com.guildgain.app.data.repository.GuildGainRepository
+import com.guildgain.app.ui.components.LoggedEntry
+import com.guildgain.app.ui.components.loggedStrength
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -38,6 +40,9 @@ class ProfileViewModel @Inject constructor(
 
     private val _message = MutableStateFlow<String?>(null)
     val message: StateFlow<String?> = _message.asStateFlow()
+
+    private val _logged = MutableStateFlow<LoggedEntry?>(null)
+    val logged: StateFlow<LoggedEntry?> = _logged.asStateFlow()
 
     private val _notifications = MutableStateFlow<List<NotificationDto>>(emptyList())
     val notifications: StateFlow<List<NotificationDto>> = _notifications.asStateFlow()
@@ -74,9 +79,26 @@ class ProfileViewModel @Inject constructor(
     fun logStrengthVolume(exerciseName: String, sets: Int, reps: Int, weightKg: Double) {
         viewModelScope.launch {
             repository.logManualStrengthVolume(null, exerciseName, sets, reps, weightKg)
-                .onSuccess { _message.value = "Logged $exerciseName" }
+                .onSuccess { id ->
+                    _logged.value = LoggedEntry(
+                        id,
+                        loggedStrength(exerciseName, sets, reps, weightKg, appSettings.value.unitSystem),
+                    )
+                }
                 .onFailure { _message.value = it.toUserErrorMessage("Failed to log workout") }
         }
+    }
+
+    fun undoLog(entry: LoggedEntry) {
+        viewModelScope.launch {
+            repository.deleteActivity(entry.activityId)
+                .onSuccess { _message.value = "Removed" }
+                .onFailure { _message.value = it.toUserErrorMessage("Unable to remove session") }
+        }
+    }
+
+    fun clearLogged() {
+        _logged.value = null
     }
 
     fun uploadAvatar(uri: Uri) {

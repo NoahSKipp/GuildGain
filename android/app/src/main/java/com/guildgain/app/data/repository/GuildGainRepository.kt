@@ -255,7 +255,7 @@ class GuildGainRepository @Inject constructor(
         reps: Int,
         weightKg: Double,
         progressPhotoId: String? = null,
-    ): Result<Unit> = logManualActivity(
+    ): Result<String> = logManualActivity(
         ManualActivityRequestDto(
             competitionId = competitionId,
             metricType = "VOLUME_KG",
@@ -268,9 +268,11 @@ class GuildGainRepository @Inject constructor(
         ),
     )
 
-    suspend fun logManualActivity(req: ManualActivityRequestDto): Result<Unit> = attempt {
-        api.logManualActivity(req.copy(recordedAt = req.recordedAt ?: Instant.now().toString()))
+    /** Gives back the saved log's id, so it can be undone. */
+    suspend fun logManualActivity(req: ManualActivityRequestDto): Result<String> = attempt {
+        val saved = api.logManualActivity(req.copy(recordedAt = req.recordedAt ?: Instant.now().toString()))
         refreshProgress()
+        saved.id
     }
 
     /** Straight from the server, leaving the cached lists alone. */
@@ -340,7 +342,10 @@ class GuildGainRepository @Inject constructor(
         attempt { api.getMyActivities(limit = 200, competitionId = competitionId).activities }
 
     suspend fun deleteActivity(activityId: String): Result<Unit> =
-        attempt { api.deleteActivity(activityId) }
+        attempt {
+            api.deleteActivity(activityId)
+            refreshProgress()
+        }
 
     suspend fun getProgressPhotos(competitionId: String): Result<List<ProgressPhotoDto>> =
         attempt { api.getProgressPhotos(competitionId).photos }

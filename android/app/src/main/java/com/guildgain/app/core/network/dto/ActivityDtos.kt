@@ -38,6 +38,11 @@ data class ManualActivityRequestDto(
 )
 
 @Serializable
+data class ManualActivityResponseDto(
+    val id: String,
+)
+
+@Serializable
 data class ActivityLogDto(
     val id: String,
     val competitionId: String? = null,

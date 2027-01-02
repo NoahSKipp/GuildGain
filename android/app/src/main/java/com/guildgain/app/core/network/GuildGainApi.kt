@@ -34,6 +34,7 @@ import com.guildgain.app.core.network.dto.LocalAuthResponseDto
 import com.guildgain.app.core.network.dto.LocalLoginRequestDto
 import com.guildgain.app.core.network.dto.LocalRegisterRequestDto
 import com.guildgain.app.core.network.dto.ManualActivityRequestDto
+import com.guildgain.app.core.network.dto.ManualActivityResponseDto
 import com.guildgain.app.core.network.dto.MeResponseDto
 import com.guildgain.app.core.network.dto.PreviewXpRequestDto
 import com.guildgain.app.core.network.dto.PreviewXpResponseDto
@@ -264,7 +265,7 @@ interface GuildGainApi {
     suspend fun syncActivities(@Body request: ActivitySyncRequestDto): ActivitySyncResponseDto
 
     @POST("api/v1/activities/manual")
-    suspend fun logManualActivity(@Body request: ManualActivityRequestDto)
+    suspend fun logManualActivity(@Body request: ManualActivityRequestDto): ManualActivityResponseDto
 
     // Daily challenge posts and the activity feed
     @GET("api/v1/competitions/{competitionId}/day")

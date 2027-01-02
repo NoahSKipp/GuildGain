@@ -184,7 +184,7 @@ class RecapViewModelTest {
     @Test
     fun `what is left yesterday is asked about first, then logged`() = runTest {
         unfinished()
-        coEvery { repository.logManualActivity(any()) } returns Result.success(Unit)
+        coEvery { repository.logManualActivity(any()) } returns Result.success("log")
         val viewModel = model().apply { openIfDue() }
         assertEquals(listOf("c"), viewModel.state.value.due.map { it.challenge.id })
 
@@ -228,7 +228,7 @@ class RecapViewModelTest {
         unfinished()
         coEvery { repository.getDayStatus("c", any()) } returnsMany
             listOf(Result.success(open.copy(sessionCount = 0, canFinish = false)), Result.success(open))
-        coEvery { repository.logManualActivity(any()) } returns Result.success(Unit)
+        coEvery { repository.logManualActivity(any()) } returns Result.success("log")
         val viewModel = model().apply { openIfDue() }
         assertTrue(viewModel.state.value.unposted.isEmpty())
 
@@ -248,7 +248,7 @@ class RecapViewModelTest {
             Result.success(recap("g1").copy(challenges = listOf(short("c"), short("d"))))
         coEvery { repository.getCompetitionDetail(any()) } returns Result.failure(IOException("no policy"))
         coEvery { repository.getDayStatus("c", any()) } returns Result.success(open)
-        coEvery { repository.logManualActivity(any()) } returns Result.success(Unit)
+        coEvery { repository.logManualActivity(any()) } returns Result.success("log")
         coEvery { repository.logManualActivity(match { it.competitionId == "d" }) } returns
             Result.failure(IOException("offline"))
         val viewModel = model().apply { openIfDue() }

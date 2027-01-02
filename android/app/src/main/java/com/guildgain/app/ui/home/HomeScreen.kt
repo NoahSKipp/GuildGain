@@ -111,6 +111,7 @@ fun HomeScreen(
     val dayStatus by finishViewModel.status.collectAsState()
     val finishUi by finishViewModel.ui.collectAsState()
     val finishMessage by finishViewModel.message.collectAsState()
+    val logged by viewModel.logged.collectAsState()
     val user by viewModel.user.collectAsState()
     val appSettings by viewModel.appSettings.collectAsState()
     val activeCompetitions by viewModel.activeCompetitions.collectAsState()
@@ -151,6 +152,13 @@ fun HomeScreen(
         message = finishMessage,
         snackbarHostState = snackbarHostState,
         onConsumed = finishViewModel::clearMessage,
+    )
+    com.guildgain.app.ui.components.UndoLogSnackbarEffect(
+        entry = logged,
+        snackbarHostState = snackbarHostState,
+        onUndo = viewModel::undoLog,
+        onConsumed = viewModel::clearLogged,
+        held = finishUi != null,
     )
 
     // Zero insets: the header pads itself below the status bar.
@@ -427,6 +435,7 @@ fun HomeScreen(
                     metricType = comp.metricType,
                     value = value,
                     exerciseName = exerciseName,
+                    unitLabel = unitLabel,
                     onLogged = { finishViewModel.offerAfterLog(comp.id, reached, user?.id) },
                 )
             },

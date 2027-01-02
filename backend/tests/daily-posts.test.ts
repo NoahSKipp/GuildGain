@@ -489,18 +489,18 @@ describe('activity feed', () => {
       await call(mate, 'POST', `/api/v1/feed/${postId}/like`);
       await call(owner, 'POST', `/api/v1/feed/${postId}/comments`, { text: 'ok' });
     }
+    // Query events can arrive just after the response, so settle before counting.
+    const settle = () => new Promise((done) => setTimeout(done, 200));
     const cost = async (url: string) => {
       const before = queries;
       expect((await call(mate, 'GET', url)).statusCode).toBe(200);
+      await settle();
       return queries - before;
     };
-    // Query events can arrive just after the response, so settle before counting.
-    await new Promise((done) => setTimeout(done, 200));
+    await settle();
     for (const path of ['/api/v1/feed', `/api/v1/guilds/${guildId}/posts`]) {
       const one = await cost(`${path}?limit=1`);
-      await new Promise((done) => setTimeout(done, 200));
       const many = await cost(`${path}?limit=5`);
-      await new Promise((done) => setTimeout(done, 200));
       expect(many, path).toBeLessThanOrEqual(one);
     }
   });

@@ -1,0 +1,213 @@
+name: Auto-merge Divyanshu's pull requests
+
+# Checks a pull request from Divyanshu together with main: every test, type checks and a release
+# build of the app. If all pass it is merged, and the app release and server image it needs start.
+# Changes that could lose data or weaken the checks wait for the owner. Drafts are left alone.
+#
+# pull_request_target runs the copy of this file on main, so a pull request cannot change its own
+# rules. The jobs that run code from the pull request get a read-only token and no secrets.
+on:
+  pull_request_target:
+    branches: [main]
+    types: [opened, reopened, synchronize, ready_for_review]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: "Number of a pull request to check again"
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: auto-merge-${{ github.event.pull_request.number || inputs.pr }}
+  cancel-in-progress: true
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: read
+    outputs:
+      ok: ${{ steps.look.outputs.ok }}
+      sha: ${{ steps.look.outputs.sha }}
+      android: ${{ steps.look.outputs.android }}
+      backend: ${{ steps.look.outputs.backend }}
+      web: ${{ steps.look.outputs.web }}
+      image: ${{ steps.look.outputs.image }}
+      hold: ${{ steps.look.outputs.hold }}
+    steps:
+      - name: Look at the pull request
+        id: look
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number || inputs.pr }}
+          AUTHOR_ID: "91070481" # Divyanshu411; the number stays the same if the name changes
+        run: |
+          [[ "$PR" =~ ^[0-9]+$ ]] || { echo "Not a pull request number"; exit 1; }
+          pr=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR")
+          ok=$(jq -r --argjson author "$AUTHOR_ID" --arg repo "$GITHUB_REPOSITORY" '
+            .state == "open" and (.draft | not) and .user.id == $author
+            and .base.ref == "main" and .head.repo.full_name == $repo' <<< "$pr")
+          changes=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files?per_page=100" --jq '.[]' | jq -s .)
+          files=$(jq -r '.[] | .filename, (.previous_filename // empty)' <<< "$changes")
+          touches() { grep -qE "$1" <<< "$files" && echo true || echo false; }
+          # What the owner should look at first. GitHub also refuses to let a workflow merge .github/.
+          hold=$(jq -r '
+            def any_file(f): any(.[]; f);
+            def added: (.patch // "") | split("\n") | map(select(startswith("+"))) | join("\n");
+            def migration: .filename | test("^backend/prisma/migrations/");
+            [
+              (if any_file(.filename, .previous_filename // "" | startswith(".github/"))
+                then "it changes how releases are built or merged (`.github/`)" else empty end),
+              (if any_file(.filename | test("^android/(gradlew|gradle/wrapper/)|^android/app/build\\.gradle"))
+                then "it changes the app build setup" else empty end),
+              (if any_file(migration and (added | test("drop\\s+(table|column|schema|type)|truncate|delete\\s+from"; "i")))
+                then "a database migration deletes data" else empty end),
+              (if any_file(migration and .status != "added")
+                then "it edits a database migration that already exists" else empty end),
+              (if any_file(migration and .patch == null)
+                then "a database migration is too large to check" else empty end),
+              (if any_file(.status == "removed" and (.filename | test("/tests?/")))
+                then "it deletes tests" else empty end)
+            ] | join("; ")' <<< "$changes")
+          {
+            echo "ok=$ok"
+            echo "sha=$(jq -r .head.sha <<< "$pr")"
+            echo "android=$(touches '^android/')"
+            echo "backend=$(touches '^backend/')"
+            echo "web=$(touches '^web/')"
+            echo "image=$(files=$(grep -v '^backend/tests/' <<< "$files" || true); touches '^(backend/|web/|docker-compose\.yml$)')"
+            echo "hold=$hold"
+          } | tee -a "$GITHUB_OUTPUT"
+
+  android:
+    needs: gate
+    if: needs.gate.outputs.ok == 'true' && needs.gate.outputs.android == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - &checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.gate.outputs.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - &with-main
+        name: Combine with main
+        run: |
+          git fetch -q "https://github.com/$GITHUB_REPOSITORY" main
+          git -c user.name=ci -c user.email=ci@localhost merge --no-edit FETCH_HEAD
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Set up Android SDK packages
+        run: |
+          SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager | sort -V | tail -n 1)
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" "platforms;android-36" "build-tools;35.0.0"
+      - name: Unit tests and release build
+        working-directory: android
+        run: sh ./gradlew testDebugUnitTest assembleRelease --no-daemon
+
+  backend:
+    needs: gate
+    if: needs.gate.outputs.ok == 'true' && needs.gate.outputs.backend == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: guildgain
+          POSTGRES_PASSWORD: guildgain
+          POSTGRES_DB: guildgain
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U guildgain" --health-interval 3s --health-retries 20
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+    env:
+      DATABASE_URL: postgresql://guildgain:guildgain@127.0.0.1:5432/guildgain?schema=public
+      REDIS_URL: redis://127.0.0.1:6379
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - *checkout
+      - *with-main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm ci
+      - run: npx prisma generate
+      - run: npm run typecheck
+      - run: npx prisma migrate deploy
+      # The suites clear the database they use, so every file gets a fresh copy of the migrated one.
+      - name: Tests
+        run: |
+          failed=""
+          for file in tests/*.test.ts; do
+            db="t_$(basename "$file" .test.ts | tr -c 'a-z0-9\n' _)"
+            psql -q "${DATABASE_URL%/*}/postgres" -c "CREATE DATABASE $db TEMPLATE guildgain"
+            DATABASE_URL="${DATABASE_URL%/*}/$db?schema=public" npx vitest run "$file" || failed="$failed $file"
+          done
+          if [ -n "$failed" ]; then echo "::error::Failed:$failed"; exit 1; fi
+
+  web:
+    needs: gate
+    if: needs.gate.outputs.ok == 'true' && needs.gate.outputs.web == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - *checkout
+      - *with-main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run build
+
+  merge:
+    needs: [gate, android, backend, web]
+    # Skipped checks are fine (that part did not change); failed or cancelled ones are not.
+    if: >-
+      always() && needs.gate.outputs.ok == 'true'
+      && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      PR: ${{ github.event.pull_request.number || inputs.pr }}
+      SHA: ${{ needs.gate.outputs.sha }}
+    steps:
+      - name: Leave it to the owner
+        if: needs.gate.outputs.hold != ''
+        env:
+          HOLD: ${{ needs.gate.outputs.hold }}
+        run: |
+          gh pr comment "$PR" --edit-last --create-if-none --body \
+            "The checks passed, but this needs to be looked at and merged by hand: $HOLD."
+      - name: Merge
+        if: needs.gate.outputs.hold == ''
+        # Only the commit that was tested: a newer push is refused here and gets its own run.
+        run: gh api -X PUT "repos/$GH_REPO/pulls/$PR/merge" -f merge_method=merge -f sha="$SHA"
+      # A merge made by a workflow does not start other workflows by itself.
+      - name: Release the app
+        if: needs.gate.outputs.hold == '' && needs.gate.outputs.android == 'true'
+        run: gh workflow run android-release.yml --ref main
+      - name: Build the server image
+        if: needs.gate.outputs.hold == '' && needs.gate.outputs.image == 'true'
+        run: gh workflow run docker.yml --ref main

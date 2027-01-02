@@ -125,7 +125,7 @@ export async function closeDueLogRequests(
       type: 'LOG_RESULT',
       title: approved ? 'Your entry was approved' : 'Your entry was not approved',
       body: approved
-        ? `${request.competition.name}: it now counts for yesterday.`
+        ? `${request.competition.name}: your late entry now counts.`
         : `${request.competition.name}: nothing was added.`,
       data: { requestId: request.id, guildId },
     });

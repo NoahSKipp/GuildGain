@@ -229,6 +229,28 @@ describe('adding to yesterday', () => {
     expect((await prisma.competition.findUniqueOrThrow({ where: { id } })).winnerUserId).toBe(sender.id);
   });
 
+  it('can still be posted once approved, though its day has gone by', async () => {
+    const { sender, voters, id } = await setup(2);
+    const req = await send(sender, id);
+    await vote(voters[0]!, req, true);
+    await close();
+    // Two days on from the entry's day, just after the vote closed.
+    const day = new Date(Date.now() - 2 * DAY);
+    const date = day.toISOString().slice(0, 10);
+    const window = { localDate: date, dayStart: `${date}T00:00:00.000Z`, dayEnd: `${date}T23:59:59.999Z` };
+    const post = () => call(sender, 'POST', `/competitions/${id}/finish-day`, window);
+    await prisma.logRequest.update({
+      where: { id: req },
+      data: { localDate: date, closesAt: new Date(Date.now() - 2 * DAY) },
+    });
+    await prisma.activityLog.updateMany({ where: { userId: sender.id }, data: { localDate: date, recordedAt: day } });
+
+    expect((await post()).statusCode).toBe(400);
+    await prisma.logRequest.update({ where: { id: req }, data: { closesAt: new Date() } });
+    const posted = await post();
+    expect(posted.statusCode, posted.body).toBeLessThan(300);
+  });
+
   it('keeps a streak that the late day completes', async () => {
     const { sender, voters, id } = await setup(2);
     await prisma.activityLog.create({

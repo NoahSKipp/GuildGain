@@ -133,6 +133,7 @@ jobs:
     env:
       DATABASE_URL: postgresql://guildgain:guildgain@127.0.0.1:5432/guildgain?schema=public
       REDIS_URL: redis://127.0.0.1:6379
+      UPLOAD_DIR: /tmp/uploads
     defaults:
       run:
         working-directory: backend

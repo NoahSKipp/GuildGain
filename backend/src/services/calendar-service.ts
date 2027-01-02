@@ -130,14 +130,26 @@ export async function calendarsOf(
 export const logsUntil = (c: { startDate: string | null; endTime: Date }): Date =>
   isPersonal(c) ? new Date(c.endTime.getTime() + 26 * 3_600_000) : c.endTime;
 
-/**
- * A challenge as one person sees it: their own window, and never the creator's zone
- * where the challenge runs on personal days.
- */
-export function viewedBy(c: Dated, userTimezone: string | null, participant: boolean) {
+/** A zone as others may see it: how far from UTC, without naming the place. */
+function offsetOnly(zone: string, now = new Date()): string {
+  const minutes = offsetMinutes(now, zone);
+  if (minutes === 0) return 'UTC';
+  const two = (n: number) => String(n).padStart(2, '0');
+  const size = Math.abs(minutes);
+  return `${minutes < 0 ? '-' : '+'}${two(Math.floor(size / 60))}:${two(size % 60)}`;
+}
+
+/** A challenge as one person sees it: their own window, and never another player's zone. */
+export function viewedBy(c: Dated, userTimezone: string | null, participant: boolean, isCreator: boolean) {
   const rules = parseRulesConfig(c.rulesConfig);
   if (!c.startDate || !c.endDate) {
-    return { personalDays: false, startTime: c.startTime, endTime: c.endTime, rulesConfig: rules };
+    const named = isCreator || !rules || rules.timezone === userTimezone;
+    return {
+      personalDays: false,
+      startTime: c.startTime,
+      endTime: c.endTime,
+      rulesConfig: named ? rules : { ...rules, timezone: offsetOnly(rules.timezone || 'UTC') },
+    };
   }
   const zone = zoneFor(c, userTimezone);
   const midnight = startOfDate(c.startDate, zone);
@@ -157,7 +169,8 @@ export function clockFor(
   now = new Date(),
 ) {
   if (!userTimezone) return {};
-  const { zone, today } = calendarFor(c, p, userTimezone, now);
+  const { zone, today, endDate } = calendarFor(c, p, userTimezone, now);
+  if (today > endDate) return {};
   return {
     localDate: today,
     utcOffsetMinutes: offsetMinutes(now, userTimezone),

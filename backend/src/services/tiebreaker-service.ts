@@ -318,8 +318,8 @@ async function step(
           deadline: new Date(window.dayEnds.at(-1)!.getTime() + graceMs(rule)),
         },
         isPersonal(competition)
-          ? `Chosen: ${label}. It starts ${weekend ? 'on your Saturday' : 'at your next midnight'}.`
-          : `Chosen: ${label}. ${weekend ? 'It starts on Saturday' : 'It starts at the next midnight'} (${timezone} time).`,
+          ? `Chosen: ${label}. It starts at midnight${weekend ? ' on Saturday' : ''}; the challenge page shows your start time.`
+          : `Chosen: ${label}. ${weekend ? 'It starts on Saturday' : 'It starts at the next midnight'} on this challenge's clock.`,
       );
     }
 

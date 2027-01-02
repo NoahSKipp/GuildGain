@@ -1,4 +1,4 @@
-import { calendarsOf, logsUntil } from './calendar-service.js';
+import { calendarsOf, logsUntil, personalDates } from './calendar-service.js';
 import { logDate } from './day-service.js';
 import { payOut, tiedForFirst } from './payout.js';
 import { openTiebreaker } from './tiebreaker-service.js';
@@ -259,6 +259,9 @@ export async function getCurrentPeriodForUser(
       });
 
   const calendars = await calendarsOf(prisma, competition, now);
+  const mine = userId ? calendars.get(userId) : undefined;
+  // Nothing is due on a date the player does not have: before their first, or after their last.
+  if (mine && (mine.today < mine.startDate || mine.today > mine.endDate)) return null;
   const evalResult = evaluateParticipantLogs({
     logs,
     competitionId: competition.id,
@@ -270,7 +273,7 @@ export async function getCurrentPeriodForUser(
     rules,
     now,
     finalizeAllPeriods: false,
-    calendar: userId ? calendars.get(userId) : undefined,
+    calendar: mine,
   });
 
   if (
@@ -693,6 +696,7 @@ export async function previewCompetitionXp(input: {
   endTime?: string | null;
   unitLabel?: string | null;
   rulesConfig?: CompetitionRulesConfig | null;
+  userTimezone?: string | null;
 }) {
   const start = input.startTime ? new Date(input.startTime) : new Date();
   const end = input.endTime
@@ -705,7 +709,9 @@ export async function previewCompetitionXp(input: {
       : input.durationHours,
   );
 
+  const zone = input.rulesConfig?.timezone || input.userTimezone;
   const schedulePreview = previewCompetitionSchedule({
+    dates: zone ? personalDates(input.winCondition, start, end, zone) : null,
     startTime: start,
     endTime: end,
     metricType: input.metricType,

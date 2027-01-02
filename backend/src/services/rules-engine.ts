@@ -403,6 +403,8 @@ export function previewCompetitionSchedule(params: {
   targetValue?: number | null;
   unitLabel?: string | null;
   rulesConfig?: CompetitionRulesConfig | null;
+  /** The dates of a challenge on personal days; its instants can span one more. */
+  dates?: { startDate: string; endDate: string } | null;
 }): SchedulePreview {
   const unit = params.unitLabel?.trim() || params.rulesConfig?.unitLabel?.trim() || '';
   if (!params.rulesConfig || params.rulesConfig.cadence === 'NONE') {
@@ -415,12 +417,9 @@ export function previewCompetitionSchedule(params: {
     };
   }
 
-  const periods = generatePeriodSchedule(
-    params.startTime,
-    params.endTime,
-    params.rulesConfig,
-    params.targetValue,
-  );
+  const periods = params.dates
+    ? scheduleBetween(params.dates.startDate, params.dates.endDate, params.rulesConfig, params.targetValue)
+    : generatePeriodSchedule(params.startTime, params.endTime, params.rulesConfig, params.targetValue);
   const cumulativeTarget = round2(periods.reduce((sum, p) => sum + p.target, 0));
 
   const candidateIndices = new Set<number>();

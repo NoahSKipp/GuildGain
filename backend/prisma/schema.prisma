@@ -114,6 +114,8 @@ model ServerSettings {
 
 model User {
   timezone         String?
+  /// The latest date the phone has reported from, on its own calendar.
+  lastSeenDate     String?   @map("last_seen_date")
   id               String    @id @default(uuid()) @db.Uuid
   authentikSub     String?   @unique @map("authentik_sub")
   username         String    @unique

@@ -469,6 +469,14 @@ describe('a member whose day is still open', () => {
     await prisma.user.update({ where: { id: mate.id }, data: { timezone: null } });
   });
 
+  it('cannot be roasted on an unreported zone while the challenge says still going', async () => {
+    const id = await challenge(quota(5, { timezone: 'Pacific/Pago_Pago' }));
+    await log(owner, id, 5);
+    at(2);
+    expect(row(await recap(), mate)).toMatchObject({ stillGoing: true });
+    expect((await roast()).statusCode).toBe(409);
+  });
+
   it('cannot be roasted until it is over where they are', async () => {
     const id = await challenge(quota(5));
     await log(owner, id, 5);

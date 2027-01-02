@@ -126,7 +126,7 @@ export const competitionRoutes: FastifyPluginAsync<CompetitionRoutesOptions> = a
     if (!parsed.success) {
       return reply.code(400).send({ error: 'Validation Error', details: parsed.error.flatten() });
     }
-    return previewCompetitionXp(parsed.data);
+    return previewCompetitionXp({ ...parsed.data, userTimezone: request.user.timezone });
   });
 
   fastify.get('/api/v1/competitions', async (request, reply) => {
@@ -201,7 +201,7 @@ export const competitionRoutes: FastifyPluginAsync<CompetitionRoutesOptions> = a
           targetValue: c.targetValue,
           unitLabel: c.unitLabel ?? null,
           currentPeriod,
-          ...timesAndRules(viewedBy(c, request.user.timezone, Boolean(myEntry))),
+          ...timesAndRules(viewedBy(c, request.user.timezone, Boolean(myEntry), c.creatorId === request.user.id)),
           status: c.status,
           calculatedXpPool: c.calculatedXpPool,
           photoPolicy: c.photoPolicy,
@@ -284,7 +284,12 @@ export const competitionRoutes: FastifyPluginAsync<CompetitionRoutesOptions> = a
       });
     }
 
+    // With no zone from anywhere, dates could be a day off, so the challenge keeps the shared clock.
+    const zone = rulesConfig?.timezone || request.user.timezone;
+    const dates = zone ? personalDates(data.winCondition, startTime, endTime, zone) : null;
+
     const schedulePreview = previewCompetitionSchedule({
+      dates,
       startTime,
       endTime,
       metricType: data.metricType,
@@ -347,13 +352,6 @@ export const competitionRoutes: FastifyPluginAsync<CompetitionRoutesOptions> = a
     });
 
     const jsonRules = rulesConfig ? (rulesConfig as Prisma.InputJsonValue) : Prisma.DbNull;
-
-    const dates = personalDates(
-      data.winCondition,
-      startTime,
-      endTime,
-      rulesConfig?.timezone || request.user.timezone || 'UTC',
-    );
 
     const created = await opts.prisma.$transaction(async (tx) => {
       let templateId = data.templateId ?? null;
@@ -463,7 +461,7 @@ export const competitionRoutes: FastifyPluginAsync<CompetitionRoutesOptions> = a
       winCondition: created.competition.winCondition,
       targetValue: created.competition.targetValue,
       unitLabel: created.competition.unitLabel,
-      ...timesAndRules(viewedBy(created.competition, request.user.timezone, true)),
+      ...timesAndRules(viewedBy(created.competition, request.user.timezone, true, true)),
       status: created.competition.status,
       calculatedXpPool: created.competition.calculatedXpPool,
       photoPolicy: created.competition.photoPolicy,
@@ -558,7 +556,7 @@ export const competitionRoutes: FastifyPluginAsync<CompetitionRoutesOptions> = a
         ? 0
         : competition.calculatedXpPool - firstPlaceXp;
 
-    const seen = viewedBy(competition, request.user.timezone, isParticipant);
+    const seen = viewedBy(competition, request.user.timezone, isParticipant, competition.creatorId === request.user.id);
     const rulesConfig = seen.rulesConfig;
     const currentPeriod = await getCurrentPeriodForUser(
       opts.prisma,
@@ -570,6 +568,9 @@ export const competitionRoutes: FastifyPluginAsync<CompetitionRoutesOptions> = a
     const schedulePreview = previewCompetitionSchedule({
       startTime: seen.startTime,
       endTime: seen.endTime,
+      dates: competition.startDate && competition.endDate
+        ? { startDate: competition.startDate, endDate: competition.endDate }
+        : null,
       metricType: competition.metricType,
       winCondition: competition.winCondition,
       targetValue: competition.targetValue,

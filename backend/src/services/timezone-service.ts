@@ -1,6 +1,20 @@
 import type { PrismaClient, User } from '@prisma/client';
-import { refreshBounds, zoneFor } from './calendar-service.js';
+import { missedBeforeJoining, refreshBounds } from './calendar-service.js';
 import { addDays, dateIn, isZone } from './day-service.js';
+import { bridgeStreak } from './streak-service.js';
+
+/**
+ * Dates that went by between the last one the phone reported from and today where it is now,
+ * without having closed where it was: nobody could have played them.
+ */
+function jumpedDates(user: User, zone: string, now: Date): string[] {
+  const oldToday = dateIn(now, user.timezone!);
+  const unseen = user.lastSeenDate ? addDays(user.lastSeenDate, 1) : addDays(oldToday, 1);
+  const newToday = dateIn(now, zone);
+  const dates: string[] = [];
+  for (let d = unseen > oldToday ? unseen : oldToday; d < newToday; d = addDays(d, 1)) dates.push(d);
+  return dates;
+}
 
 /** Keeps the zone the player's phone says it is in; anything but a real zone name is ignored. */
 export async function recordTimezone(
@@ -9,7 +23,13 @@ export async function recordTimezone(
   header: unknown,
   now = new Date(),
 ): Promise<User> {
-  if (!isZone(header) || header === user.timezone) return user;
+  if (!isZone(header)) return user;
+  const today = dateIn(now, header);
+  const seen = user.lastSeenDate && user.lastSeenDate > today ? user.lastSeenDate : today;
+  if (header === user.timezone) {
+    if (seen === user.lastSeenDate) return user;
+    return prisma.user.update({ where: { id: user.id }, data: { lastSeenDate: seen } });
+  }
 
   const playing = await prisma.competitionParticipant.findMany({
     where: {
@@ -18,26 +38,34 @@ export async function recordTimezone(
     },
     include: { competition: true },
   });
+  // A first report says where they are, not where they have been.
+  const jumped = user.timezone ? jumpedDates(user, header, now) : [];
   for (const p of playing) {
-    const { startDate, endDate } = p.competition;
-    const oldToday = dateIn(now, zoneFor(p.competition, user.timezone));
-    const newToday = dateIn(now, header);
-    const yesterday = addDays(oldToday, -1);
-    // Flying east: dates jumped over in the air are nobody's fault.
-    const skipped = new Set(p.skippedDates);
-    for (let d = addDays(oldToday, 1); d < newToday && d <= endDate!; d = addDays(d, 1)) {
-      if (d >= startDate!) skipped.add(d);
+    const c = p.competition;
+    let data: { closedThrough?: string; skippedDates: string[] };
+    if (user.timezone) {
+      const yesterday = addDays(dateIn(now, user.timezone), -1);
+      data = {
+        closedThrough: p.closedThrough && p.closedThrough > yesterday ? p.closedThrough : yesterday,
+        skippedDates: [...new Set([...p.skippedDates, ...jumped.filter((d) => d >= c.startDate! && d <= c.endDate!)])],
+      };
+    } else {
+      // Which dates were over when they joined was guessed from the challenge's zone; work it out again.
+      const atCreation = p.joinedAt.getTime() - c.createdAt.getTime() < 60_000;
+      const joined = atCreation && c.startTime < p.joinedAt ? c.startTime : p.joinedAt;
+      data = { skippedDates: missedBeforeJoining(c, header, joined) };
     }
     await prisma.competitionParticipant.update({
       where: { competitionId_userId: { competitionId: p.competitionId, userId: user.id } },
-      data: {
-        closedThrough: p.closedThrough && p.closedThrough > yesterday ? p.closedThrough : yesterday,
-        skippedDates: [...skipped],
-      },
+      data,
     });
   }
+  await bridgeStreak(prisma, user.id, jumped);
 
-  const updated = await prisma.user.update({ where: { id: user.id }, data: { timezone: header } });
+  const updated = await prisma.user.update({
+    where: { id: user.id },
+    data: { timezone: header, lastSeenDate: seen },
+  });
   for (const p of playing) await refreshBounds(prisma, p.competitionId, now);
   return updated;
 }

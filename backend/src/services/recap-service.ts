@@ -363,7 +363,7 @@ export async function missedDay(
 ): Promise<boolean> {
   const history = await loadHistory(prisma, guildId, window.dayStart, window.dayEnd);
   return challengesOn(history, window, new Date()).some((c) =>
-    c.members.some((m) => m.user.id === userId && m.status !== 'DONE'),
+    c.members.some((m) => m.user.id === userId && m.status !== 'DONE' && !m.stillGoing),
   );
 }
 

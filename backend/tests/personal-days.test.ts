@@ -9,6 +9,7 @@ import { addDays, dateIn, startOfDate } from '../src/services/day-service.js';
 import { competitionRulesConfigSchema, evaluateParticipantLogs } from '../src/services/rules-engine.js';
 import { invalidateServerSettingsCache } from '../src/services/server-settings-service.js';
 import { recordTimezone } from '../src/services/timezone-service.js';
+import { recordActivityStreak } from '../src/services/streak-service.js';
 
 // These tests delete all data: point DATABASE_URL at a throwaway database.
 const DATABASE_URL =
@@ -151,22 +152,107 @@ describe("each participant's calendar", () => {
     expect((await seat(id, creator)).skippedDates).toEqual([]);
   });
 
+  /** A phone report from [zone] at [hours] after 00:00 UTC of a date three days out. */
+  const report = async (who: Member, zone: string, hours: number) => {
+    const user = await prisma.user.findUniqueOrThrow({ where: { id: who.id } });
+    await recordTimezone(prisma, user, zone, new Date(day(3).getTime() + hours * 3_600_000));
+  };
+  const D = (days = 0) => addDays(dateIn(day(3), 'UTC'), days);
+  const span = (id: string) =>
+    prisma.competition.update({ where: { id }, data: { startDate: D(-3), endDate: D(6) } });
+
   it('skips the dates jumped over flying east and never reopens one flying west', async () => {
     const who = await register('fay');
-    await call(who, 'GET', '/activities/me', undefined, 'Pacific/Pago_Pago');
-    const id = await challenge(who, { startTime: '2027-01-02T00:00:00Z', durationHours: 240 });
+    await report(who, 'Pacific/Pago_Pago', 9);
+    const id = await challenge(who, { durationHours: 240 });
+    await span(id);
     const fly = async (zone: string) => {
-      const user = await prisma.user.findUniqueOrThrow({ where: { id: who.id } });
-      await recordTimezone(prisma, user, zone, new Date('2027-01-05T10:00:00Z'));
+      await report(who, zone, 10);
       return seat(id, who);
     };
-    await prisma.competition.update({ where: { id }, data: { startDate: '2027-01-02', endDate: '2027-01-11' } });
-    expect((await fly('Pacific/Kiritimati')).skippedDates).toEqual(['2027-01-05']);
+    expect((await fly('Pacific/Kiritimati')).skippedDates).toEqual([D()]);
     const closed = [(await fly('Pacific/Pago_Pago')).closedThrough!];
     closed.push((await fly('Pacific/Kiritimati')).closedThrough!);
     closed.push((await fly('Pacific/Pago_Pago')).closedThrough!);
     expect(closed).toEqual([...closed].sort());
-    expect((await seat(id, who)).skippedDates).toEqual(['2027-01-05']);
+    expect((await seat(id, who)).skippedDates).toEqual([D()]);
+  });
+
+  it('forgives a date spent in the air and keeps the day streak', async () => {
+    const who = await register('nan');
+    // 22:00 on the eve in Los Angeles, then 08:00 two dates on in Auckland.
+    await report(who, 'America/Los_Angeles', 6);
+    const id = await challenge(who, { durationHours: 240 });
+    await span(id);
+    await prisma.user.update({ where: { id: who.id }, data: { currentStreak: 3, lastActivityDate: new Date(D(-1)) } });
+    await report(who, 'Pacific/Auckland', 19);
+    expect((await seat(id, who)).skippedDates).toEqual([D()]);
+    await recordActivityStreak(prisma, who.id, D(1));
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: who.id } })).currentStreak).toBe(4);
+  });
+
+  const inZone = (timezone: string) => ({
+    rulesConfig: { timezone, cadence: 'DAILY', progression: { type: 'FIXED', baseTarget: 10 } },
+  });
+
+  it("does not close a date from the creator's zone on a first report", async () => {
+    const [creator, west] = [await register('ora'), await register('pim')];
+    const id = await challenge(creator, { invitedUserIds: [west.id], ...inZone('Pacific/Kiritimati') });
+    await call(west, 'GET', '/activities/me', undefined, 'Pacific/Pago_Pago');
+    expect((await seat(id, west)).closedThrough).toBeNull();
+  });
+
+  it('skips the dates already over on a first report from further east', async () => {
+    const [creator, east] = [await register('quin'), await register('rex')];
+    const id = await challenge(creator, { invitedUserIds: [east.id], ...inZone('Pacific/Pago_Pago') });
+    await call(east, 'GET', '/activities/me', undefined, 'Pacific/Kiritimati');
+    expect((await seat(id, east)).skippedDates).toContain((await row(id)).startDate);
+    expect((await seat(id, east)).closedThrough).toBeNull();
+  });
+
+  it('stores a target for the dates it actually runs', async () => {
+    const who = await register('sol');
+    const start = new Date(day(5).getTime() + 15 * 3_600_000);
+    const id = await challenge(who, {
+      winCondition: 'GOAL_COMPLETION', startTime: start.toISOString(), durationHours: 168,
+      rulesConfig: { timezone: 'UTC', cadence: 'WEEKLY', progression: { type: 'FIXED', baseTarget: 10 } },
+    });
+    expect((await row(id)).targetValue).toBe(10);
+    const preview = await call(who, 'POST', '/competitions/preview-xp', {
+      sportCategory: 'STRENGTH', metricType: 'REPS', winCondition: 'GOAL_COMPLETION', durationHours: 168,
+      activeParticipants: 2, startTime: start.toISOString(),
+      endTime: new Date(start.getTime() + 168 * 3_600_000).toISOString(),
+      rulesConfig: { timezone: 'UTC', cadence: 'WEEKLY', progression: { type: 'FIXED', baseTarget: 10 } },
+    });
+    expect(preview.json().schedulePreview, preview.body).toMatchObject({ cumulativeTarget: 10 });
+  });
+
+  it('shows no quota or clock on a date the player does not have', async () => {
+    const who = await register('tam');
+    await call(who, 'GET', '/activities/me', undefined, 'UTC');
+    const id = await challenge(who, { durationHours: 168 });
+    const seen = async (from: number, to: number) => {
+      await prisma.competition.update({
+        where: { id },
+        data: { startDate: dateIn(day(from), 'UTC'), endDate: dateIn(day(to), 'UTC') },
+      });
+      return (await call(who, 'GET', `/competitions/${id}`)).json();
+    };
+    const over = await seen(-6, -1);
+    expect(over.currentPeriod).toBeNull();
+    expect(over.participants[0].dayEndsAt).toBeUndefined();
+    expect((await seen(1, 6)).currentPeriod).toBeNull();
+    expect((await seen(0, 6)).currentPeriod).not.toBeNull();
+  });
+
+  it('keeps the shared clock when nothing says which zone', async () => {
+    const who = await register('uma');
+    const res = await call(who, 'POST', '/competitions', {
+      name: 'Most', sportCategory: 'STRENGTH', metricType: 'REPS', winCondition: 'MOST_IN_TIMEFRAME',
+      durationHours: 168, rulesConfig: null,
+    });
+    expect(res.statusCode, res.body).toBe(201);
+    expect((await row(res.json().id)).startDate).toBeNull();
   });
 
   it('does not settle before the end has moved into the past', async () => {
@@ -270,5 +356,19 @@ describe('what others get to see', () => {
     expect([refused.statusCode, refused.json().message]).toEqual([409, "This challenge follows each player's own clock."]);
     const race = await challenge(creator, { winCondition: 'FIRST_TO_GOAL', targetValue: 100 });
     expect((await patch(race)).statusCode).toBe(200);
+  });
+
+  it("gives others only an offset for a race on the creator's clock", async () => {
+    const [creator, viewer] = [await register('vera'), await register('wade')];
+    await call(viewer, 'GET', '/activities/me', undefined, 'America/New_York');
+    const id = await challenge(creator, {
+      winCondition: 'FIRST_TO_GOAL', targetValue: 100, invitedUserIds: [viewer.id],
+      rulesConfig: { timezone: 'Africa/Lagos', cadence: 'DAILY', progression: { type: 'FIXED', baseTarget: 10 } },
+    });
+    for (const url of [`/competitions/${id}`, '/competitions']) {
+      expect((await call(viewer, 'GET', url)).body).not.toContain('Africa/Lagos');
+    }
+    expect((await call(viewer, 'GET', `/competitions/${id}`)).json().rulesConfig.timezone).toBe('+01:00');
+    expect((await call(creator, 'GET', `/competitions/${id}`)).json().rulesConfig.timezone).toBe('Africa/Lagos');
   });
 });

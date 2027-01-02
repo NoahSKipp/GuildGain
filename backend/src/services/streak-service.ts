@@ -1,5 +1,5 @@
 import type { PrismaClient } from '@prisma/client';
-import { dateIn } from './day-service.js';
+import { addDays, dateIn } from './day-service.js';
 
 function toUtcDayKey(date: Date): string {
   return date.toISOString().slice(0, 10);
@@ -20,6 +20,21 @@ export function liveStreak(
   const today = new Date(dateIn(now, user.timezone ?? 'UTC'));
   if (!user.lastActivityDate || diffUtcDays(user.lastActivityDate, today) > 1) return 0;
   return user.currentStreak;
+}
+
+/** Dates nobody could have logged on, such as ones spent in the air, do not break the streak. */
+export async function bridgeStreak(
+  prisma: PrismaClient,
+  userId: string,
+  dates: readonly string[],
+): Promise<void> {
+  if (dates.length === 0) return;
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { lastActivityDate: true } });
+  if (!user?.lastActivityDate) return;
+  const last = toUtcDayKey(user.lastActivityDate);
+  const end = dates[dates.length - 1]!;
+  if (last < addDays(dates[0]!, -1) || last >= end) return;
+  await prisma.user.update({ where: { id: userId }, data: { lastActivityDate: new Date(end) } });
 }
 
 export async function recordActivityStreak(

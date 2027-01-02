@@ -365,6 +365,7 @@ fun GuildGainNavHost(
                         approvalsViewModel = approvalsViewModel,
                         unitSystem = homeViewModel.appSettings.collectAsState().value.unitSystem,
                         onBack = { navController.popBackStack() },
+                        onOpenPost = { id -> navController.navigate("feed/$id") },
                         onDeleted = {
                             homeViewModel.refresh(syncHealth = false)
                             navController.popBackStack()

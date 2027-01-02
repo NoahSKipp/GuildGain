@@ -62,6 +62,7 @@ import com.guildgain.app.ui.components.AppCard
 import com.guildgain.app.ui.components.AppTopBar
 import com.guildgain.app.ui.components.SoftDivider
 import com.guildgain.app.ui.components.TitledSection
+import com.guildgain.app.ui.feed.CelebrationScreen
 import com.guildgain.app.ui.feed.FinishButton
 import com.guildgain.app.ui.feed.FinishDayDialog
 import com.guildgain.app.ui.feed.FinishDayViewModel
@@ -92,6 +93,7 @@ fun CompetitionDetailScreen(
     unitSystem: UnitSystem,
     onBack: () -> Unit,
     onDeleted: () -> Unit = onBack,
+    onOpenPost: (String) -> Unit = {},
     finishViewModel: FinishDayViewModel = hiltViewModel(),
 ) {
     val loadedDetail by viewModel.detail.collectAsState()
@@ -100,6 +102,7 @@ fun CompetitionDetailScreen(
     val dayStatus by finishViewModel.status.collectAsState()
     val finishUi by finishViewModel.ui.collectAsState()
     val finishMessage by finishViewModel.message.collectAsState()
+    val celebration by finishViewModel.celebration.collectAsState()
     val sessions by viewModel.sessions.collectAsState()
     val photos by viewModel.progressPhotos.collectAsState()
     val message by viewModel.message.collectAsState()
@@ -154,6 +157,19 @@ fun CompetitionDetailScreen(
             ui = ui,
             onPost = finishViewModel::post,
             onDismiss = finishViewModel::dismiss,
+        )
+    }
+    celebration?.takeIf { it.competitionId == competitionId }?.let { done ->
+        CelebrationScreen(
+            celebration = done,
+            challengeName = detail?.name.orEmpty(),
+            unitLabel = detail?.unitLabel,
+            unitSystem = unitSystem,
+            onDone = finishViewModel::closeCelebration,
+            onSeePost = {
+                finishViewModel.closeCelebration()
+                onOpenPost(done.postId)
+            },
         )
     }
 

@@ -7,6 +7,7 @@ import com.guildgain.app.ui.feed.FeedViewModel
 import com.guildgain.app.ui.feed.feedItems
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.guildgain.app.ui.feed.FinishDayDialog
+import com.guildgain.app.ui.feed.CelebrationScreen
 import com.guildgain.app.ui.feed.FinishDayViewModel
 import com.guildgain.app.ui.feed.FinishState
 import com.guildgain.app.ui.feed.finishState
@@ -117,6 +118,7 @@ fun HomeScreen(
     val dayStatus by finishViewModel.status.collectAsState()
     val finishUi by finishViewModel.ui.collectAsState()
     val finishMessage by finishViewModel.message.collectAsState()
+    val celebration by finishViewModel.celebration.collectAsState()
     val logged by viewModel.logged.collectAsState()
     val user by viewModel.user.collectAsState()
     val appSettings by viewModel.appSettings.collectAsState()
@@ -411,6 +413,21 @@ fun HomeScreen(
             onPost = finishViewModel::post,
             onDismiss = finishViewModel::dismiss,
             unitSystem = appSettings.unitSystem,
+        )
+    }
+
+    celebration?.let { done ->
+        val comp = activeCompetitions.find { it.id == done.competitionId }
+        CelebrationScreen(
+            celebration = done,
+            challengeName = comp?.name.orEmpty(),
+            unitLabel = comp?.unitLabel,
+            unitSystem = appSettings.unitSystem,
+            onDone = finishViewModel::closeCelebration,
+            onSeePost = {
+                finishViewModel.closeCelebration()
+                onOpenPost(done.postId)
+            },
         )
     }
 

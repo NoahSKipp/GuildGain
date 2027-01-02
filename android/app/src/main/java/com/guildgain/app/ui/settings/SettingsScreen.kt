@@ -44,8 +44,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import com.guildgain.app.ui.components.nextDayStart
-import com.guildgain.app.ui.components.rememberClock
 import com.guildgain.app.ui.components.zoneLabel
 import androidx.health.connect.client.PermissionController
 import com.guildgain.app.ui.components.AppTopBar
@@ -187,14 +185,12 @@ fun SettingsScreen(
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         val zone = java.time.ZoneId.systemDefault()
                         val now = java.time.Instant.now()
-                        // The server counts day streaks in UTC for everyone.
-                        val streakStart = nextDayStart(java.time.ZoneOffset.UTC, zone, now).format(rememberClock())
                         Text(
                             text = "Timezone: ${zoneLabel(zone, now)}",
                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                         )
                         Text(
-                            text = "Taken from your phone. Your feed and recap days start at midnight, and your day streak counts a new day at $streakStart. Each challenge shows its own start time.",
+                            text = "Taken from your phone. Your days, day streak and challenge days start at midnight here.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

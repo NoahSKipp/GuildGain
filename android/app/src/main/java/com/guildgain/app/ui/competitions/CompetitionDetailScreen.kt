@@ -401,10 +401,7 @@ fun CompetitionDetailScreen(
                 val canChange = (comp.canDelete || (viewerId != null && comp.creatorId == viewerId)) &&
                     (comp.status == "ACTIVE" || comp.status == "UPCOMING")
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    ChallengeDayNote(
-                        timezone = comp.rulesConfig?.timezone,
-                        onChange = if (canChange) { { viewModel.setTimezone(comp.id, it) } } else null,
-                    )
+                    ChallengeDayNote(timezone = comp.rulesConfig?.timezone, personal = comp.personalDays)
                     if (comp.status == "ACTIVE" || comp.status == "UPCOMING") {
                         TiebreakerSwitch(
                             enabled = comp.tiebreakerEnabled,

@@ -437,10 +437,6 @@ class GuildGainRepository @Inject constructor(
         api.suggestTiebreaker(id, com.guildgain.app.core.network.dto.TiebreakerSuggestionRequestDto(rule))
     }
 
-    suspend fun setCompetitionTimezone(id: String, timezone: String): Result<Unit> = attempt {
-        api.setCompetitionTimezone(id, com.guildgain.app.core.network.dto.TimezoneRequestDto(timezone))
-    }
-
     // Guilds & Friends
     suspend fun refreshGuilds(): Result<List<GuildSummaryDto>> = attempt {
         val list = api.getGuilds().guilds

@@ -1,5 +1,10 @@
 package com.guildgain.app.ui.competitions
 
+import com.guildgain.app.ui.components.playerClockText
+import com.guildgain.app.ui.home.formatTimeRemaining
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -67,6 +72,8 @@ import com.guildgain.app.ui.components.SportCategoryChip
 import com.guildgain.app.ui.components.XpPill
 import com.guildgain.app.ui.components.formatMetricValue
 import com.guildgain.app.ui.components.formatWinCondition
+
+private val PLAYER_DATE = DateTimeFormatter.ofPattern("EEE, MMM d", Locale.US)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -517,6 +524,18 @@ fun CompetitionDetailScreen(
                                         if (p.xpAwarded > 0) {
                                             XpPill(p.xpAwarded)
                                         }
+                                    }
+                                    val offset = p.utcOffsetMinutes
+                                    if (comp.personalDays && comp.status == "ACTIVE" && offset != null) {
+                                        Text(
+                                            listOfNotNull(
+                                                p.localDate?.let { LocalDate.parse(it).format(PLAYER_DATE) },
+                                                playerClockText(offset).takeUnless { isMe },
+                                                p.dayEndsAt?.let { formatTimeRemaining(it) },
+                                            ).joinToString(" · "),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
                                     }
                                     HorizontalComparisonBar(
                                         label = subLabel,

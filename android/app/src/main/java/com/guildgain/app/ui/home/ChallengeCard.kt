@@ -63,6 +63,20 @@ fun cardTimeLeft(endIso: String, now: Instant = Instant.now(), zone: ZoneId = Zo
     return "${ChronoUnit.DAYS.between(now.atZone(zone).toLocalDate(), end.atZone(zone).toLocalDate())}d left"
 }
 
+/** A daily challenge on personal days ends tonight, by this phone's clock. */
+fun cardTimeText(
+    personalDaily: Boolean,
+    periodLabel: String?,
+    endIso: String,
+    now: Instant = Instant.now(),
+    zone: ZoneId = ZoneId.systemDefault(),
+): String {
+    if (!personalDaily) return periodLabel ?: cardTimeLeft(endIso, now, zone)
+    val midnight = now.atZone(zone).toLocalDate().plusDays(1).atStartOfDay(zone).toInstant()
+    val end = runCatching { Instant.parse(endIso) }.getOrNull()
+    return formatTimeRemaining((if (end != null && end < midnight) end else midnight).toString(), now)
+}
+
 /** How full the ring is. Without a target it measures against the leader. */
 fun ringFraction(mine: Double, target: Double?, leader: Double): Float {
     // Banked surplus can leave nothing to do today.
@@ -115,7 +129,12 @@ fun ChallengeCard(
         rank = me?.rank ?: competition.myRank,
         players = players,
         // The same wording as Compete while a tied 1st place is being decided.
-        timeLeft = if (detail?.tiebreaker?.let { it.phase != "DONE" } == true) "tiebreaker on" else period?.label ?: cardTimeLeft(competition.endTime),
+        timeLeft = if (detail?.tiebreaker?.let { it.phase != "DONE" } == true) "tiebreaker on" else cardTimeText(
+            personalDaily = detail?.personalDays == true && detail.rulesConfig?.cadence == "DAILY" &&
+                detail.status == "ACTIVE" && period != null,
+            periodLabel = period?.label,
+            endIso = competition.endTime,
+        ),
     )
 
     val duel = detail?.analytics?.headToHead?.takeIf { showsDuel(detail.analytics.mode == "HEAD_TO_HEAD", daily) }

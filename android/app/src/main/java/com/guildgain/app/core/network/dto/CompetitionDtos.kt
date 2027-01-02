@@ -130,6 +130,7 @@ data class CompetitionSummaryDto(
     val stakeAmount: Double? = null,
     val stakeCurrency: String? = null,
     val tiebreakerPhase: String? = null,
+    val personalDays: Boolean = false,
 )
 
 @Serializable
@@ -186,6 +187,9 @@ data class CompetitionParticipantDto(
     val missedPeriods: Int = 0,
     val isEliminated: Boolean = false,
     val stakeAccepted: Boolean = false,
+    val localDate: String? = null,
+    val utcOffsetMinutes: Int? = null,
+    val dayEndsAt: String? = null,
 )
 
 @Serializable
@@ -313,6 +317,8 @@ data class CompetitionDetailDto(
     val canDelete: Boolean = false,
     val canCancel: Boolean = false,
     val payoutBreakdown: PayoutBreakdownDto,
+    /** Each player's days start at their own midnight. */
+    val personalDays: Boolean = false,
     val participants: List<CompetitionParticipantDto> = emptyList(),
     val analytics: CompetitionAnalyticsDto? = null,
     val photoPolicy: String = "NONE",

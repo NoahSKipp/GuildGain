@@ -17,7 +17,7 @@ data class RecapDto(
 data class RecapGuildDto(val id: String, val name: String)
 
 @Serializable
-data class RecapScoreDto(val done: Int = 0, val total: Int = 0)
+data class RecapScoreDto(val done: Int = 0, val total: Int = 0, val pending: Int = 0)
 
 @Serializable
 data class RecapStreakDto(val days: Int = 0, val broken: Boolean = false)
@@ -42,6 +42,12 @@ data class RecapMemberDto(
     val sessions: List<RecapSessionDto> = emptyList(),
     val tags: List<String> = emptyList(),
     val roasts: List<RoastDto> = emptyList(),
+    /** Their day is not over where they are, and not done yet. */
+    val stillGoing: Boolean = false,
+    /** Null from a server that does not say. */
+    val canRoast: Boolean? = null,
+    val utcOffsetMinutes: Int? = null,
+    val dayEndsAt: String? = null,
 )
 
 /** A null time marks a daily total, which has no real time of day. */

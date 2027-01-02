@@ -76,6 +76,25 @@ export function missedBeforeJoining(
   return dates;
 }
 
+/** From when a participant could play: one added at creation from the start, others once they joined. */
+export function seatJoinedFrom(c: { createdAt: Date; startTime: Date }, p: { joinedAt: Date }): Date {
+  const atCreation = p.joinedAt.getTime() - c.createdAt.getTime() < 60_000;
+  return atCreation && c.startTime < p.joinedAt ? c.startTime : p.joinedAt;
+}
+
+/** Fixes the date of logs made before the server kept one, going by the zone the player is in. */
+export async function stampLogDates(
+  db: Pick<Prisma.TransactionClient, '$executeRaw'>,
+  userId: string,
+  zone: string,
+  since: Date,
+): Promise<void> {
+  await db.$executeRaw`
+    UPDATE "activity_logs"
+    SET "local_date" = to_char("recorded_at" AT TIME ZONE 'UTC' AT TIME ZONE ${zone}, 'YYYY-MM-DD')
+    WHERE "user_id" = ${userId}::uuid AND "local_date" IS NULL AND "recorded_at" >= ${since}`;
+}
+
 /** The challenge ends when the last player's last date is over, and opens with the first's. */
 export async function refreshBounds(prisma: PrismaClient, competitionId: string, now = new Date()): Promise<void> {
   const c = await prisma.competition.findUnique({

@@ -9,6 +9,7 @@ import {
   settleIfDue,
 } from '../services/competition-service.js';
 import { closeDueLogRequests } from '../services/log-request-service.js';
+import { adoptPersonalDays } from '../services/personal-days-upgrade.js';
 import { advanceDueTiebreakers } from '../services/tiebreaker-service.js';
 
 export const COMPETITION_QUEUE_NAME = 'competition-lifecycle';
@@ -28,6 +29,13 @@ export async function startCompetitionScheduler(params: {
   redis: Redis | null;
   logger: FastifyBaseLogger;
 }): Promise<CompetitionScheduler> {
+  try {
+    const adopted = await adoptPersonalDays(params.prisma, params.redis);
+    if (adopted > 0) params.logger.info({ adopted }, "Running challenges now follow each player's own days");
+  } catch (err) {
+    params.logger.error({ err }, 'Moving running challenges to personal days failed; the next start tries again');
+  }
+
   const connection = parseRedisConnectionOptions(params.redisUrl);
   const queue = new Queue<LifecycleJobData>(COMPETITION_QUEUE_NAME, {
     connection,

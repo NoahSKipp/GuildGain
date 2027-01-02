@@ -1,5 +1,5 @@
 import type { PrismaClient, User } from '@prisma/client';
-import { missedBeforeJoining, refreshBounds } from './calendar-service.js';
+import { missedBeforeJoining, refreshBounds, seatJoinedFrom, stampLogDates } from './calendar-service.js';
 import { addDays, dateIn, isZone } from './day-service.js';
 import { bridgeStreak } from './streak-service.js';
 
@@ -51,14 +51,16 @@ export async function recordTimezone(
       };
     } else {
       // Which dates were over when they joined was guessed from the challenge's zone; work it out again.
-      const atCreation = p.joinedAt.getTime() - c.createdAt.getTime() < 60_000;
-      const joined = atCreation && c.startTime < p.joinedAt ? c.startTime : p.joinedAt;
-      data = { skippedDates: missedBeforeJoining(c, header, joined) };
+      data = { skippedDates: missedBeforeJoining(c, header, seatJoinedFrom(c, p)) };
     }
     await prisma.competitionParticipant.update({
       where: { competitionId_userId: { competitionId: p.competitionId, userId: user.id } },
       data,
     });
+  }
+  if (!user.timezone && playing.length > 0) {
+    const first = Math.min(...playing.map((p) => p.competition.startTime.getTime()));
+    await stampLogDates(prisma, user.id, header, new Date(first));
   }
   await bridgeStreak(prisma, user.id, jumped);
 

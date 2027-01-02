@@ -31,6 +31,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.window.DialogWindowProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -53,6 +56,7 @@ import com.guildgain.app.core.prefs.UnitSystem
 import com.guildgain.app.ui.components.formatMetricValue
 import com.guildgain.app.ui.components.playerClockText
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
@@ -88,6 +92,7 @@ import java.util.Locale
 
 private val DATE = DateTimeFormatter.ofPattern("EEE, MMM d", Locale.US)
 private val TIME = DateTimeFormatter.ofPattern("h:mm", Locale.US)
+private const val RISE_MILLIS = 450
 private const val REPLAY_MILLIS = 3_000
 private const val STAMP_MILLIS = 350
 private const val STAMP_STAGGER_MILLIS = 100
@@ -108,9 +113,25 @@ fun RecapDialog(viewModel: RecapViewModel, onStartToday: () -> Unit) {
         },
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
+        // The card rises from below the screen while the screen behind it dims.
+        val rise = remember { Animatable(0f) }
+        val window = (LocalView.current.parent as? DialogWindowProvider)?.window
+        LaunchedEffect(window) {
+            val dim = window?.attributes?.dimAmount ?: 0f
+            // The system's own dialog animation would play on top of this one.
+            window?.setWindowAnimations(0)
+            window?.setDimAmount(0f)
+            launch { snapshotFlow { rise.value }.collect { window?.setDimAmount(dim * it) } }
+            rise.animateTo(1f, tween(RISE_MILLIS, easing = FastOutSlowInEasing))
+        }
         // A card over the open screen, which shows dimmed around it.
         Box(
-            modifier = Modifier.fillMaxSize().systemBarsPadding().imePadding().padding(horizontal = 16.dp, vertical = 24.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer { translationY = (1f - rise.value) * size.height }
+                .systemBarsPadding()
+                .imePadding()
+                .padding(horizontal = 16.dp, vertical = 24.dp),
             contentAlignment = Alignment.Center,
         ) {
             Surface(

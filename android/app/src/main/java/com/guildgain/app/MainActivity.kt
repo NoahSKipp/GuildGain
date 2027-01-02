@@ -76,7 +76,11 @@ class MainActivity : ComponentActivity() {
                 enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
             }
 
-            GuildGainTheme(darkTheme = darkMode, useSystemAccent = settings.useSystemAccent) {
+            GuildGainTheme(
+                darkTheme = darkMode,
+                useSystemAccent = settings.useSystemAccent,
+                look = settings.look,
+            ) {
                 GuildGainNavHost(
                     pendingInviteCode = pendingInviteCode,
                     onInviteConsumed = { pendingInviteCode = null },

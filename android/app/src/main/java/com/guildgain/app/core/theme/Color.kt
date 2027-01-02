@@ -2,34 +2,51 @@ package com.guildgain.app.core.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Android design tokens: flat black (or off-white) pages with outlined cards. The web client has its own.
+// Android design tokens. The "Mono" look: flat black (or off-white) pages with outlined cards.
+// The other look is in Slate.kt; the web client has its own.
 
-// Dark mode (primary)
-val DarkCanvas = Color(0xFF000000)
-val DarkSurface = Color(0xFF111111)
-val DarkSurfaceSubtle = Color(0xFF1A1A1A)
-val DarkSurfaceHover = Color(0xFF262626)
-val DarkHairline = Color(0xFF2A2A2A)
-val DarkBorderStrong = Color(0xFF3D3D3D)
-val DarkInkPrimary = Color(0xFFF5F5F5)
-val DarkInkSecondary = Color(0xFF9A9A9A)
+/** The greys a look is made of. Primary is the text colour, not a hue; the only hue is EmberLive. */
+internal data class Neutrals(
+    val canvas: Color,
+    val well: Color,
+    val surface: Color,
+    val surfaceSubtle: Color,
+    val surfaceHover: Color,
+    val hairline: Color,
+    val borderStrong: Color,
+    val ink: Color,
+    val inkSecondary: Color,
+    val accentContainer: Color,
+    val onAccent: Color,
+)
 
-// Light mode
-val LightCanvas = Color(0xFFF4F4F4)
-val LightSurface = Color(0xFFFFFFFF)
-val LightSurfaceSubtle = Color(0xFFEFEFEF)
-val LightSurfaceHover = Color(0xFFE6E6E6)
-val LightHairline = Color(0xFFDCDCDC)
-val LightBorderStrong = Color(0xFFB8B8B8)
-val LightInkPrimary = Color(0xFF141414)
-val LightInkSecondary = Color(0xFF666666)
+internal val MonoDark = Neutrals(
+    canvas = Color(0xFF000000),
+    well = Color(0xFF000000),
+    surface = Color(0xFF111111),
+    surfaceSubtle = Color(0xFF1A1A1A),
+    surfaceHover = Color(0xFF262626),
+    hairline = Color(0xFF2A2A2A),
+    borderStrong = Color(0xFF3D3D3D),
+    ink = Color(0xFFF5F5F5),
+    inkSecondary = Color(0xFF9A9A9A),
+    accentContainer = Color(0xFF262626),
+    onAccent = Color(0xFF000000),
+)
 
-// Primary is the text colour, not a hue; the only hue is EmberLive.
-val AccentActive = Color(0xFFF5F5F5)
-val AccentInkDark = Color(0xFF000000)
-val AccentContainerDark = Color(0xFF262626)
-val AccentPrimaryLight = Color(0xFF141414)
-val AccentContainerLight = Color(0xFFE6E6E6)
+internal val MonoLight = Neutrals(
+    canvas = Color(0xFFF4F4F4),
+    well = Color(0xFFFFFFFF),
+    surface = Color(0xFFFFFFFF),
+    surfaceSubtle = Color(0xFFEFEFEF),
+    surfaceHover = Color(0xFFE6E6E6),
+    hairline = Color(0xFFDCDCDC),
+    borderStrong = Color(0xFFB8B8B8),
+    ink = Color(0xFF141414),
+    inkSecondary = Color(0xFF666666),
+    accentContainer = Color(0xFFE6E6E6),
+    onAccent = Color(0xFFF4F4F4),
+)
 
 val CapsuleEmeraldInkDark = Color(0xFF7FB8A4)
 val CapsuleEmeraldInkLight = Color(0xFF2F6B59)
@@ -68,4 +85,3 @@ val StatusErrorContainerLight = Color(0xFFFEF2F2)
 // Live-state accent (running challenge, today). Used sparingly; everything else is neutral.
 val EmberLive = Color(0xFFFF6A3D)
 val EmberLiveLight = Color(0xFFC23F18)
-val DarkWell = Color(0xFF000000)

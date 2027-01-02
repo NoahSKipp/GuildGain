@@ -193,6 +193,12 @@ class TokenStorage @Inject constructor(
         editor.apply()
     }
 
+    fun getLook(): String? = prefs.getString(KEY_LOOK, null)
+
+    fun setLook(look: String) {
+        prefs.edit().putString(KEY_LOOK, look).apply()
+    }
+
     fun isSystemAccentEnabled(): Boolean = prefs.getBoolean(KEY_SYSTEM_ACCENT, false)
 
     fun setSystemAccentEnabled(enabled: Boolean) {
@@ -301,6 +307,7 @@ class TokenStorage @Inject constructor(
         const val KEY_LAST_HEALTH_SYNC = "last_health_sync_iso"
         const val KEY_DARK_THEME = "dark_theme_preferred"
         const val KEY_THEME_MODE = "theme_mode"
+        const val KEY_LOOK = "look"
         const val KEY_SYSTEM_ACCENT = "system_accent"
         const val KEY_WEEK_STARTS_ON = "pref_week_starts_on"
         const val KEY_UNIT_SYSTEM = "pref_unit_system"

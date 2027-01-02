@@ -1,6 +1,9 @@
 package com.guildgain.app.core.theme
 
 import androidx.compose.material3.Typography
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
@@ -12,7 +15,6 @@ import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.unit.sp
 import com.guildgain.app.R
 
-/** Shared type scale: Manrope throughout, tabular numerals ("tnum") for figures. */
 /** Manrope, bundled as one variable font (licence in assets/licenses). */
 @OptIn(ExperimentalTextApi::class)
 val ManropeFamily = FontFamily(
@@ -20,9 +22,12 @@ val ManropeFamily = FontFamily(
         .map { Font(R.font.manrope, it, variationSettings = FontVariation.Settings(FontVariation.weight(it.weight))) },
 )
 
+/** The font for figures in the current look. */
+internal val LocalNumericFamily = staticCompositionLocalOf<FontFamily> { ManropeFamily }
+
+/** Styles for figures, with tabular numerals ("tnum"). */
 object GuildGainNumericStyles {
-    val MetricLarge = TextStyle(
-        fontFamily = ManropeFamily,
+    private val metricLarge = TextStyle(
         fontSize = 25.sp,
         lineHeight = 30.sp,
         fontWeight = FontWeight.SemiBold,
@@ -30,30 +35,36 @@ object GuildGainNumericStyles {
         fontFeatureSettings = "tnum",
     )
 
-    val MetricMedium = TextStyle(
-        fontFamily = ManropeFamily,
+    private val metricMedium = TextStyle(
         fontSize = 17.sp,
         lineHeight = 22.sp,
         fontWeight = FontWeight.Medium,
         fontFeatureSettings = "tnum",
     )
 
-    val MetricSmall = TextStyle(
-        fontFamily = ManropeFamily,
+    private val metricSmall = TextStyle(
         fontSize = 14.sp,
         lineHeight = 18.sp,
         fontWeight = FontWeight.Medium,
         fontFeatureSettings = "tnum",
     )
 
-    val Eyebrow = TextStyle(
-        fontFamily = ManropeFamily,
+    private val eyebrow = TextStyle(
         fontSize = 11.sp,
         lineHeight = 14.sp,
         fontWeight = FontWeight.Medium,
         letterSpacing = 0.8.sp,
         fontFeatureSettings = "tnum",
     )
+
+    val MetricLarge: TextStyle @Composable @ReadOnlyComposable get() = metricLarge.inCurrentLook()
+    val MetricMedium: TextStyle @Composable @ReadOnlyComposable get() = metricMedium.inCurrentLook()
+    val MetricSmall: TextStyle @Composable @ReadOnlyComposable get() = metricSmall.inCurrentLook()
+    val Eyebrow: TextStyle @Composable @ReadOnlyComposable get() = eyebrow.inCurrentLook()
+
+    @Composable
+    @ReadOnlyComposable
+    private fun TextStyle.inCurrentLook() = copy(fontFamily = LocalNumericFamily.current)
 }
 
 private val BaseTypography = Typography(
@@ -146,17 +157,19 @@ private fun TextStyle.smartWrap() = copy(
  * Long compound words (German "Wettbewerbseinstellungen") must hyphenate instead of overflowing or
  * leaving one-word lines. Paragraph line breaking balances ragged edges on multi-line text.
  */
-val GuildGainTypography = Typography(
-    displaySmall = BaseTypography.displaySmall.smartWrap(),
-    headlineMedium = BaseTypography.headlineMedium.smartWrap(),
-    headlineSmall = BaseTypography.headlineSmall.smartWrap(),
-    titleLarge = BaseTypography.titleLarge.smartWrap(),
-    titleMedium = BaseTypography.titleMedium.smartWrap(),
-    titleSmall = BaseTypography.titleSmall.smartWrap(),
-    bodyLarge = BaseTypography.bodyLarge.smartWrap(),
-    bodyMedium = BaseTypography.bodyMedium.smartWrap(),
-    bodySmall = BaseTypography.bodySmall.smartWrap(),
-    labelLarge = BaseTypography.labelLarge.smartWrap(),
-    labelMedium = BaseTypography.labelMedium.smartWrap(),
-    labelSmall = BaseTypography.labelSmall.smartWrap(),
+internal fun Typography.smartWrap() = Typography(
+    displaySmall = displaySmall.smartWrap(),
+    headlineMedium = headlineMedium.smartWrap(),
+    headlineSmall = headlineSmall.smartWrap(),
+    titleLarge = titleLarge.smartWrap(),
+    titleMedium = titleMedium.smartWrap(),
+    titleSmall = titleSmall.smartWrap(),
+    bodyLarge = bodyLarge.smartWrap(),
+    bodyMedium = bodyMedium.smartWrap(),
+    bodySmall = bodySmall.smartWrap(),
+    labelLarge = labelLarge.smartWrap(),
+    labelMedium = labelMedium.smartWrap(),
+    labelSmall = labelSmall.smartWrap(),
 )
+
+val GuildGainTypography = BaseTypography.smartWrap()

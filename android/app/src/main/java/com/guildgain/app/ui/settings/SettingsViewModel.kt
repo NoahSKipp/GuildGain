@@ -12,6 +12,7 @@ import com.guildgain.app.core.network.dto.UpdateUserPreferencesRequestDto
 import com.guildgain.app.core.network.toUserErrorMessage
 import com.guildgain.app.core.prefs.AppSettingsState
 import com.guildgain.app.core.prefs.AppSettingsStore
+import com.guildgain.app.core.prefs.AppLook
 import com.guildgain.app.core.prefs.ThemeMode
 import com.guildgain.app.core.prefs.UnitSystem
 import com.guildgain.app.core.prefs.WeekStartDay
@@ -205,6 +206,10 @@ class SettingsViewModel @Inject constructor(
             }
             _isSaving.value = false
         }
+    }
+
+    fun setLook(look: AppLook) {
+        appSettingsStore.setLook(look)
     }
 
     fun setUseSystemAccent(enabled: Boolean) {

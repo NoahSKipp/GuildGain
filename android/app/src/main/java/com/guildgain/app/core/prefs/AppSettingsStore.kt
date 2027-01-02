@@ -45,6 +45,17 @@ enum class ThemeMode {
     }
 }
 
+/** Colours, font and corners: today's black look, or the slate one from before v0.5. */
+enum class AppLook {
+    MONO,
+    SLATE,
+    ;
+
+    companion object {
+        fun fromRaw(raw: String?): AppLook = if (raw.equals("SLATE", ignoreCase = true)) SLATE else MONO
+    }
+}
+
 data class AppSettingsState(
     val weekStartsOn: WeekStartDay = WeekStartDay.MONDAY,
     val unitSystem: UnitSystem = UnitSystem.METRIC,
@@ -52,6 +63,7 @@ data class AppSettingsState(
     val dailyActiveMinutesGoal: Int = 45,
     val defaultLeaderboardScope: String = "monthly",
     val themeMode: ThemeMode = ThemeMode.DARK,
+    val look: AppLook = AppLook.MONO,
     val useSystemAccent: Boolean = false,
     val backgroundSyncEnabled: Boolean = true,
     val backgroundSyncIntervalHours: Int = 1,
@@ -75,6 +87,7 @@ class AppSettingsStore @Inject constructor(
         dailyActiveMinutesGoal = tokenStorage.getDailyActiveMinutesGoal(),
         defaultLeaderboardScope = tokenStorage.getDefaultLeaderboardScope(),
         themeMode = ThemeMode.fromRaw(tokenStorage.getThemeMode()),
+        look = AppLook.fromRaw(tokenStorage.getLook()),
         useSystemAccent = tokenStorage.isSystemAccentEnabled(),
         backgroundSyncEnabled = tokenStorage.isBackgroundSyncEnabled(),
         backgroundSyncIntervalHours = tokenStorage.getBackgroundSyncIntervalHours(),
@@ -143,6 +156,11 @@ class AppSettingsStore @Inject constructor(
     fun setThemeMode(mode: ThemeMode) {
         tokenStorage.setThemeMode(mode.name)
         _settings.value = _settings.value.copy(themeMode = mode)
+    }
+
+    fun setLook(look: AppLook) {
+        tokenStorage.setLook(look.name)
+        _settings.value = _settings.value.copy(look = look)
     }
 
     fun setChallengeReminders(enabled: Boolean) {
